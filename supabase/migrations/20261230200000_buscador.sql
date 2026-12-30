@@ -17,8 +17,10 @@ $$;
 -- "palabras" en una columna.
 create function diferencia(buscadas text[], nombre text) returns numeric
 language plpgsql stable set search_path = '' as $$
-declare suyas text[] := public.palabras(nombre); -- Una vez, no por cada palabra buscada.
+declare suyas text[];
 begin
+  if buscadas = '{}' then return 0; end if;
+  suyas := public.palabras(nombre); -- Una vez, no por cada palabra buscada.
   return (
     select case when count(d) * 2 >= count(*)
       then coalesce(sum(d), 0) + 10 * (count(*) - count(d)) end
@@ -32,17 +34,16 @@ begin
       end) as d
       from unnest(suyas) p cross join lateral (
         -- También contra el principio, porque se busca mientras se escribe.
-        select least(extensions.levenshtein(b, p),
-          extensions.levenshtein(b, left(p, length(b)))) as errores
+        select least(extensions.levenshtein_less_equal(b, p, 2),
+          extensions.levenshtein_less_equal(b, left(p, length(b)), 2)) as errores
       ) e
     ) x
   );
 end $$;
 
-create function mismo_nombre(a text, b text) returns boolean
+create function nombre_simple(nombre text) returns text
 language sql stable set search_path = '' as $$
-  select upper(extensions.unaccent(regexp_replace(btrim(a), '\s+', ' ', 'g')))
-    = upper(extensions.unaccent(regexp_replace(btrim(b), '\s+', ' ', 'g')))
+  select upper(extensions.unaccent(regexp_replace(btrim(nombre), '\s+', ' ', 'g')))
 $$;
 
 -- "offset 0" hace que la diferencia se calcule una sola vez por renglón.
@@ -50,8 +51,11 @@ $$;
 create function buscar_empresas(texto text)
 returns table (id uuid, nombre text, obra text, contacto text, igual boolean)
 language sql stable set search_path = '' as $$
-  with busqueda as materialized (select public.palabras(texto) as buscadas)
-  select e.id, e.nombre, o.nombre, c.nombre, public.mismo_nombre(e.nombre, texto) as igual
+  with busqueda as materialized (
+    select buscadas, public.nombre_simple(texto) as simple from public.palabras(texto) buscadas
+    where buscadas <> '{}' or btrim(texto) = '' -- Un signo suelto no trae todo.
+  )
+  select e.id, e.nombre, o.nombre, c.nombre, public.nombre_simple(e.nombre) = simple as igual
   from busqueda cross join public.empresas e
   cross join lateral (select public.diferencia(buscadas, e.nombre) as valor offset 0) d
   left join lateral (
@@ -60,7 +64,7 @@ language sql stable set search_path = '' as $$
   ) ultima on true
   left join public.obras o on o.id = ultima.obra_id
   left join public.contactos c on c.id = ultima.contacto_id
-  where e.unida_a is null and d.valor is not null and (buscadas <> '{}' or btrim(texto) = '')
+  where e.unida_a is null and d.valor is not null
   order by igual desc, d.valor, ultima.creado_en desc nulls last, e.nombre
   limit 20
 $$;
@@ -69,19 +73,22 @@ $$;
 create function buscar_productos(texto text)
 returns table (id uuid, nombre text, unitario numeric, igual boolean)
 language sql stable set search_path = '' as $$
-  with busqueda as materialized (select public.palabras(texto) as buscadas)
+  with busqueda as materialized (
+    select buscadas, public.nombre_simple(texto) as simple from public.palabras(texto) buscadas
+    where buscadas <> '{}' or btrim(texto) = '' -- Un signo suelto no trae todo.
+  )
   select p.id, p.descripcion, (
       select pp.unitario from public.precios_producto pp
       where pp.producto_id = p.id order by pp.creado_en desc limit 1
-    ), public.mismo_nombre(p.descripcion, texto) as igual
+    ), public.nombre_simple(p.descripcion) = simple as igual
   from busqueda cross join public.productos p
   cross join lateral (select public.diferencia(buscadas, p.descripcion) as valor offset 0) d
-  where p.unida_a is null and d.valor is not null and (buscadas <> '{}' or btrim(texto) = '')
+  where p.unida_a is null and d.valor is not null
   order by igual desc, d.valor, (
     select count(distinct vp.folio_id) from public.version_partidas vp where vp.producto_id = p.id
   ) desc, p.descripcion
   limit 20
 $$;
 
-grant execute on function palabras(text), diferencia(text[], text), mismo_nombre(text, text),
+grant execute on function palabras(text), diferencia(text[], text), nombre_simple(text),
   buscar_empresas(text), buscar_productos(text) to authenticated, service_role;

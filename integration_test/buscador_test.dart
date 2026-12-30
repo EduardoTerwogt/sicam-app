@@ -17,7 +17,7 @@ void main() {
     expect(find.text('EDIFICIO MUESTRA · ING. PRUEBA'), findsOneWidget);
     await tester.tap(find.text('CONSTRUCTORA EJEMPLO'));
     expect((await elegido)?.nombre, 'CONSTRUCTORA EJEMPLO');
-    await _cerrar(tester);
+    await tester.pumpAndSettle();
 
     // Producto: igual, y trae su último precio.
     elegido = await _abrir(tester, Catalogo.productos);
@@ -29,7 +29,7 @@ void main() {
     final cemento = await elegido;
     expect(cemento?.id, isNotNull);
     expect(cemento?.precio, 200);
-    await _cerrar(tester);
+    await tester.pumpAndSettle();
 
     // Lo que ya existe no se puede agregar otra vez; lo nuevo, después de ver parecidos.
     elegido = await _abrir(tester, Catalogo.productos);
@@ -59,5 +59,3 @@ Future<Future<Elegido?>> _abrir(WidgetTester tester, Catalogo catalogo) async {
   await esperar(tester, find.byType(TextField));
   return elegido;
 }
-
-Future<void> _cerrar(WidgetTester tester) => tester.pumpAndSettle();

@@ -45,7 +45,6 @@ class Buscador extends StatefulWidget {
 }
 
 class _BuscadorState extends State<Buscador> {
-  final _campo = TextEditingController();
   Timer? _pausa;
   String _texto = '';
   List<Map<String, dynamic>> _filas = [];
@@ -63,7 +62,6 @@ class _BuscadorState extends State<Buscador> {
   @override
   void dispose() {
     _pausa?.cancel();
-    _campo.dispose();
     super.dispose();
   }
 
@@ -101,14 +99,13 @@ class _BuscadorState extends State<Buscador> {
   @override
   Widget build(BuildContext context) {
     final catalogo = widget.catalogo;
-    final alDia = _buscado == _texto && !_error;
+    final alDia = _buscado == _texto;
     return Scaffold(
       appBar: AppBar(title: Text(catalogo.titulo)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           TextField(
-            controller: _campo,
             autofocus: true,
             autocorrect: false,
             textCapitalization: TextCapitalization.characters,
