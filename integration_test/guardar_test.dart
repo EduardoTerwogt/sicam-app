@@ -9,15 +9,7 @@ void main() {
   prueba(
     'COT-3: sin señal conserva lo capturado, y al volver genera el folio',
     (tester) async {
-      // La captura en tabla, en cualquier equipo.
-      tester.view
-        ..physicalSize = const Size(1280, 900)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await entrar(tester, 'vendedor');
-      await esperar(tester, find.text('Nueva cotización'));
-      await tester.tap(find.text('Nueva cotización'));
-      await esperar(tester, campo('Empresa'));
+      await abrirCotizacion(tester, escritorio);
 
       await elegir(tester, 'Empresa', 'taller mod', 'TALLER MODELO');
       await esperar(tester, find.text('SR. MUESTRA'));

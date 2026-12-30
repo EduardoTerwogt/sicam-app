@@ -11,12 +11,15 @@ import 'guardar.dart';
 
 /// Guarda la cotización y regresa la pantalla con su folio.
 Future<Widget> generar(Cotizacion cotizacion) async {
+  // Se toma antes de enviar: la pantalla muestra justo lo que se guardó.
+  final (datos, empresa, total) = (
+    cotizacion.aJson(),
+    cotizacion.empresa,
+    cotizacion.totales.total,
+  );
   try {
-    return Generada(
-      folio: await guardar(cotizacion.clave, cotizacion.aJson()),
-      empresa: cotizacion.empresa,
-      total: cotizacion.totales.total,
-    );
+    final folio = await guardar(cotizacion.clave, datos);
+    return Generada(folio: folio, empresa: empresa, total: total);
   } on NoGuardado catch (error) {
     if (error.yaExiste) cotizacion.clave = Cotizacion().clave;
     rethrow;

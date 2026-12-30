@@ -92,22 +92,6 @@ final estilo = ThemeData(
   ),
 );
 
-/// Un aviso breve, abajo. En pantallas anchas no ocupa todo el ancho.
-void avisar(BuildContext context, String texto, {VoidCallback? deshacer}) =>
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(texto),
-          behavior: SnackBarBehavior.floating,
-          width: MediaQuery.sizeOf(context).width >= 600 ? 420 : null,
-          persist: false,
-          action: deshacer == null
-              ? null
-              : SnackBarAction(label: 'Deshacer', onPressed: deshacer),
-        ),
-      );
-
 class Logo extends StatelessWidget {
   const Logo(this.lado, {super.key});
 

@@ -58,9 +58,19 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
       await hacer();
     } catch (error, pila) {
       debugPrint('$accion ${widget.nombre}: $error\n$pila');
-      if (mounted) avisar(context, 'No se pudo ${accion.toLowerCase()} el PDF');
+      if (mounted) _avisar('No se pudo ${accion.toLowerCase()} el PDF');
     }
   }
+
+  void _avisar(String texto) => ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        behavior: SnackBarBehavior.floating,
+        width: MediaQuery.sizeOf(context).width >= 600 ? 420 : null,
+      ),
+    );
 
   void _ver() => Navigator.push(
     context,
@@ -85,7 +95,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
       bytes: _pdf!,
       mimeType: 'application/pdf',
     );
-    if (guardado != null && mounted) avisar(context, 'PDF descargado');
+    if (guardado != null && mounted) _avisar('PDF descargado');
   }
 
   /// Abre el menú de compartir del equipo, junto al botón que lo pidió.
@@ -106,7 +116,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     final abierto = await const MethodChannel('sicam/whatsapp')
         .invokeMethod<bool>('enviar', {'nombre': widget.nombre, 'pdf': _pdf});
     if (abierto != true && mounted) {
-      avisar(context, 'WhatsApp no está instalado');
+      _avisar('WhatsApp no está instalado');
     }
   }
 

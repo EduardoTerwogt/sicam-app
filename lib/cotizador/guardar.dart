@@ -1,9 +1,7 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../administracion/acceso.dart';
 
 /// No se generó el folio. Al mostrarlo dice qué pasó.
 class NoGuardado implements Exception {
@@ -44,10 +42,16 @@ NoGuardado noGuardado(Object error) => switch (error) {
   PostgrestException(code: '42501') => const NoGuardado(
     'No tienes permiso para cotizar',
   ),
-  PostgrestException(:final code) => NoGuardado('No se guardó. Error $code.'),
+  PostgrestException(:final code)
+      when !RegExp(r'^\d{3}$').hasMatch(code ?? '') =>
+    NoGuardado('No se guardó. Error $code.'),
   // Quizá sí llegó y solo se perdió la respuesta: por eso no dice "no se guardó".
-  TimeoutException() || ClientException() || IOException() => const NoGuardado(
+  _ when sinConexion(error) => const NoGuardado(
     'Sin conexión. Vuelve a intentar: no se duplica.',
+  ),
+  // Un código de tres dígitos es de la red, no de la base.
+  PostgrestException(:final code) => NoGuardado(
+    'Error $code. Vuelve a intentar: no se duplica.',
   ),
   _ => const NoGuardado('No se guardó. Intenta de nuevo.'),
 };

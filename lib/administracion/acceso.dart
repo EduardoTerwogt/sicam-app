@@ -23,12 +23,15 @@ Future<void> _conectarALaBase() async {
   );
 }
 
+bool sinConexion(Object error) =>
+    error is AuthRetryableFetchException ||
+    error is TimeoutException ||
+    error is ClientException ||
+    error is IOException;
+
 @visibleForTesting
 String motivo(Object error) => switch (error) {
-  AuthRetryableFetchException() ||
-  TimeoutException() ||
-  ClientException() ||
-  IOException() => 'Sin conexión',
+  _ when sinConexion(error) => 'Sin conexión',
   AuthException(code: 'invalid_credentials') =>
     'Usuario o contraseña incorrectos',
   AuthException(code: 'user_banned') => 'Usuario desactivado',

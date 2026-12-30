@@ -8,14 +8,7 @@ import 'apoyo.dart';
 
 void main() {
   prueba('COT-6: genera el PDF y abre la vista previa', (tester) async {
-    tester.view
-      ..physicalSize = const Size(1280, 900)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Nueva cotización'));
-    await tester.tap(find.text('Nueva cotización'));
-    await esperar(tester, campo('Empresa'));
+    await abrirCotizacion(tester, escritorio);
     await elegir(tester, 'Empresa', 'grupo dem', 'GRUPO DEMO');
     await esperar(tester, find.text('ARQ. MODELO'));
     await elegir(tester, 'Agregar producto', 'pala cuad', 'PALA CUADRADA');
