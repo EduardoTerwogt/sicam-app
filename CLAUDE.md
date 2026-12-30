@@ -37,6 +37,14 @@ Lo que aparezca fuera del ticket se vuelve otro ticket.
 
 Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando él aprueba la anterior.
 
+## Pruebas como una persona
+
+- Todo ticket con pantalla agrega o actualiza una prueba en `integration_test/` que toca, escribe y navega como lo haría el vendedor o el operador. Sin ella no se integra.
+- Se usa `integration_test` de Flutter en Android, Mac y Windows. Patrol se suma solo en Android, para cámara, permisos, compartir y notificaciones.
+- Usan una base temporal con datos inventados, nunca producción.
+- En cada PR corren en Linux. En Android, Mac y Windows, al cerrar cada etapa y en el ticket #30, para cuidar los minutos gratuitos de GitHub.
+- Se suman a las pruebas de código, no las reemplazan. Lo prepara el ticket #45.
+
 ## Reglas sin excepción
 
 - El operador nunca recibe precios de venta, utilidad ni avisos de precio, tampoco en datos ocultos.
