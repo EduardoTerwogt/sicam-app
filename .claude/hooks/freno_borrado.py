@@ -14,9 +14,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 BORRA = re.compile(
-    r"\bDROP\s+(TABLE|SCHEMA|DATABASE|COLUMN|OWNED)\b"
-    r"|\bALTER\s+TABLE\b[^;]*\bDROP\s+(?!CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION)\w"
-    r"|\bTRUNCATE\b|\bDELETE\s+FROM\b",
+    r"\bDROP\s+(TABLE|SCHEMA|DATABASE|COLUMN|OWNED|TYPE|DOMAIN|EXTENSION)\b"
+    r"|\bALTER\s+TABLE\b[^;]*\bDROP\s+(?!(?:CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION)\b)[\w\"]"
+    r"|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bTHEN\s+DELETE\b",
     re.I,
 )
 RESET_REMOTO = re.compile(
@@ -29,13 +29,16 @@ SUBE = re.compile(r"\bgit\b[^\n;|&]*\bpush\b|\bsupabase\b[^\n;|&]*\b(db\s+push|m
 PSQL_LOCAL = re.compile(
     r"\bpsql\s+(-h\s*|--host[=\s]|[\"']?postgres(ql)?://([^\s\"'/]*@)?)(localhost|127\.0\.0\.1)\b"
 )
-TEXTO_O_COMENTARIO = re.compile(r"('(?:[^']|'')*')|/\*.*?\*/|--[^\n]*", re.S)
+# $$...$$ y "..." se conservan: pueden llevar código o nombres, y un apóstrofo dentro no abre un texto.
+TEXTO_O_COMENTARIO = re.compile(
+    r"""(\$(\w*)\$.*?\$\2\$|"[^"]*"|\bE'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*')|/\*.*?\*/|--[^\n]*""", re.S | re.I
+)
 
 
 def borra(sql):
     # Con EXECUTE o cron.schedule, lo que va entre comillas también se ejecuta.
     ejecuta = re.search(r"\bEXECUTE\b|\bcron\.schedule", sql, re.I)
-    return BORRA.search(TEXTO_O_COMENTARIO.sub(lambda m: m[1] if m[1] and ejecuta else " ", sql))
+    return BORRA.search(TEXTO_O_COMENTARIO.sub(lambda m: m[1] if m[1] and (ejecuta or m[1][0] in '$"') else " ", sql))
 
 
 def textos(valor):

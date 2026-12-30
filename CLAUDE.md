@@ -48,7 +48,7 @@ Requiere la versión de Flutter fijada en `pubspec.yaml`, con Android Studio, Xc
 - **Antes de subir:** `dart format .`, `flutter analyze` y `flutter test`.
 - **Probar que abre:** `flutter test integration_test -d <equipo>`
 
-En GitHub, "Revisión" corre en cada PR. "Plataformas" abre la app en Android, Mac y Windows y compila la de iPhone, solo si el PR no es borrador y cambia dependencias, carpetas de plataforma o esas pruebas; también se lanza a mano.
+En GitHub, "Revisión" corre en cada PR. "Plataformas" abre la app en Android, Mac y Windows y compila la de iPhone, solo si el PR no es borrador y cambia dependencias, carpetas de plataforma o esas pruebas; también se lanza a mano. "Freno" corre cuando cambian las migraciones.
 
 El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`.
 
@@ -93,7 +93,10 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - Un error se arregla desde su causa, no con un parche.
 - Una prueba no se cambia solo para que pase; se cambia si cambió lo que la app debe hacer.
 - Todo cambio a la base de datos es una migración numerada en `supabase/migrations/`. La que ya se aplicó no se edita: se agrega otra.
-- `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar datos en la base. No se quita ni se rodea.
+- Los dos frenos de borrado no se quitan ni se rodean:
+  - **En GitHub:** "Freno" pone en rojo el PR cuyas migraciones borran datos. Claude le explica a Lalo qué se borraría y le da el enlace y el texto exacto que muestra la revisión; Lalo lo escribe él mismo como comentario en el PR. Después Claude repite la revisión. Claude nunca escribe ese comentario, tampoco desde el navegador o la terminal de Lalo.
+  - **En la computadora:** `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar. En los hilos en la nube no corre: ahí, todo borrado fuera de una migración necesita antes el sí de Lalo.
+  - **Lo que no detectan:** cambios que sobrescriben datos en masa y SQL armado por partes. Claude pide el sí de Lalo por su cuenta. GitHub tampoco impide integrar en rojo: no se hace.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
 - Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
 - `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` acorta todo: chat, tickets, PR y documentos, sin perder criterios, negaciones ni detalles. A Lalo se le escribe breve, en frases completas.
