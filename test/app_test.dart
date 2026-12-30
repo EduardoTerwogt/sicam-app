@@ -7,7 +7,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const SicamApp());
     await tester.pumpAndSettle();
-    expect(find.text('SICAM'), findsOneWidget);
+    expect(find.bySemanticsLabel('SICAM'), findsOneWidget);
     expect(find.text('Sin conexión'), findsOneWidget);
   });
 }
