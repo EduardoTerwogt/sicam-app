@@ -65,7 +65,9 @@ Future<void> _abrir(
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => Cotizar(generar: generar),
+                builder: (_) => Cotizar(
+                  generar: generar ?? (_) async => const Text('LISTO'),
+                ),
               ),
             ),
             child: const Text('ABRIR'),
