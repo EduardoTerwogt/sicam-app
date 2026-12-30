@@ -1,7 +1,7 @@
 """Detiene en GitHub un PR cuyas migraciones borran datos, hasta tener el sí de Lalo.
 
-Claude publica con la cuenta de Lalo, pero GitHub marca esos comentarios con la app
-que los envió. Solo vale un comentario del dueño, sin app y sin editar, con el código
+Desde la nube, Claude publica con la cuenta de Lalo, pero GitHub marca esos comentarios
+con la app que los envió. Solo vale un comentario del dueño, sin app y sin editar, con el código
 de ese SQL: si el SQL cambia, cambia el código.
 """
 
@@ -20,7 +20,7 @@ def autorizado(comentarios, codigo):
         c["author_association"] == "OWNER"
         and c["performed_via_github_app"] is None
         and c["created_at"] == c["updated_at"]
-        and re.fullmatch(rf"\s*s[ií],? borrar {codigo}[\s.]*", c["body"], re.I)
+        and re.fullmatch(rf"\W*s(?:i\u0301?|í)\W+borrar\W+{codigo}\W*", c["body"], re.I)
         for c in comentarios
     )
 

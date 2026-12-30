@@ -21,6 +21,10 @@ C=[(S,{"query":"delete from folios"},1),(S,{"query":"DROP\nTABLE x"},1),(S,{"que
 (B,{"command":"psql -h localhost -f a.sql && psql $URL -c 'delete from folios'"},1),
 (B,{"command":"psql $URL -f 'no existe.sql'"},1),(B,{"command":"psql $URL -c 'select 1'"},0),
 (B,{"command":"supabase db reset \\\n --linked"},1),(B,{"command":"supabase db push"},0),(B,{"command":"ls"},0),(B,{},1)]
+C+=[(S,{"query":q},1) for q in ["alter table c drop nota","alter table c drop notas","alter table c drop \"Notas\"","alter table c drop constraint x, drop default_precio",
+"comment on table f is $$Lalo's$$; drop table f; select 'x'","select E'it\\'s'; drop table f; select 'x'","create table \"a'b\"(i int); drop table f; select 'x'",
+"drop type t cascade","drop domain t cascade","drop extension t cascade","merge into f using g on true when matched then delete"]]
+C+=[(S,{"query":q},0) for q in ["alter table a alter b drop not null","alter table a alter b drop default","insert into a values (E'it\\'s; drop table f')","create table \"a'b\"(i int)"]]
 fallan=[c for c in C if run(c[0],c[1])!=bool(c[2])]
 assert not fallan,fallan
 d=tempfile.mkdtemp();o=tempfile.mkdtemp()
@@ -44,7 +48,7 @@ assert set(borran) == {"supabase/migrations/3.sql", "supabase/migrations/4.sql"}
 codigo = codigo_de(borran)
 assert codigo != codigo_de({**borran, "supabase/migrations/4.sql": "truncate a;"})
 lalo = {"author_association": "OWNER", "performed_via_github_app": None, "created_at": "1", "updated_at": "1", "body": f"Sí, borrar {codigo}"}
-for cambio, vale in [({}, True), ({"body": f"si borrar {codigo}.\n"}, True),
+for cambio, vale in [({}, True), ({"body": f"si borrar {codigo}.\n"}, True), ({"body": f"`Sí,  borrar {codigo}`!"}, True), ({"body": f"Si\u0301 borrar {codigo}"}, True),
                      ({"performed_via_github_app": {"slug": "claude"}}, False),
                      ({"updated_at": "2"}, False), ({"author_association": "COLLABORATOR"}, False),
                      ({"body": "Sí, borrar 00000000"}, False), ({"body": f"No quiero. Sí, borrar {codigo}"}, False)]:

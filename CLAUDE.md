@@ -88,8 +88,9 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - Una prueba no se cambia solo para que pase; se cambia si cambió lo que la app debe hacer.
 - Todo cambio a la base de datos es una migración numerada en `supabase/migrations/`. La que ya se aplicó no se edita: se agrega otra.
 - Los dos frenos de borrado no se quitan ni se rodean:
-  - **En GitHub:** "Freno" pone en rojo el PR cuyas migraciones borran datos. Claude le explica a Lalo qué se borraría y le da el enlace y el texto exacto que muestra la revisión; Lalo lo escribe él mismo como comentario en el PR. Después Claude repite la revisión. Claude nunca escribe ese comentario, tampoco desde el navegador de Lalo.
+  - **En GitHub:** "Freno" pone en rojo el PR cuyas migraciones borran datos. Claude le explica a Lalo qué se borraría y le da el enlace y el texto exacto que muestra la revisión; Lalo lo escribe él mismo como comentario en el PR. Después Claude repite la revisión. Claude nunca escribe ese comentario, tampoco desde el navegador o la terminal de Lalo.
   - **En la computadora:** `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar. En los hilos en la nube no corre: ahí, todo borrado fuera de una migración necesita antes el sí de Lalo.
+  - **Lo que no detectan:** cambios que sobrescriben datos en masa y SQL armado por partes. Claude pide el sí de Lalo por su cuenta. GitHub tampoco impide integrar en rojo: no se hace.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
 - Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
 - `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` es solo para el chat: documentos, tickets, PR y mensajes a Lalo van en frases completas.
