@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:integration_test/integration_test_driver.dart';
 
 Future<void> main() => integrationDriver(
+  timeout: const Duration(minutes: 10), // Antes que el límite de GitHub.
   writeResponseOnFailure: true,
   responseDataCallback: (capturas) async {
     for (final MapEntry(key: nombre, value: png) in (capturas ?? {}).entries) {
