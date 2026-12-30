@@ -86,8 +86,10 @@ void main() {
     expect(find.text('SIC801'), findsNothing);
 
     await tocar(tester, find.text('Todos'));
-    await tester.enterText(find.byType(TextField), 'sic80');
     await esperar(tester, find.text('SIC803'));
+    // Una ventana baja, para que la lista no quepa.
+    await tester.binding.setSurfaceSize(const Size(1280, 340));
+    await tester.pumpAndSettle();
     // Cualquiera de los de ejemplo se abre al tocar su fila.
     for (final (folio, producto) in [
       ('SIC801', 'CEMENTO GRIS 50 KG'),
@@ -96,9 +98,13 @@ void main() {
       ('SIC804', 'PALA CUADRADA'),
       ('SIC805', 'REVOLVEDORA 1 SACO|30 DIAS'),
     ]) {
+      await tester.ensureVisible(find.text(folio).first);
+      await tester.pump();
       await tester.tap(find.text(folio).first);
       await tester.pump();
       await esperar(tester, find.text(producto));
+      // En la lista y en el detalle, sin tener que subir.
+      expect(find.text(folio).hitTestable(), findsNWidgets(2));
     }
 
     await tester.tap(find.byType(TextField));

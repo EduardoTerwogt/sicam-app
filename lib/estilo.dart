@@ -12,6 +12,9 @@ const grisClaro = Color(0xFFF1F5F6);
 const ambar = Color(0xFF7F4C00);
 const ambarClaro = Color(0xFFFDF5E6);
 
+/// Desde este ancho hay lugar para tablas y para el detalle junto a la lista.
+const anchoDeEscritorio = 1000.0;
+
 final _esquinas = RoundedRectangleBorder(
   borderRadius: BorderRadius.circular(12),
 );

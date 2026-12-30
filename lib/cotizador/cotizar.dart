@@ -11,9 +11,6 @@ import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
 
-/// Desde este ancho se captura en una tabla, como en la hoja; con menos, en 4 pasos.
-const _anchoDeTabla = 1000.0;
-
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
 
 Future<Cliente> _traerCliente(String empresaId) async {
@@ -71,11 +68,11 @@ Future<Cliente> _traerCliente(String empresaId) async {
 /// Captura una cotización y la guarda en el equipo mientras tanto: si la app se cierra,
 /// sigue donde iba.
 class Cotizar extends StatefulWidget {
-  const Cotizar({super.key, this.generar});
+  const Cotizar({super.key, required this.generar});
 
   /// Guarda el folio y regresa la pantalla que sigue. Si falla, el texto del error es el
-  /// aviso, y lo capturado se queda. Sin él, el botón sale apagado.
-  final Future<Widget> Function(Cotizacion)? generar;
+  /// aviso, y lo capturado se queda.
+  final Future<Widget> Function(Cotizacion) generar;
 
   @override
   State<Cotizar> createState() => _CotizarState();
@@ -315,7 +312,7 @@ class _CotizarState extends State<Cotizar> {
     ScaffoldMessenger.of(context).clearSnackBars(); // Ya no se puede deshacer.
     setState(() => _generando = true);
     try {
-      final siguiente = await widget.generar!(_cotizacion);
+      final siguiente = await widget.generar(_cotizacion);
       _abierta!.removeListener(_alCambiar);
       await _guardando;
       try {
@@ -344,7 +341,7 @@ class _CotizarState extends State<Cotizar> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, espacio) {
-      _enTabla = espacio.maxWidth >= _anchoDeTabla;
+      _enTabla = espacio.maxWidth >= anchoDeEscritorio;
       return _pantalla();
     },
   );
@@ -393,9 +390,7 @@ class _CotizarState extends State<Cotizar> {
   }
 
   Widget _botonGenerar() => FilledButton(
-    onPressed: widget.generar == null || _generando || _abierta == null
-        ? null
-        : _generar,
+    onPressed: _generando || _abierta == null ? null : _generar,
     child: Text(_generando ? 'Generando…' : 'Generar cotización'),
   );
 
@@ -1082,6 +1077,16 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
       ),
     );
   }
+}
+
+class Titulo extends StatelessWidget {
+  const Titulo(this.texto, {super.key});
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(texto, style: const TextStyle(fontWeight: FontWeight.w500));
 }
 
 class Dato extends StatelessWidget {

@@ -16,10 +16,7 @@ import 'generada.dart';
 
 typedef Fila = Map<String, dynamic>;
 
-/// Desde este ancho el detalle va junto a la lista.
-const _anchoDeEscritorio = 1000.0;
-
-/// Lo más que regresa buscar_folios.
+/// Cuántos se piden a la vez.
 const _tope = 100;
 
 enum Filtro {
@@ -34,11 +31,19 @@ enum Filtro {
   final List<String>? estatus;
 }
 
-Future<List<Fila>> buscarFolios(String texto, [Filtro filtro = .todos]) async =>
+Future<List<Fila>> buscarFolios(
+  String texto, {
+  Filtro filtro = .todos,
+  int cuantos = _tope,
+}) async =>
     (await Supabase.instance.client
             .rpc<List<dynamic>>(
               'buscar_folios',
-              params: {'texto': texto, 'solo': filtro.estatus},
+              params: {
+                'texto': texto,
+                'solo': filtro.estatus,
+                'cuantos': cuantos,
+              },
             )
             .timeout(const Duration(seconds: 10)))
         .cast();
@@ -110,8 +115,8 @@ class UltimosFolios extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Traer(
-    pedir: () => buscarFolios(''),
-    mostrar: (filas) => _Lista(filas.take(3).toList(), alAbrir: alAbrir),
+    pedir: () => buscarFolios('', cuantos: 3),
+    mostrar: (filas) => _Lista(filas, alAbrir: alAbrir),
   );
 }
 
@@ -148,7 +153,7 @@ class _FoliosState extends State<Folios> {
     appBar: AppBar(title: const Text('Folios')),
     body: LayoutBuilder(
       builder: (_, espacio) {
-        final enEscritorio = espacio.maxWidth >= _anchoDeEscritorio;
+        final enEscritorio = espacio.maxWidth >= anchoDeEscritorio;
         final buscar = TextField(
           autocorrect: false,
           decoration: const InputDecoration(
@@ -164,40 +169,44 @@ class _FoliosState extends State<Folios> {
         // Con otra búsqueda es otra lista: lo que llegue tarde de la anterior no se usa.
         final lista = _Traer(
           key: ValueKey((_texto, _filtro)),
-          pedir: () => buscarFolios(_texto, _filtro),
+          pedir: () => buscarFolios(_texto, filtro: _filtro),
           mostrar: (filas) => enEscritorio
               ? _conDetalle(filas)
-              : _Lista(
-                  filas,
-                  alAbrir: (folio) => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => PantallaFolio(folio),
+              : _Desplazable(
+                  _Lista(
+                    filas,
+                    alAbrir: (folio) => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => PantallaFolio(folio),
+                      ),
                     ),
                   ),
                 ),
         );
-        return ListView(
-          padding: enEscritorio
-              ? const EdgeInsets.fromLTRB(32, 22, 32, 28)
-              : const EdgeInsets.all(16),
-          children: [
-            if (enEscritorio)
-              Row(
-                spacing: 12,
-                children: [
-                  Expanded(child: buscar),
-                  SizedBox(width: 400, child: filtros),
-                ],
-              )
-            else ...[
-              buscar,
-              const SizedBox(height: 14),
-              filtros,
+        final margen = enEscritorio ? 32.0 : 16.0;
+        // Buscar se queda fijo: si se fuera con la lista, perdería lo escrito.
+        return Padding(
+          padding: EdgeInsets.fromLTRB(margen, 16, margen, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              if (enEscritorio)
+                Row(
+                  spacing: 20,
+                  children: [
+                    Expanded(child: buscar),
+                    SizedBox(width: 400, child: filtros),
+                  ],
+                )
+              else ...[
+                buscar,
+                filtros,
+              ],
+              Expanded(child: lista),
             ],
-            const SizedBox(height: 14),
-            lista,
-          ],
+          ),
         );
       },
     ),
@@ -210,23 +219,38 @@ class _FoliosState extends State<Folios> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 20,
       children: [
+        // Cada lado se mueve solo: el detalle se ve aunque el folio esté muy abajo.
         Expanded(
-          child: _Lista(
-            filas,
-            enTabla: true,
-            elegido: elegido,
-            alAbrir: (folio) => setState(() => _elegido = folio),
+          child: _Desplazable(
+            _Lista(
+              filas,
+              enTabla: true,
+              elegido: elegido,
+              alAbrir: (folio) => setState(() => _elegido = folio),
+            ),
           ),
         ),
         SizedBox(
           width: 400,
           child: elegido == null
               ? null
-              : DetalleFolio(elegido, key: ValueKey(elegido)),
+              : _Desplazable(DetalleFolio(elegido), key: ValueKey(elegido)),
         ),
       ],
     );
   }
+}
+
+class _Desplazable extends StatelessWidget {
+  const _Desplazable(this.contenido, {super.key});
+
+  final Widget contenido;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.only(bottom: 28),
+    child: contenido,
+  );
 }
 
 class _Filtros extends StatelessWidget {
@@ -315,15 +339,18 @@ class _Lista extends StatelessWidget {
                 ),
               ...ListTile.divideTiles(
                 color: linea,
-                tiles: filas.map(enTabla ? _renglon : _tarjeta),
+                tiles: [
+                  for (final fila in filas)
+                    enTabla ? _renglon(context, fila) : _tarjeta(context, fila),
+                ],
               ),
             ],
           ),
         ),
         if (filas.length == _tope)
-          const Text(
+          Text(
             'Solo se muestran $_tope. Busca para encontrar otro.',
-            style: TextStyle(fontSize: 13, color: textoSuave),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
       ],
     );
@@ -338,7 +365,7 @@ class _Lista extends StatelessWidget {
     ],
   );
 
-  Widget _tarjeta(Fila fila) => ListTile(
+  Widget _tarjeta(BuildContext context, Fila fila) => ListTile(
     title: Text(
       '${fila['folio']} · ${fila['empresa']}',
       style: const TextStyle(fontWeight: FontWeight.w500),
@@ -349,7 +376,7 @@ class _Lista extends StatelessWidget {
       children: [
         Text(
           [?fila['obra'], fila['fecha']].join(' · '),
-          style: const TextStyle(fontSize: 13, color: textoSuave),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         _estatus(fila),
       ],
@@ -357,7 +384,7 @@ class _Lista extends StatelessWidget {
     onTap: () => alAbrir(fila['folio'] as String),
   );
 
-  Widget _renglon(Fila fila) => Semantics(
+  Widget _renglon(BuildContext context, Fila fila) => Semantics(
     selected: fila['folio'] == elegido,
     button: true,
     child: Material(
@@ -379,10 +406,7 @@ class _Lista extends StatelessWidget {
             children: [
               Text(fila['empresa'] as String),
               if (fila['obra'] case final String obra)
-                Text(
-                  obra,
-                  style: const TextStyle(fontSize: 13, color: textoSuave),
-                ),
+                Text(obra, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
           estatus: _estatus(fila),
@@ -535,7 +559,7 @@ class Detalle extends StatelessWidget {
           if (cotizacion.correo.isNotEmpty) Dato('Correo', cotizacion.correo),
         ]),
         Tarjeta([
-          const _Titulo('Productos'),
+          const Titulo('Productos'),
           for (final producto in _lista('productos')) _Avance(producto),
         ]),
         _Seccion('Versiones', [
@@ -588,6 +612,30 @@ class Detalle extends StatelessWidget {
       enLista: true,
     );
 
+    ArchivoPdf guardadoEnBase(Fila guardado) {
+      final fecha = guardado['fecha'] as String;
+      final entrega = entregas.indexWhere(
+        (e) => e['id'] == guardado['entrega'],
+      );
+      final (nombre, detalle) = switch (guardado['tipo']) {
+        'cotizacion' => (
+          'Cotización',
+          'Versión ${guardado['version']} · $fecha',
+        ),
+        'comprobante' when entrega >= 0 => (
+          'Comprobante ${entrega + 1}',
+          _resumen(entregas[entrega]),
+        ),
+        'comprobante' => ('Comprobante', fecha),
+        _ => ('Final', fecha),
+      };
+      return archivo(
+        nombre,
+        detalle,
+        () async => _descargar(guardado['ruta'] as String),
+      );
+    }
+
     return [
       // El de la versión en uso se crea al abrirlo, si aún no existe.
       archivo(
@@ -596,41 +644,11 @@ class Detalle extends StatelessWidget {
         () => pdfDeCotizacion(folio),
       ),
       for (final guardado in _lista('archivos'))
-        if (guardado['version'] != vigente['numero'] ||
-            guardado['tipo'] != 'cotizacion')
-          () {
-            Future<Uint8List> pedir() => _descargar(guardado['ruta'] as String);
-            final entrega = entregas.indexWhere(
-              (e) => e['id'] == guardado['entrega'],
-            );
-            return switch (guardado['tipo']) {
-              'cotizacion' => archivo(
-                'Cotización',
-                'Versión ${guardado['version']} · ${guardado['fecha']}',
-                pedir,
-              ),
-              'comprobante' => archivo(
-                'Comprobante ${entrega + 1}',
-                entrega < 0
-                    ? guardado['fecha'] as String
-                    : _resumen(entregas[entrega]),
-                pedir,
-              ),
-              _ => archivo('Final', guardado['fecha'] as String, pedir),
-            };
-          }(),
+        if (guardado['tipo'] != 'cotizacion' ||
+            guardado['version'] != vigente['numero'])
+          guardadoEnBase(guardado),
     ];
   }
-}
-
-class _Titulo extends StatelessWidget {
-  const _Titulo(this.texto);
-
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) =>
-      Text(texto, style: const TextStyle(fontWeight: FontWeight.w500));
 }
 
 /// Una lista con su título, donde cada renglón se abre.
@@ -648,7 +666,7 @@ class _Seccion extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: _Titulo(titulo),
+          child: Titulo(titulo),
         ),
         ...ListTile.divideTiles(color: linea, tiles: renglones),
       ],
@@ -681,31 +699,27 @@ class _Avance extends StatelessWidget {
               const Etiqueta('Falta precio'),
           ],
         ),
-        Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: LinearProgressIndicator(
-                value: pedido == null || pedido == 0
-                    ? (estatus == 'Entregado' ? 1 : 0)
-                    : (entregado / pedido).clamp(0, 1),
-                minHeight: 3,
-                borderRadius: BorderRadius.circular(2),
-                backgroundColor: linea,
-              ),
-            ),
-            Text(
-              [
-                // Sin cantidad se entrega completo.
-                if (pedido == null)
-                  estatus
-                else
-                  '${escribirNumero(entregado)} de ${escribirNumero(pedido)} entregadas',
-                if (cancelado > 0) '${escribirNumero(cancelado)} canceladas',
-              ].join(' · '),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+        LinearProgressIndicator(
+          value: pedido == null || pedido == 0
+              ? (estatus == 'Entregado' ? 1 : 0)
+              : (entregado / pedido).clamp(0, 1),
+          minHeight: 3,
+          borderRadius: BorderRadius.circular(2),
+          backgroundColor: linea,
+        ),
+        Text(
+          [
+            // Sin cantidad se entrega completo.
+            if (pedido == null || (pedido == 0 && entregado == 0))
+              estatus
+            else if (pedido == 0)
+              '${escribirNumero(entregado)} entregadas'
+            else
+              '${escribirNumero(entregado)} de ${escribirNumero(pedido)} entregadas',
+            if (cancelado > 0) '${escribirNumero(cancelado)} canceladas',
+            if (pedido == 0) 'Ya no está en la cotización',
+          ].join(' · '),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );
@@ -732,7 +746,7 @@ class _Entrega extends StatelessWidget {
             Dato(nombre, valor),
       ]),
       Tarjeta([
-        const _Titulo('Productos'),
+        const Titulo('Productos'),
         for (final producto in (entrega['productos'] as List).cast<Fila>())
           Row(
             spacing: 10,
