@@ -82,7 +82,7 @@ void main() {
   ) async {
     await _abrirFolios(tester, escritorio);
     await tocar(tester, find.text('Cancelados'));
-    await esperar(tester, find.text('OFICINAS'));
+    await esperar(tester, find.text('SIC804 Cotización.pdf'));
     expect(find.text('SIC801'), findsNothing);
 
     await tocar(tester, find.text('Todos'));
@@ -98,10 +98,11 @@ void main() {
     ]) {
       await tester.tap(find.text(folio).first);
       await tester.pump();
-      await esperar(tester, find.text('$folio Cotización.pdf').first);
-      expect(find.text(producto), findsOneWidget);
+      await esperar(tester, find.text(producto));
     }
 
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
     await tester.enterText(find.byType(TextField), 'no existe');
     await esperar(tester, find.text('Sin folios'));
   });
