@@ -1,0 +1,198 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sicam/campo.dart';
+import 'package:sicam/cotizador/campos.dart';
+
+import 'apoyo.dart';
+
+void main() {
+  prueba('COT-2 COT-4 COT-5 captura en el celular con descuento, IVA, precio '
+      'vacío y nota', (tester) async {
+    await abrirCotizacion(tester, celular);
+
+    // Exige lo obligatorio.
+    await tocar(tester, find.text('Siguiente'));
+    expect(find.text('Elige una empresa'), findsOneWidget);
+    expect(find.text('Escribe el contacto'), findsOneWidget);
+    expect(find.text('Escribe el teléfono'), findsOneWidget);
+
+    // Al elegir la empresa se llena lo demás.
+    await _elegirEmpresa(tester, 'ejenplo', 'CONSTRUCTORA EJEMPLO');
+    await esperar(tester, _con('EDIFICIO MUESTRA'));
+    expect(_escrito(tester, 'Contacto'), 'ING. PRUEBA');
+    expect(_escrito(tester, 'Teléfono'), '5500000000');
+    expect(_escrito(tester, 'Correo'), 'prueba@example.com');
+
+    // Cada obra, solo sus contactos.
+    await _escribir(tester, 'Contacto', '');
+    await esperar(tester, find.text('LIC. FICTICIA'));
+    expect(find.text('ING. PRUEBA'), findsOneWidget);
+    await _escribir(tester, 'Obra', '');
+    await esperar(tester, find.text('OFICINAS'));
+    expect(find.text('EDIFICIO MUESTRA'), findsOneWidget);
+    expect(find.text('BODEGA 1'), findsNothing);
+    await tocar(tester, find.text('OFICINAS'));
+    expect(_escrito(tester, 'Contacto'), 'ING. PRUEBA');
+    await _escribir(tester, 'Contacto', '');
+    await esperar(tester, find.text('ING. PRUEBA'));
+    expect(find.text('LIC. FICTICIA'), findsNothing);
+    await tocar(tester, find.text('ING. PRUEBA'));
+    expect(_escrito(tester, 'Teléfono'), '5500000000');
+    await tocar(tester, find.text('Siguiente'));
+
+    // Productos: exige uno, y el total cambia al capturar.
+    await tocar(tester, find.text('Siguiente'));
+    await esperar(tester, find.text('Agrega al menos un producto'));
+    await _agregar(tester, 'cemento gris', 'CEMENTO GRIS 50 KG');
+    expect(find.text(r'$200.00'), findsOneWidget);
+    expect(find.text(r'$232.00'), findsOneWidget);
+    await tester.enterText(_numero('Cantidad'), '10');
+    await tester.pump();
+    expect(find.text(r'$2,000.00'), findsOneWidget);
+    expect(find.text(r'$2,320.00'), findsOneWidget);
+    await tocar(tester, find.byTooltip('Menos'));
+    expect(find.text(r'$2,088.00'), findsOneWidget);
+    await tocar(tester, find.byTooltip('Más'));
+
+    // Precio vacío y nota.
+    await _agregar(tester, 'disco de corte', 'DISCO DE CORTE 14 IN');
+    expect(find.text('Falta precio'), findsOneWidget);
+    await _agregar(tester, 'entregar temprano', 'Usar como nota');
+    await tester.scrollUntilVisible(
+      find.text('3. ENTREGAR TEMPRANO'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Nota'), findsOneWidget);
+
+    // Quitar se puede deshacer.
+    await tocar(tester, find.byTooltip('Quitar').last);
+    expect(find.text('3. ENTREGAR TEMPRANO'), findsNothing);
+    await tocar(tester, find.text('Deshacer'));
+    expect(find.text('3. ENTREGAR TEMPRANO'), findsOneWidget);
+    await tocar(tester, find.text('Siguiente'));
+
+    // Total: 10% y el IVA usual del cliente, que se puede quitar.
+    expect(find.text('1 producto sin precio'), findsOneWidget);
+    expect(find.text(r'$2,320.00'), findsOneWidget);
+    await tocar(tester, find.text('%'));
+    await tester.enterText(_numero('Porcentaje de descuento'), '10');
+    await tester.pump();
+    expect(find.text(r'$2,088.00'), findsOneWidget);
+    await tocar(tester, find.byType(Switch));
+    expect(find.text(r'$1,800.00'), findsOneWidget);
+    expect(find.text('IVA 16%'), findsNothing);
+    await tocar(tester, find.byType(Switch));
+
+    // El resumen muestra todo.
+    await tocar(tester, find.text('Siguiente'));
+    expect(find.text('CONSTRUCTORA EJEMPLO'), findsOneWidget);
+    expect(find.text('OFICINAS'), findsOneWidget);
+    expect(find.text(r'10 pzas · $200.00'), findsOneWidget);
+    expect(find.text('ENTREGAR TEMPRANO'), findsOneWidget);
+
+    // Al salir y volver sigue ahí, con sus listas; se puede empezar de nuevo.
+    for (var i = 0; i < 4; i++) {
+      await tocar(tester, find.byType(BackButton));
+    }
+    await esperar(tester, find.text('Inicio'));
+    await tocar(tester, find.text('Nueva cotización'));
+    await esperar(tester, _con('OFICINAS'));
+    await tocar(tester, find.byTooltip('Empezar de nuevo'));
+    expect(_escrito(tester, 'Obra'), '');
+    await _salirSinNada(tester);
+  });
+
+  prueba('COT-2 COT-4 COT-5 captura en la tabla, solo con el teclado', (
+    tester,
+  ) async {
+    await abrirCotizacion(tester, escritorio);
+
+    await _escribir(tester, 'Empresa', 'grupo demo');
+    await _enter(tester); // Sin esperar la lista: no se pierde ni elige otra.
+    await esperar(tester, _con('BODEGA 1'));
+    expect(_escrito(tester, 'Contacto'), 'ARQ. MODELO');
+    // Este cliente no usa IVA.
+    expect(find.text('El PDF dirá “No incluye IVA”'), findsOneWidget);
+
+    // Enter lleva de producto a cantidad, a precio y al siguiente producto.
+    await _escribir(tester, 'Agregar producto', 'pala');
+    await esperar(tester, find.text(r'$180.00'));
+    await _enter(tester);
+    await _teclear(tester, '3');
+    await _enter(tester);
+    await _teclear(tester, '1,000.50');
+    expect(find.text(r'$3,001.50'), findsNWidgets(3));
+    await _enter(tester);
+    await _escribir(tester, 'Agregar producto', 'llamar antes');
+    await esperar(tester, find.text('Usar como nota'));
+    await tocar(tester, find.text('Usar como nota'));
+    expect(find.text('LLAMAR ANTES'), findsOneWidget);
+
+    // Descuento en pesos.
+    await tocar(tester, find.text(r'$'));
+    await tester.enterText(_numero('Monto de descuento'), '1.50');
+    await tester.pump();
+    expect(find.text(r'$3,000.00'), findsOneWidget);
+
+    await tocar(tester, find.text('Empezar de nuevo'));
+    expect(find.text('PALA CUADRADA'), findsNothing);
+    await _salirSinNada(tester);
+  });
+}
+
+/// Deja la app en Inicio para la prueba que sigue.
+Future<void> _salirSinNada(WidgetTester tester) async {
+  await tocar(tester, find.byType(BackButton));
+  await esperar(tester, find.text('Inicio'));
+}
+
+/// Un campo con ese dato escrito.
+Finder _con(String dato) =>
+    find.descendant(of: find.byType(Campo), matching: find.text(dato));
+
+Finder _numero(String etiqueta) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is CampoNumero && w.etiqueta == etiqueta),
+  matching: find.byType(EditableText),
+);
+
+String _escrito(WidgetTester tester, String nombre) =>
+    tester.widget<Campo>(campo(nombre)).controller.text;
+
+Future<void> _escribir(WidgetTester tester, String nombre, String dato) async {
+  await tester.enterText(campo(nombre), dato);
+  await tester.pump();
+}
+
+Future<void> _enter(WidgetTester tester) async {
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.pumpAndSettle();
+}
+
+/// Escribe donde esté el cursor.
+Future<void> _teclear(WidgetTester tester, String texto) async {
+  tester.testTextInput.enterText(texto);
+  await tester.pump();
+}
+
+Future<void> _elegirEmpresa(
+  WidgetTester tester,
+  String buscado,
+  String empresa,
+) async {
+  await tocar(tester, campo('Empresa'));
+  await tester.enterText(find.byType(TextField), buscado);
+  await esperar(tester, find.text('Parecidos'));
+  await tocar(tester, find.text(empresa));
+}
+
+Future<void> _agregar(
+  WidgetTester tester,
+  String buscado,
+  String elegido,
+) async {
+  await tocar(tester, find.text('Agregar producto o nota'));
+  await tester.enterText(find.byType(TextField), buscado);
+  await esperar(tester, find.text('Usar como nota'));
+  await tocar(tester, find.text(elegido));
+}

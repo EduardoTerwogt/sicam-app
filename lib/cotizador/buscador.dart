@@ -4,11 +4,19 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../campo.dart';
 import '../estilo.dart';
 import 'calculos.dart';
 
 /// Lo que se eligió. Sin `id`, es nuevo: se agrega al generar la cotización.
-typedef Elegido = ({String? id, String nombre, double? precio});
+typedef Elegido = ({String? id, String nombre, double? precio, bool esNota});
+
+Elegido elegidoDe(Map<String, dynamic> fila) => (
+  id: fila['id'] as String,
+  nombre: fila['nombre'] as String,
+  precio: (fila['unitario'] as num?)?.toDouble(),
+  esNota: false,
+);
 
 enum Catalogo {
   empresas('Empresa', 'Buscar empresa', 'Recientes'),
@@ -33,6 +41,40 @@ enum Catalogo {
     },
   };
 }
+
+/// Lo que se puede agregar con lo escrito, después de ver los parecidos: un producto o
+/// una empresa, si el nombre no existe ya, y una nota.
+List<({Elegido elegido, String etiqueta})> nuevosDe(
+  Catalogo catalogo,
+  String texto,
+  List<Map<String, dynamic>> filas,
+) {
+  Elegido nuevo({required bool esNota}) =>
+      (id: null, nombre: texto, precio: null, esNota: esNota);
+  return [
+    if (texto.isNotEmpty && !filas.any((fila) => fila['igual'] as bool))
+      (elegido: nuevo(esNota: false), etiqueta: catalogo.nuevo(texto)),
+    if (texto.isNotEmpty && catalogo == Catalogo.productos)
+      (elegido: nuevo(esNota: true), etiqueta: 'Usar como nota'),
+  ];
+}
+
+Future<List<Map<String, dynamic>>> buscarEn(
+  Catalogo catalogo,
+  String texto,
+) async =>
+    (await Supabase.instance.client
+            .rpc<List<dynamic>>(
+              'buscar_${catalogo.name}',
+              params: {'texto': texto},
+            )
+            .timeout(const Duration(seconds: 10)))
+        .cast();
+
+String avisoDeBusqueda(Object error) => switch (error) {
+  PostgrestException(:final code) => 'No se pudo buscar. Error $code.',
+  _ => 'No se pudo buscar. Revisa tu conexión.',
+};
 
 /// Busca aunque se escriba con errores o en otro orden, y regresa un [Elegido].
 class Buscador extends StatefulWidget {
@@ -82,26 +124,16 @@ class _BuscadorState extends State<Buscador> {
     final turno = ++_turno;
     setState(() => _error = null);
     try {
-      final filas = await Supabase.instance.client
-          .rpc<List<dynamic>>(
-            'buscar_${widget.catalogo.name}',
-            params: {'texto': texto},
-          )
-          .timeout(const Duration(seconds: 10));
+      final filas = await buscarEn(widget.catalogo, texto);
       if (!mounted || turno != _turno) return;
       setState(() {
-        _filas = filas.cast();
+        _filas = filas;
         _buscado = texto;
       });
     } catch (error) {
       debugPrint('Buscador: $error');
       if (!mounted || turno != _turno) return;
-      setState(
-        () => _error = switch (error) {
-          PostgrestException(:final code) => 'No se pudo buscar. Error $code.',
-          _ => 'No se pudo buscar. Revisa tu conexión.',
-        },
-      );
+      setState(() => _error = avisoDeBusqueda(error));
     }
   }
 
@@ -122,9 +154,7 @@ class _BuscadorState extends State<Buscador> {
             textCapitalization: TextCapitalization.characters,
             inputFormatters: [
               LengthLimitingTextInputFormatter(200),
-              TextInputFormatter.withFunction(
-                (_, nuevo) => nuevo.copyWith(text: nuevo.text.toUpperCase()),
-              ),
+              mayusculas,
             ],
             decoration: InputDecoration(
               hintText: catalogo.buscar,
@@ -161,18 +191,26 @@ class _BuscadorState extends State<Buscador> {
                 ),
               ),
             ],
-            // Solo después de mostrar los parecidos a lo escrito, y si no existe ya.
-            if (alDia &&
-                buscado.isNotEmpty &&
-                !_filas.any((fila) => fila['igual'] as bool)) ...[
-              const SizedBox(height: 14),
-              TextButton.icon(
-                onPressed: () =>
-                    _elegir((id: null, nombre: buscado, precio: null)),
-                icon: const Icon(Icons.add, size: 20),
-                label: Text(catalogo.nuevo(buscado)),
-              ),
-            ],
+            if (alDia)
+              for (final (:elegido, :etiqueta) in nuevosDe(
+                catalogo,
+                buscado,
+                _filas,
+              )) ...[
+                const SizedBox(height: 14),
+                if (elegido.esNota)
+                  TextButton(
+                    style: botonSinFondo,
+                    onPressed: () => _elegir(elegido),
+                    child: Text(etiqueta),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: () => _elegir(elegido),
+                    icon: const Icon(Icons.add, size: 20),
+                    label: Text(etiqueta),
+                  ),
+              ],
           ],
         ],
       ),
@@ -188,11 +226,7 @@ class _BuscadorState extends State<Buscador> {
       subtitle: detalle.isEmpty
           ? null
           : Text(detalle, style: Theme.of(context).textTheme.bodySmall),
-      onTap: () => _elegir((
-        id: fila['id'] as String,
-        nombre: nombre,
-        precio: (fila['unitario'] as num?)?.toDouble(),
-      )),
+      onTap: () => _elegir(elegidoDe(fila)),
     );
   }
 }

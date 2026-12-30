@@ -9,6 +9,8 @@ const linea = Color(0xFFEDF0F2);
 const rojo = Color(0xFFA3271F);
 const rojoClaro = Color(0xFFFCF0EF);
 const grisClaro = Color(0xFFF1F5F6);
+const ambar = Color(0xFF7F4C00);
+const ambarClaro = Color(0xFFFDF5E6);
 
 final _esquinas = RoundedRectangleBorder(
   borderRadius: BorderRadius.circular(12),
@@ -89,6 +91,9 @@ final estilo = ThemeData(
     focusedErrorBorder: _borde(rojo),
   ),
 );
+
+/// Para acciones discretas, como "Editar".
+final botonSinFondo = TextButton.styleFrom(backgroundColor: Colors.transparent);
 
 class Logo extends StatelessWidget {
   const Logo(this.lado, {super.key});
