@@ -93,6 +93,7 @@ class _CotizarState extends State<Cotizar> {
   Cotizacion? _abierta;
   Cotizacion get _cotizacion => _abierta!;
   int _paso = 0;
+  bool _enTabla = false;
 
   /// Ya se intentó avanzar: se marca lo que falta.
   bool _revisado = false;
@@ -170,7 +171,9 @@ class _CotizarState extends State<Cotizar> {
         SnackBar(
           content: Text(texto),
           behavior: SnackBarBehavior.floating,
-          width: MediaQuery.sizeOf(context).width >= _anchoDeTabla ? 420 : null,
+          width: _enTabla ? 420 : null,
+          // En el celular, arriba de "Siguiente".
+          margin: _enTabla ? null : const EdgeInsets.fromLTRB(16, 0, 16, 92),
           persist: false,
           action: deshacer == null
               ? null
@@ -318,8 +321,15 @@ class _CotizarState extends State<Cotizar> {
   // Pantalla -----------------------------------------------------------------
 
   @override
-  Widget build(BuildContext context) {
-    final enTabla = MediaQuery.sizeOf(context).width >= _anchoDeTabla;
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, espacio) {
+      _enTabla = espacio.maxWidth >= _anchoDeTabla;
+      return _pantalla();
+    },
+  );
+
+  Widget _pantalla() {
+    final enTabla = _enTabla;
     return PopScope(
       canPop: !_generando && (enTabla || _paso == 0),
       onPopInvokedWithResult: (salio, _) {
@@ -1129,6 +1139,21 @@ class _Total extends StatelessWidget {
           ),
           SegmentedButton<TipoDescuento?>(
             showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              backgroundColor: grisClaro,
+              selectedBackgroundColor: verde,
+              selectedForegroundColor: Colors.white,
+              side: BorderSide.none,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              textStyle: const TextStyle(
+                fontFamily: 'Roboto',
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
             segments: const [
               ButtonSegment(value: null, label: Text('Sin descuento')),
               ButtonSegment(value: TipoDescuento.porcentaje, label: Text('%')),

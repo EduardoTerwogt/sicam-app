@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/guardar.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,15 +9,7 @@ void main() {
   prueba(
     'COT-3: sin señal conserva lo capturado, y al volver genera el folio',
     (tester) async {
-      // La captura en tabla, en cualquier equipo.
-      tester.view
-        ..physicalSize = const Size(1280, 900)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await entrar(tester, 'vendedor');
-      await esperar(tester, find.text('Nueva cotización'));
-      await tester.tap(find.text('Nueva cotización'));
-      await esperar(tester, _campo('Empresa'));
+      await abrirCotizacion(tester, escritorio);
 
       await _elegir(tester, 'Empresa', 'taller mod', 'TALLER MODELO');
       await esperar(tester, find.text('SR. MUESTRA'));
@@ -51,7 +42,7 @@ void main() {
       ]);
 
       await tester.tap(find.text('Otra cotización'));
-      await esperar(tester, _campo('Empresa'));
+      await esperar(tester, campo('Empresa'));
       await tester.pumpAndSettle();
       expect(find.text('TALLER MODELO'), findsNothing);
       await tester.pageBack();
@@ -87,21 +78,14 @@ void main() {
   });
 }
 
-Finder _campo(String nombre) =>
-    find.byWidgetPredicate((w) => w is Campo && w.nombre == nombre);
-
 Future<void> _elegir(
   WidgetTester tester,
-  String campo,
+  String nombre,
   String escrito,
   String opcion,
 ) async {
-  await tester.enterText(
-    find.descendant(of: _campo(campo), matching: find.byType(EditableText)),
-    escrito,
-  );
+  await tester.enterText(campo(nombre), escrito);
   final fila = find.widgetWithText(ListTile, opcion);
   await esperar(tester, fila);
-  await tester.tap(fila);
-  await tester.pumpAndSettle();
+  await tocar(tester, fila);
 }

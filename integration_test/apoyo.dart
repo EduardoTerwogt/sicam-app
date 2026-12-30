@@ -5,7 +5,7 @@ import 'dart:ui';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:material_ui/material_ui.dart' show FilledButton, IconButton, Text;
+import 'package:material_ui/material_ui.dart' show FilledButton, IconButton;
 import 'package:sicam/campo.dart';
 import 'package:sicam/main.dart' as app;
 
@@ -49,10 +49,9 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
 
 final _entrar = find.widgetWithText(FilledButton, 'Entrar');
 final _salir = find.byTooltip('Salir');
-// "Inicio" también tiene botones: se busca "Entrar" por su texto.
 final _entradaOSalida = find.byWidgetPredicate(
   (w) =>
-      w is Text && w.data == 'Entrar' ||
+      w is Campo && w.nombre == 'Usuario' ||
       w is IconButton && w.tooltip == 'Salir',
 );
 
@@ -71,6 +70,36 @@ Future<void> entrar(
 Future<void> salir(WidgetTester tester) async {
   await tester.tap(_salir);
   await esperar(tester, _entrar);
+}
+
+Finder campo(String nombre) => find.byWidgetPredicate(
+  (w) => w is Campo && w.nombre == nombre,
+  description: 'el campo $nombre',
+);
+
+/// Toca, moviendo la pantalla si hace falta, y espera a que se quede quieta.
+Future<void> tocar(WidgetTester tester, Finder donde) async {
+  await tester.ensureVisible(donde);
+  await tester.pump();
+  await tester.tap(donde);
+  await tester.pumpAndSettle();
+}
+
+const celular = Size(390, 844);
+const escritorio = Size(1280, 800);
+
+/// Entra como vendedor y abre una cotización vacía, aunque otra prueba dejara un borrador.
+Future<void> abrirCotizacion(WidgetTester tester, Size pantalla) async {
+  await tester.binding.setSurfaceSize(pantalla);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await entrar(tester, 'vendedor');
+  await esperar(tester, find.text('Nueva cotización'));
+  await tocar(tester, find.text('Nueva cotización'));
+  await esperar(tester, campo('Empresa'));
+  final vaciar = pantalla == celular
+      ? find.byTooltip('Empezar de nuevo')
+      : find.text('Empezar de nuevo');
+  if (vaciar.evaluate().isNotEmpty) await tocar(tester, vaciar);
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.
