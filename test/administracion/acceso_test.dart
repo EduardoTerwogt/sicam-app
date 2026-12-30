@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/administracion/acceso.dart';
 import 'package:sicam/campo.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 String _parte(Object datos) =>
@@ -49,6 +50,7 @@ class _SinGuardar extends GotrueAsyncStorage {
 /// Cómo contesta la base simulada en cada prueba.
 var _demora = Duration.zero;
 var _estadoPermiso = 200;
+String? _permiso = 'total';
 
 Future<http.Response> _contestar(http.Request pedido) async {
   switch (pedido.url.pathSegments.last) {
@@ -58,7 +60,7 @@ Future<http.Response> _contestar(http.Request pedido) async {
     case 'permiso':
       return _json(
         pedido,
-        _estadoPermiso == 200 ? 'total' : {'message': 'falla'},
+        _estadoPermiso == 200 ? _permiso : {'message': 'falla'},
         _estadoPermiso,
       );
     default:
@@ -82,6 +84,9 @@ void main() {
       httpClient: MockClient(_contestar),
     );
   });
+
+  // Lo que quedó guardado en el equipo.
+  setUp(() => SharedPreferences.setMockInitialValues({'permiso-1': 'total'}));
 
   Future<void> entrar(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -120,6 +125,34 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('total'), findsOneWidget);
+  });
+
+  testWidgets('ENT-7: abre con el permiso guardado y luego lo confirma', (
+    tester,
+  ) async {
+    // La sesión de la prueba anterior sigue abierta.
+    Future<void> reabrir(int estado, String? permiso) async {
+      _estadoPermiso = estado;
+      _permiso = permiso;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Acceso(abrir: Text.new, conectar: () async {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    _demora = Duration.zero;
+    await reabrir(500, null);
+    expect(find.text('total'), findsOneWidget);
+
+    await reabrir(200, 'operador');
+    expect(find.text('operador'), findsOneWidget);
+
+    await reabrir(200, null);
+    expect(find.text('Usuario desactivado'), findsOneWidget);
+    expect(find.text('Entrar'), findsOneWidget);
   });
 
   test('ADM-1: el aviso dice por qué no se pudo entrar', () {

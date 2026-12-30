@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'administracion/acceso.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/generada.dart';
+import 'entregas/pendientes.dart';
 import 'estilo.dart';
 
 void main() {
@@ -46,7 +47,7 @@ class Principal extends StatelessWidget {
       ],
     ),
     body: permiso != 'total'
-        ? null
+        ? const Pendientes()
         : ListView(
             padding: const EdgeInsets.all(16),
             children: [

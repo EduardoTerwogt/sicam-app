@@ -1,0 +1,194 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/widgets.dart' hide Table;
+import 'package:path_provider/path_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../administracion/acceso.dart';
+
+/// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
+class BaseLocal extends GeneratedDatabase {
+  BaseLocal([QueryExecutor? donde])
+    : super(
+        donde ??
+            driftDatabase(
+              name: 'sicam',
+              native: const DriftNativeOptions(
+                databaseDirectory: getApplicationSupportDirectory,
+              ),
+            ),
+      );
+
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables => const [];
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (_) => customStatement(
+      // Un solo renglón: lo último que mandó el servidor.
+      'create table copia (id integer primary key check (id = 1), '
+      'datos text not null, recibida_en integer not null)',
+    ),
+  );
+
+  Future<(String, DateTime)?> leerCopia() async {
+    final fila = await customSelect('select datos, recibida_en from copia')
+        .getSingleOrNull();
+    return fila == null
+        ? null
+        : (
+            fila.read<String>('datos'),
+            DateTime.fromMillisecondsSinceEpoch(fila.read<int>('recibida_en')),
+          );
+  }
+
+  Future<void> guardarCopia(String datos, DateTime recibida) => customStatement(
+    'insert or replace into copia values (1, ?, ?)',
+    [datos, recibida.millisecondsSinceEpoch],
+  );
+}
+
+/// Una sola abierta por equipo.
+final baseLocal = BaseLocal();
+
+/// Un producto de un folio y lo que falta de él.
+class Partida {
+  Partida(Map<String, dynamic> datos)
+    : descripcion = datos['descripcion'] as String,
+      falta = datos['falta'] as num?,
+      pendiente = datos['pendiente'] as bool;
+
+  final String descripcion;
+
+  /// Nulo si se pidió sin cantidad.
+  final num? falta;
+  final bool pendiente;
+}
+
+class Folio {
+  Folio(Map<String, dynamic> datos)
+    : folio = datos['folio'] as String,
+      estatus = datos['estatus'] as String,
+      empresa = datos['empresa'] as String,
+      obra = datos['obra'] as String?,
+      contacto = datos['contacto'] as String?,
+      telefono = datos['telefono'] as String?,
+      pendientes = [
+        for (final p in datos['partidas'] as List)
+          Partida(p as Map<String, dynamic>),
+      ].where((p) => p.pendiente).toList();
+
+  final String folio;
+  final String estatus;
+  final String empresa;
+  final String? obra;
+  final String? contacto;
+  final String? telefono;
+  final List<Partida> pendientes;
+}
+
+Future<Object?> _pedirAlServidor() => Supabase.instance.client
+    .rpc<Object?>('datos_sin_senal')
+    .timeout(const Duration(seconds: 15));
+
+/// Lo guardado en el celular para trabajar sin señal: se muestra al momento y se cambia por
+/// lo del servidor al abrir, al volver a la app y al volver la señal.
+class Copia extends ChangeNotifier {
+  Copia({BaseLocal? base, this.pedir = _pedirAlServidor})
+    : _base = base ?? baseLocal {
+    _vida = AppLifecycleListener(onShow: actualizar, onHide: _pausar);
+    _abrir();
+  }
+
+  static const _siFalla = Duration(seconds: 10);
+  static const _siLlega = Duration(minutes: 5);
+
+  final BaseLocal _base;
+  final Future<Object?> Function() pedir;
+  late final AppLifecycleListener _vida;
+  Timer? _siguiente;
+  Future<void>? _enCurso;
+  bool _oculta = false;
+  bool _cerrada = false;
+
+  /// Los folios con algo pendiente. Nulo si todavía no hay nada guardado.
+  List<Folio>? pendientes;
+  DateTime? recibida;
+
+  /// Por qué lo que se ve puede no ser lo último.
+  String? aviso;
+
+  Future<void> _abrir() async {
+    try {
+      if (await _base.leerCopia() case (final datos, final cuando)?) {
+        _mostrar(jsonDecode(datos), cuando);
+      }
+    } catch (error, pila) {
+      // Se sigue con lo del servidor, que la reemplaza.
+      debugPrint('Leer la copia: $error\n$pila');
+    }
+    await actualizar();
+  }
+
+  /// Si ya se está actualizando, espera a esa misma vez.
+  Future<void> actualizar() {
+    _oculta = false;
+    return _enCurso ??= _actualizar().whenComplete(() => _enCurso = null);
+  }
+
+  Future<void> _actualizar() async {
+    _siguiente?.cancel();
+    String? falla;
+    try {
+      final datos = await pedir();
+      final ahora = DateTime.now();
+      _mostrar(datos, ahora);
+      falla = 'No se pudo guardar en este equipo';
+      await _base.guardarCopia(jsonEncode(datos), ahora);
+      falla = null;
+    } catch (error, pila) {
+      debugPrint('Actualizar la copia: $error\n$pila');
+      falla ??= switch (error) {
+        _ when sinConexion(error) => 'Sin señal',
+        PostgrestException(code: '42501', :final message) => message,
+        _ => 'No se pudo actualizar',
+      };
+    }
+    if (_cerrada) return;
+    aviso = falla;
+    notifyListeners();
+    if (!_oculta) {
+      _siguiente = Timer(falla == null ? _siLlega : _siFalla, actualizar);
+    }
+  }
+
+  void _mostrar(Object? datos, DateTime cuando) {
+    final folios = [
+      for (final f in (datos! as Map)['folios'] as List)
+        Folio(f as Map<String, dynamic>),
+    ];
+    if (_cerrada) return;
+    pendientes = folios.where((f) => f.pendientes.isNotEmpty).toList();
+    recibida = cuando;
+    notifyListeners();
+  }
+
+  void _pausar() {
+    _oculta = true;
+    _siguiente?.cancel();
+  }
+
+  @override
+  void dispose() {
+    _cerrada = true;
+    _siguiente?.cancel();
+    _vida.dispose();
+    super.dispose();
+  }
+}

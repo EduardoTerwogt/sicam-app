@@ -63,6 +63,7 @@ class Acceso extends StatefulWidget {
 }
 
 class _AccesoState extends State<Acceso> {
+  final _equipo = SharedPreferencesGotrueAsyncStorage();
   final _formulario = GlobalKey<FormState>();
   final _usuario = TextEditingController();
   final _contrasena = TextEditingController();
@@ -87,14 +88,13 @@ class _AccesoState extends State<Acceso> {
     super.dispose();
   }
 
-  // ponytail: sin señal no abre; guardar el permiso en el celular llega con #18.
   Future<void> _reanudar() => _intentar(() async {
     await widget.conectar();
     _cambios ??= _sesion.onAuthStateChange.listen(
       _alCambiar,
       onError: (_) {}, // Sin señal, la sesión se renueva después.
     );
-  });
+  }, conLoGuardado: true);
 
   Future<void> _entrar() async {
     if (_cargando || !_formulario.currentState!.validate()) return;
@@ -112,18 +112,54 @@ class _AccesoState extends State<Acceso> {
     });
   }
 
-  Future<void> _intentar(Future<void> Function() paso) async {
+  String get _clavePermiso => 'permiso-${_sesion.currentUser?.id}';
+
+  /// Lo que dice la base; se guarda en el equipo para abrir sin señal.
+  Future<String?> _pedirPermiso() async {
+    final clave = _clavePermiso;
+    final permiso = await Supabase.instance.client
+        .rpc<String?>('permiso')
+        .timeout(_espera);
+    if (permiso != null) await _equipo.setItem(key: clave, value: permiso);
+    return permiso;
+  }
+
+  /// La app ya abrió con el permiso guardado: revisa que siga igual, sin hacer esperar.
+  Future<void> _confirmar() async {
+    final clave = _clavePermiso;
+    final String? permiso;
+    try {
+      permiso = await _pedirPermiso();
+    } catch (error, pila) {
+      debugPrint('Confirmar permiso: $error\n$pila');
+      return;
+    }
+    // Quizá ya salió, o entró alguien más.
+    if (!mounted || _permiso == null || clave != _clavePermiso) return;
+    if (permiso != null) {
+      setState(() => _permiso = permiso);
+    } else {
+      _aviso = 'Usuario desactivado';
+      await salir();
+    }
+  }
+
+  Future<void> _intentar(
+    Future<void> Function() paso, {
+    bool conLoGuardado = false,
+  }) async {
     setState(() {
       _cargando = true;
       _aviso = null;
     });
     String? permiso;
+    var abrioConLoGuardado = false;
     try {
       await paso().timeout(_espera);
       if (_sesion.currentSession != null) {
-        permiso = await Supabase.instance.client
-            .rpc<String?>('permiso')
-            .timeout(_espera);
+        if (conLoGuardado) permiso = await _equipo.getItem(key: _clavePermiso);
+        abrioConLoGuardado = permiso != null;
+        permiso ??= await _pedirPermiso();
         if (permiso == null) {
           _aviso = 'Usuario desactivado';
           await salir();
@@ -142,15 +178,20 @@ class _AccesoState extends State<Acceso> {
       _cargando = false;
       _permiso = permiso;
     });
+    if (abrioConLoGuardado) await _confirmar();
   }
 
   void _alCambiar(AuthState cambio) {
     if (!mounted) return;
     // Con mala señal, la entrada puede llegar cuando ya se avisó "Sin conexión".
-    if (cambio.event == AuthChangeEvent.signedIn && !_cargando) {
+    if (cambio.event == AuthChangeEvent.signedIn &&
+        !_cargando &&
+        _permiso == null) {
       _intentar(() async {});
     }
     if (cambio.event != AuthChangeEvent.signedOut) return;
+    // Que no quede abierto un detalle de quien ya salió.
+    Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
     setState(() {
       _permiso = null;
       if (cambio.signOutReason != SignOutReason.userInitiated) {
