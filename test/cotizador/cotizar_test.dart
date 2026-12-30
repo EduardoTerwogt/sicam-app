@@ -241,6 +241,22 @@ void main() {
     expect(find.text('Deshacer'), findsNothing);
   });
 
+  testWidgets('COT-2: al agregar se quita el aviso de que faltan productos', (
+    tester,
+  ) async {
+    final sinProductos = _llena()..renglones.clear();
+    await _abrir(tester, _celular, borrador: sinProductos);
+    await _tocar(tester, find.text('Siguiente'));
+    await _tocar(tester, find.text('Siguiente'));
+    expect(find.text('Agrega al menos un producto'), findsOneWidget);
+    await _tocar(tester, find.text('Agregar producto o nota'));
+    await tester.enterText(find.byType(TextField), 'cemento');
+    await _pausa(tester);
+    await _tocar(tester, find.textContaining('Agregar “').first);
+    expect(find.text('Agregar producto o nota'), findsOneWidget);
+    expect(find.text('Agrega al menos un producto'), findsNothing);
+  });
+
   testWidgets('COT-2: avisa si quedó un producto escrito sin agregar', (
     tester,
   ) async {

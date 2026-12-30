@@ -244,7 +244,15 @@ class _CotizarState extends State<Cotizar> {
     final elegido = await _buscar(Catalogo.productos);
     if (elegido == null || !mounted) return;
     final nuevo = _renglonDe(elegido, cantidad: anterior?.cantidad);
-    if (anterior == null) return _cotizacion.agregar(nuevo);
+    if (anterior == null) {
+      final faltaba = _cotizacion.faltaProductos != null;
+      _cotizacion.agregar(nuevo);
+      // Ese aviso ya no aplica, y con el teclado abierto taparía "Agregar producto".
+      if (faltaba && _cotizacion.faltaProductos == null) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+      }
+      return;
+    }
     _cotizacion.cambiar(() {
       final renglones = _cotizacion.renglones;
       renglones[renglones.indexOf(anterior)] = nuevo;
