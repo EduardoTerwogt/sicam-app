@@ -141,11 +141,13 @@ select is_empty($$select tablename from pg_tables t where schemaname = 'public' 
     and tgname in ('guardar_cambio', 'sin_cambiar'))$$,
   'Todas guardan su historial o no se pueden cambiar');
 
--- Sin permisos todavía (#6), nadie entra por la API; y los precios viven solo en sus tablas.
+-- La API solo lee, y con sesión; los precios viven solo en sus tablas. Quién lee qué: permisos_test.sql.
 select is_empty($$select tablename from pg_tables where schemaname = 'public' and not rowsecurity$$,
   'Todas las tablas tienen seguridad por renglón');
 select is_empty($$select table_name, grantee from information_schema.role_table_grants
-  where table_schema = 'public' and grantee in ('anon', 'authenticated')$$, 'La API no da acceso a nada');
+  where table_schema = 'public'
+    and (grantee = 'anon' or (grantee = 'authenticated' and privilege_type <> 'SELECT'))$$,
+  'Sin sesión no se lee nada, y con sesión nadie escribe directo');
 select is_empty($$select table_name from information_schema.role_table_grants
   where table_schema = 'public' and grantee = 'service_role' and privilege_type in ('DELETE', 'TRUNCATE')$$,
   'El servidor no puede borrar ni vaciar tablas');

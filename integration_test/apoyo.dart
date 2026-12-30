@@ -4,9 +4,11 @@ import 'dart:ui';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart' show FilledButton, IconButton;
+import 'package:sicam/campo.dart';
 import 'package:sicam/main.dart' as app;
 
-/// Abre la app y corre [pasos]. Si algo falla, guarda una captura de la pantalla.
+/// Abre la app, sin nadie dentro, y corre [pasos]. Si algo falla, guarda una captura de la pantalla.
 void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
   final equipo = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -14,6 +16,8 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
     try {
       app.main();
       await tester.pump();
+      await esperar(tester, _entradaOSalida);
+      if (_salir.evaluate().isNotEmpty) await salir(tester);
       await pasos(tester);
       // Un error dibujado en la pantalla no detiene los pasos: se revisa al final.
       final error = tester.takeException();
@@ -28,6 +32,29 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
       rethrow;
     }
   });
+}
+
+final _entrar = find.widgetWithText(FilledButton, 'Entrar');
+final _salir = find.byTooltip('Salir');
+final _entradaOSalida = find.byWidgetPredicate(
+  (w) => w is FilledButton || w is IconButton && w.tooltip == 'Salir',
+);
+
+/// Los usuarios inventados de seed.sql: vendedor, operador y desactivado.
+Future<void> entrar(
+  WidgetTester tester,
+  String usuario, [
+  String contrasena = 'inventada',
+]) async {
+  await tester.enterText(find.widgetWithText(Campo, 'Usuario'), usuario);
+  await tester.enterText(find.widgetWithText(Campo, 'Contraseña'), contrasena);
+  await tester.tap(_entrar);
+  await tester.pump();
+}
+
+Future<void> salir(WidgetTester tester) async {
+  await tester.tap(_salir);
+  await esperar(tester, _entrar);
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.
