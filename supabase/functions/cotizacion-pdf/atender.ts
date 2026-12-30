@@ -1,33 +1,71 @@
-import { crearPdf } from "./pdf.ts";
-import { validar } from "./validar.ts";
+import { type Cotizacion, crearPdf } from "./pdf.ts";
 
-// Supabase ya comprobó la firma del token (verify_jwt); falta descartar la
-// clave pública de la app, que también es un token válido.
-function esPersonal(peticion: Request): boolean {
-  const token = peticion.headers.get("Authorization")?.split(".")[1] ?? "";
-  try {
-    const { role } = JSON.parse(
-      atob(token.replaceAll("-", "+").replaceAll("_", "/")),
-    );
-    return role === "authenticated" || role === "service_role";
-  } catch {
-    return false;
+class Rechazo extends Error {
+  constructor(readonly estado: number, detalle: string) {
+    super(detalle);
   }
 }
 
-// ponytail: los datos llegan en la petición porque la base aún no existe; el
-// ticket 12 los lee de ella y deja pasar solo al vendedor.
-export async function atender(peticion: Request): Promise<Response> {
-  if (!esPersonal(peticion)) {
-    return new Response("Sin permiso", { status: 403 });
-  }
+// Recibe { folio } y la dirección de la base. Lee y guarda con la sesión de quien lo pide, así que la base decide
+// si puede: esta función no usa ninguna clave propia.
+export async function atender(
+  peticion: Request,
+  base: string,
+): Promise<Response> {
+  const sesion = {
+    Authorization: peticion.headers.get("Authorization") ?? "",
+    apikey: peticion.headers.get("apikey") ?? "",
+  };
+  const pedir = async (
+    camino: string,
+    body?: BodyInit,
+    tipo = "application/json",
+  ) => {
+    const respuesta = await fetch(`${base}/${camino}`, {
+      method: body ? "POST" : "GET",
+      headers: { ...sesion, ...(body && { "Content-Type": tipo }) },
+      body,
+    });
+    if (respuesta.ok) return respuesta;
+    const detalle = await respuesta.text();
+    // Storage responde 400 y pone el estado real en el cuerpo.
+    const estado = /"statusCode":\s*"(\d+)"/.exec(detalle)?.[1];
+    throw new Rechazo(Number(estado ?? respuesta.status), detalle);
+  };
+
   try {
-    const pdf = await crearPdf(validar(await peticion.json()));
+    const { folio } = await peticion.json();
+    const datos: Cotizacion & { ruta: string; guardado: boolean } =
+      await (await pedir(
+        "rest/v1/rpc/datos_cotizacion",
+        JSON.stringify({ folio_pedido: folio }),
+      )).json();
+    const archivo = `storage/v1/object/archivos/${datos.ruta}`;
+    let pdf: BodyInit | null = null;
+    if (!datos.guardado) {
+      pdf = await crearPdf(datos);
+      try {
+        await pedir(archivo, pdf, "application/pdf");
+      } catch (error) {
+        // Otra petición lo guardó antes: vale ese.
+        if (!(error instanceof Rechazo && error.estado === 409)) throw error;
+        pdf = null;
+      }
+      await pedir(
+        "rest/v1/rpc/anotar_cotizacion",
+        JSON.stringify({ ruta_guardada: datos.ruta }),
+      );
+    }
+    pdf ??= (await pedir(archivo)).body;
+    // Con "application/pdf", supabase_flutter lo leería como texto.
     return new Response(pdf, {
-      headers: { "Content-Type": "application/pdf" },
+      headers: { "Content-Type": "application/octet-stream" },
     });
   } catch (error) {
     console.error(error);
-    return new Response("No se pudo crear el PDF", { status: 400 });
+    const estado = error instanceof Rechazo ? error.estado : 500;
+    return estado === 401 || estado === 403
+      ? new Response("Sin permiso", { status: 403 })
+      : new Response("No se pudo crear el PDF", { status: 500 });
   }
 }

@@ -44,28 +44,97 @@ for (const [nombre, datos, hojas] of casos) {
   });
 }
 
-const buena = cotizacion(1);
-const peticiones: [string, string, unknown, number][] = [
-  ["personal", "authenticated", buena, 200],
-  ["clave pública", "anon", buena, 403],
-  ["sin total", "authenticated", { ...buena, total: undefined }, 400],
-  ["total con letras", "authenticated", { ...buena, total: "abc" }, 400],
-  ["sin partidas", "authenticated", { ...buena, partidas: [] }, 400],
-];
-for (const [nombre, role, cuerpo, estado] of peticiones) {
-  Deno.test(`petición: ${nombre}`, async () => {
+// La base y los archivos, fingidos: qué responde cada dirección.
+const pedir = async (respuestas: Record<string, () => Response>) => {
+  const original = globalThis.fetch;
+  const pedidas: string[] = [];
+  globalThis.fetch = (url, opciones) => {
+    const pedida = `${opciones?.method} ${String(url).split("/").at(-1)}`;
+    pedidas.push(pedida);
+    return Promise.resolve(respuestas[pedida]());
+  };
+  try {
     const respuesta = await atender(
       new Request("http://localhost", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer x.${btoa(JSON.stringify({ role }))}.x`,
-        },
-        body: JSON.stringify(cuerpo),
+        body: JSON.stringify({ folio: "PRUEBA1" }),
       }),
+      "http://base",
     );
-    await respuesta.body?.cancel();
-    if (respuesta.status !== estado) {
-      throw new Error(`respondió ${respuesta.status}, no ${estado}`);
+    return {
+      estado: respuesta.status,
+      texto: await respuesta.text(),
+      pedidas,
+    };
+  } finally {
+    globalThis.fetch = original;
+  }
+};
+const datos = (guardado: boolean) => () =>
+  Response.json({ ...cotizacion(1), ruta: "PRUEBA1/v1.pdf", guardado });
+const vacia = () => new Response(null, { status: 204 });
+const repetido = () =>
+  Response.json({ statusCode: "409", error: "Duplicate" }, { status: 400 });
+const falla = (status: number) => () => new Response("falla", { status });
+const LEER = "POST datos_cotizacion";
+const ANOTAR = "POST anotar_cotizacion";
+
+const peticiones: [
+  string,
+  Record<string, () => Response>,
+  number,
+  string,
+][] = [
+  [
+    "lo crea, lo guarda y lo anota",
+    {
+      [LEER]: datos(false),
+      "POST v1.pdf": vacia,
+      [ANOTAR]: vacia,
+    },
+    200,
+    "%PDF",
+  ],
+  [
+    "ya guardado, entrega el mismo",
+    {
+      [LEER]: datos(true),
+      "GET v1.pdf": () => new Response("guardado"),
+    },
+    200,
+    "guardado",
+  ],
+  [
+    "si otro lo guardó antes, entrega ese",
+    {
+      [LEER]: datos(false),
+      "POST v1.pdf": repetido,
+      [ANOTAR]: vacia,
+      "GET v1.pdf": () => new Response("guardado"),
+    },
+    200,
+    "guardado",
+  ],
+  ["sin permiso", { [LEER]: falla(403) }, 403, "Sin permiso"],
+  [
+    "si no se guarda, lo dice",
+    {
+      [LEER]: datos(false),
+      "POST v1.pdf": falla(500),
+    },
+    500,
+    "No se pudo",
+  ],
+];
+for (const [nombre, respuestas, estado, inicio] of peticiones) {
+  Deno.test(`petición: ${nombre}`, async () => {
+    const r = await pedir(respuestas);
+    if (r.estado !== estado || !r.texto.startsWith(inicio)) {
+      throw new Error(`respondió ${r.estado}: ${r.texto.slice(0, 40)}`);
     }
+    const faltan = Object.keys(respuestas).filter((p) =>
+      !r.pedidas.includes(p)
+    );
+    if (faltan.length) throw new Error(`no pidió ${faltan}`);
   });
 }
