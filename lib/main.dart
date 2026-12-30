@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'administracion/acceso.dart';
 import 'estilo.dart';
@@ -28,27 +27,19 @@ class Principal extends StatelessWidget {
 
   final String permiso;
 
-  Future<void> _salir() async {
-    try {
-      await Supabase.instance.client.auth.signOut();
-    } on AuthRetryableFetchException {
-      // Sin señal también sale: la sesión ya se quitó de este equipo.
-    }
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      leading: Padding(
-        padding: const EdgeInsets.only(left: 16),
-        child: Image.asset('assets/logo_sicam.png', semanticLabel: 'SICAM'),
+      leading: const Padding(
+        padding: EdgeInsets.only(left: 16),
+        child: Logo(32),
       ),
       title: Text(permiso == 'total' ? 'Inicio' : 'Entregas pendientes'),
       actions: [
         IconButton(
           tooltip: 'Salir',
           icon: const Icon(Icons.logout),
-          onPressed: _salir,
+          onPressed: salir,
         ),
       ],
     ),

@@ -41,10 +41,12 @@ select is_empty($$select tabla from lecturas where quien = 'vendedor' and renglo
   'ADM-1: el vendedor lee todas las tablas, y ninguna está vacía en esta prueba');
 select is_empty($$select tabla from lecturas where quien = 'operador' and contenido like '%987654%'$$,
   'ADM-1: ninguna tabla le devuelve precios de venta al operador');
-select results_eq($$select tabla from lecturas where quien = 'operador' and renglones = 0 order by tabla$$,
-  $$values ('bitacora'), ('cambios'), ('cobros'), ('partida_precios'), ('precios_producto'),
-    ('usuarios'), ('version_precios')$$,
-  'ADM-1: el operador lee lo que necesita y nada de las tablas con precios');
+-- Lista cerrada: abrirle otra tabla al operador pone esto en rojo hasta decidirlo.
+select set_eq($$select tabla from lecturas where quien = 'operador' and renglones > 0$$,
+  array['archivos', 'avisos', 'cancelaciones', 'contactos', 'costos', 'empresas', 'entrega_partidas',
+    'entregas', 'folios', 'folios_estado', 'maquinaria_estatus', 'obra_contactos', 'obras', 'partidas',
+    'partidas_estado', 'productos', 'proveedores', 'version_partidas', 'versiones'],
+  'ADM-1: el operador lee solo lo que necesita');
 select results_eq($$select tabla, renglones from lecturas
     where quien = 'operador' and tabla in ('archivos', 'avisos') order by tabla$$,
   $$values ('archivos', 3), ('avisos', 1)$$,

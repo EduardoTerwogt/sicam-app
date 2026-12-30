@@ -89,3 +89,18 @@ final estilo = ThemeData(
     focusedErrorBorder: _borde(rojo),
   ),
 );
+
+class Logo extends StatelessWidget {
+  const Logo(this.lado, {super.key});
+
+  final double lado;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/logo_sicam.png',
+    width: lado,
+    height: lado,
+    cacheWidth: 448, // El original mide 5235 y ocuparía 52 MB de memoria.
+    semanticLabel: 'SICAM',
+  );
+}

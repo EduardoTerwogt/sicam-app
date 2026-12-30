@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
+import '../estilo.dart';
 
 const _espera = Duration(seconds: 15);
 
@@ -19,15 +21,25 @@ Future<void> _conectar() async {
   );
 }
 
-String _motivo(Object error) => switch (error) {
-  AuthRetryableFetchException() => 'Sin conexión',
+@visibleForTesting
+String motivo(Object error) => switch (error) {
+  AuthRetryableFetchException() ||
+  TimeoutException() ||
+  IOException() => 'Sin conexión',
   AuthException(code: 'invalid_credentials') =>
     'Usuario o contraseña incorrectos',
   AuthException(code: 'user_banned') => 'Usuario desactivado',
   AuthException(statusCode: '429') => 'Demasiados intentos. Espera un momento.',
-  AuthException() || PostgrestException() => 'Algo falló. Intenta de nuevo.',
-  _ => 'Sin conexión',
+  _ => 'Algo falló. Intenta de nuevo.',
 };
+
+Future<void> salir() async {
+  try {
+    await Supabase.instance.client.auth.signOut();
+  } on AuthRetryableFetchException {
+    // Sin señal también sale: la sesión ya se quitó de este equipo.
+  }
+}
 
 /// Pide entrar y abre la app con el permiso que da la base: `total` u `operador`.
 class Acceso extends StatefulWidget {
@@ -88,7 +100,7 @@ class _AccesoState extends State<Acceso> {
       _cargando = true;
       _aviso = null;
     });
-    String? permiso, aviso;
+    String? permiso;
     try {
       await paso().timeout(_espera);
       if (_sesion.currentSession != null) {
@@ -96,20 +108,19 @@ class _AccesoState extends State<Acceso> {
             .rpc<String?>('permiso')
             .timeout(_espera);
         if (permiso == null) {
-          aviso = 'Usuario desactivado';
-          await _sesion.signOut();
+          _aviso = 'Usuario desactivado';
+          await salir();
         }
       }
     } catch (error, pila) {
       debugPrint('$error\n$pila');
-      aviso ??= _motivo(error);
+      _aviso ??= motivo(error);
     }
     if (!mounted) return;
     if (permiso != null) _contrasena.clear();
     setState(() {
       _cargando = false;
       _permiso = permiso;
-      _aviso = aviso ?? _aviso;
     });
   }
 
@@ -138,18 +149,13 @@ class _AccesoState extends State<Acceso> {
               child: Column(
                 spacing: 24,
                 children: [
-                  Image.asset(
-                    'assets/logo_sicam.png',
-                    width: 112,
-                    height: 112,
-                    semanticLabel: 'SICAM',
-                  ),
+                  const Logo(112),
                   if (pideEntrar)
                     _pedirEntrar(context)
                   else if (_cargando)
                     const CircularProgressIndicator()
                   else ...[
-                    _textoAviso(context),
+                    if (_aviso case final aviso?) _textoAviso(context, aviso),
                     TextButton(
                       onPressed: _reanudar,
                       child: const Text('Reintentar'),
@@ -186,10 +192,9 @@ class _AccesoState extends State<Acceso> {
                 falta: 'Escribe tu contraseña',
                 oculto: true,
                 autofillHints: const [AutofillHints.password],
-                accion: TextInputAction.done,
                 alTerminar: _entrar,
               ),
-              if (_aviso != null) _textoAviso(context),
+              if (_aviso case final aviso?) _textoAviso(context, aviso),
               FilledButton(
                 onPressed: _cargando ? null : _entrar,
                 child: Text(_cargando ? 'Entrando…' : 'Entrar'),
@@ -201,10 +206,10 @@ class _AccesoState extends State<Acceso> {
     ),
   );
 
-  Widget _textoAviso(BuildContext context) => Semantics(
+  Widget _textoAviso(BuildContext context, String aviso) => Semantics(
     liveRegion: true,
     child: Text(
-      _aviso ?? '',
+      aviso,
       style: TextStyle(color: Theme.of(context).colorScheme.error),
     ),
   );

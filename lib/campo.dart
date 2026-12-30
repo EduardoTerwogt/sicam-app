@@ -9,7 +9,6 @@ class Campo extends StatelessWidget {
     this.falta,
     this.oculto = false,
     this.autofillHints,
-    this.accion = TextInputAction.next,
     this.alTerminar,
   });
 
@@ -20,7 +19,8 @@ class Campo extends StatelessWidget {
   final String? falta;
   final bool oculto;
   final Iterable<String>? autofillHints;
-  final TextInputAction accion;
+
+  /// Solo en el último campo: qué hacer al terminar de escribir.
   final VoidCallback? alTerminar;
 
   @override
@@ -36,7 +36,9 @@ class Campo extends StatelessWidget {
           autocorrect: false,
           enableSuggestions: !oculto,
           autofillHints: autofillHints,
-          textInputAction: accion,
+          textInputAction: alTerminar == null
+              ? TextInputAction.next
+              : TextInputAction.done,
           onFieldSubmitted: (_) => alTerminar?.call(),
           validator: (escrito) => escrito!.trim().isEmpty ? falta : null,
         ),
