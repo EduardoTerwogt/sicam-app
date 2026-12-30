@@ -13,7 +13,7 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 
 ## Orden
 
-Reconstruir lo de hoy (etapas 1 a 4), prueba completa (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android y iPhone, con los pagos (8). El equipo sigue con las apps actuales hasta el lanzamiento.
+Réplica de lo que hoy funciona (etapas 1 a 3), mejoras acordadas (4), prueba completa (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android y iPhone, con los pagos (8). El equipo sigue con las apps actuales hasta el lanzamiento.
 
 Cada etapa es un hito y cada título empieza con su lugar: `3.5` es el quinto ticket de la etapa 3. El número con `#` no indica orden. Un ticket nuevo lleva hito y lugar.
 
