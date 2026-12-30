@@ -8,7 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 equipo=${1:-linux}
 pruebas=("${@:2}")
-[[ ${#pruebas[@]} -gt 0 ]] || pruebas=(integration_test/*_test.dart)
+if [[ ${#pruebas[@]} == 0 ]]; then
+  while read -r archivo; do pruebas+=("$archivo"); done < <(find integration_test -name '*_test.dart' | sort)
+fi
 
 base() {
   local supabase=(npx --yes supabase@2.122.1 stack)
@@ -24,7 +26,7 @@ if [[ $equipo == windows ]]; then
   export WSLENV=SUPABASE_EXPERIMENTAL_STACK:SUPABASE_NATIVE_POSTGRES_USER
   export SUPABASE_NATIVE_POSTGRES_USER=supabase-postgres
   wsl -u root -- sh -c "$crear_usuario"
-  wsl -u root -- sleep 3600 & # Sin algo abierto, Windows apaga su Linux a media prueba.
+  wsl -u root -- sleep 3600 >/dev/null 2>&1 & # Sin algo abierto, Windows apaga su Linux a media prueba.
 elif [[ $EUID == 0 ]]; then
   export SUPABASE_NATIVE_POSTGRES_USER=supabase-postgres
   sh -c "$crear_usuario"

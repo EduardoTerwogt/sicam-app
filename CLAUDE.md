@@ -56,7 +56,7 @@ El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`
 
 Requiere Docker y Node. Todo vive en `supabase/`: `migrations/` es la estructura, igual en todos los ambientes, y `seed.sql`, los datos inventados, que solo se cargan en la base local.
 
-- **Encender:** `npx supabase@2.122.1 start`, y para abrir la app, `npx supabase@2.122.1 status -o env > build/base.env`
+- **Encender:** `npx supabase@2.122.1 start`, y para abrir la app, `mkdir -p build && npx supabase@2.122.1 status -o env > build/base.env`
 - **Crear desde cero:** `npx supabase@2.122.1 db reset`
 - **Probar:** `npx supabase@2.122.1 test db`
 

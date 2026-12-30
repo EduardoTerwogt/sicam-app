@@ -30,7 +30,12 @@ class SicamApp extends StatefulWidget {
 }
 
 class _SicamAppState extends State<SicamApp> {
-  final _conexion = conectar().timeout(const Duration(seconds: 10));
+  final _conexion = conectar()
+      .timeout(const Duration(seconds: 10))
+      .onError<Object>((error, pila) {
+        debugPrint('Sin conexión: $error\n$pila');
+        throw error;
+      });
 
   @override
   Widget build(BuildContext context) {

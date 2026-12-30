@@ -59,7 +59,7 @@ jobs:
           arch: x86_64
           target: aosp_atd # Imagen para pruebas, sin apps de Google: con ellas el emulador se saturaba y perdía la conexión.
           script: >-
-            ./probar.sh emulator-5554
+            timeout 8m ./probar.sh emulator-5554
             || { adb logcat -d '*:W' | tail -n 300; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
