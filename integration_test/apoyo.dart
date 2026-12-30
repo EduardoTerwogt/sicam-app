@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/rendering.dart';
@@ -8,12 +9,24 @@ import 'package:material_ui/material_ui.dart' show FilledButton, IconButton;
 import 'package:sicam/campo.dart';
 import 'package:sicam/main.dart' as app;
 
+/// En `true`, la app no alcanza la base. Cada prueba empieza con señal.
+bool sinSenal = false;
+
+class _Red extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..findProxy = (_) => sinSenal ? 'PROXY 127.0.0.1:1' : 'DIRECT';
+}
+
 /// Abre la app, sin nadie dentro, y corre [pasos]. Si algo falla, guarda una captura de la pantalla.
 void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
   final equipo = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(nombre, (tester) async {
     try {
+      sinSenal = false;
+      HttpOverrides.global = _Red();
       app.main();
       await tester.pump();
       await esperar(tester, _entradaOSalida);

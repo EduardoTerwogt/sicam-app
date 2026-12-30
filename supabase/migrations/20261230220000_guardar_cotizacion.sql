@@ -9,7 +9,8 @@ alter table version_precios add column huella text;
 create function guardar_cotizacion(clave uuid, datos jsonb) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
-  huella_nueva text := md5(datos::text);
+  -- Sin los id del cliente: al reabrir la app pueden faltar, y es la misma cotización.
+  huella_nueva text := md5((datos #- '{empresa,id}' #- '{obra,id}' #- '{contacto,id}')::text);
   huella_anterior text;
   folio_guardado text;
   empresa uuid := datos #>> '{empresa,id}';

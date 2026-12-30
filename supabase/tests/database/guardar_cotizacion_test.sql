@@ -76,6 +76,15 @@ select results_eq($$select p.descripcion, count(*), (array_agg(unitario order by
     group by 1 order by 1$$,
   $$values ('CEMENTO GRIS 50 KG', 2::bigint, 200::numeric), ('PALA CUADRADA', 3, 185), ('VARILLA 3/8 12 M', 1, 150)$$,
   'COT-3: solo un precio distinto y mayor a cero actualiza el catálogo');
+insert into casos select 'sin id', pg_temp.caso('existente', '{"obra": null,
+  "empresa": {"nombre": "CONSTRUCTORA EJEMPLO"}, "contacto": {"nombre": "ING. PRUEBA", "telefono": "5500000099"}}');
+select is(
+  pg_temp.guardar('vendedor', 'h', jsonb_set(jsonb_set(pg_temp.caso('sin id'),
+    '{empresa,id}', to_jsonb(md5('ejemplo')::uuid)), '{contacto,id}', to_jsonb(md5('prueba')::uuid))),
+  pg_temp.guardar('vendedor', 'h', pg_temp.caso('sin id')),
+  'COT-3: es la misma cotización aunque al reabrir la app falten los id del cliente');
+select is((select count(*) from contactos where nombre = 'ING. PRUEBA'), 1::bigint,
+  'COT-3: sin id, reconoce al contacto por su nombre');
 
 -- El último renglón está mal: ni el cliente nuevo ni los demás renglones quedan.
 select throws_ok($$select pg_temp.guardar('vendedor', 'd', pg_temp.caso('nueva', '{
