@@ -42,7 +42,12 @@ void main() {
     await esperar(tester, find.text('Agregar “PALA REDONDA”'));
     expect(find.text('PALA CUADRADA'), findsOneWidget);
     await tester.tap(find.text('Agregar “PALA REDONDA”'));
-    expect(await elegido, (id: null, nombre: 'PALA REDONDA', precio: null));
+    expect(await elegido, (
+      id: null,
+      nombre: 'PALA REDONDA',
+      precio: null,
+      esNota: false,
+    ));
   });
 }
 
