@@ -33,4 +33,20 @@ assert run(B,todo,d)
 assert run(B,{"command":"supabase db push"},d)
 sh("git add .; git commit -qm c; git push -q origin r:main; git fetch -q")
 assert not run(B,todo,d) # Ya está en main: no vuelve a preguntar.
+
+# Freno en GitHub (freno_pr.py)
+from freno_pr import autorizado, codigo_de, migraciones_que_borran
+sh("git checkout -q main; git reset -q --hard origin/main; echo 'create table b(id int);' > supabase/migrations/3.sql; git add .; git commit -qm d")
+assert not migraciones_que_borran(d)  # Las que ya estaban en main no cuentan.
+sh("echo 'truncate b;' > supabase/migrations/4.sql; echo 'delete from b;' >> supabase/migrations/3.sql; git add .; git commit -qm e")
+borran = migraciones_que_borran(d)
+assert set(borran) == {"supabase/migrations/3.sql", "supabase/migrations/4.sql"}
+codigo = codigo_de(borran)
+assert codigo != codigo_de({**borran, "supabase/migrations/4.sql": "truncate a;"})
+lalo = {"author_association": "OWNER", "performed_via_github_app": None, "created_at": "1", "updated_at": "1", "body": f"Sí, borrar {codigo}"}
+for cambio, vale in [({}, True), ({"body": f"si borrar {codigo}.\n"}, True),
+                     ({"performed_via_github_app": {"slug": "claude"}}, False),
+                     ({"updated_at": "2"}, False), ({"author_association": "COLLABORATOR"}, False),
+                     ({"body": "Sí, borrar 00000000"}, False), ({"body": f"No quiero. Sí, borrar {codigo}"}, False)]:
+    assert autorizado([{**lalo, **cambio}], codigo) == vale, cambio
 print("Freno: todos los casos pasan")
