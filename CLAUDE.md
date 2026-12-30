@@ -25,16 +25,16 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 
 1. Lee el ticket y las historias que cita. Si algo contradice el PRD o el TRD, pregunta antes de programar.
 2. Trabaja en una rama y abre un PR en borrador con `Closes #N`: eso mueve el ticket a "In progress".
-3. Prueba primero lo que pide "Listo cuando" y deja la evidencia en el PR.
+3. Al programar usa `/ponytail` y `/caveman`, y `/simplify` antes de la revisión. Prueba primero lo que pide "Listo cuando" y deja la evidencia en el PR.
 4. Pide una revisión a una sesión que no haya escrito el código (`/code-review`).
-5. Se integra con la revisión automática en verde y los hallazgos resueltos. Al integrarse, el ticket se cierra solo.
+5. Claude lo integra, sin pedir permiso a Lalo, con la revisión automática en verde y los hallazgos resueltos. Al integrarse, el ticket se cierra solo.
 6. Si paras a la mitad, sube la rama y deja en el ticket una nota: qué quedó, qué falta y qué sigue.
 
 Lo que aparezca fuera del ticket se vuelve otro ticket.
 
 ## Correr y probar
 
-Requiere Flutter 3.50.4 (la versión se fija en `pubspec.yaml`), con Android Studio, Xcode o Visual Studio según el sistema.
+Requiere la versión de Flutter fijada en `pubspec.yaml`, con Android Studio, Xcode o Visual Studio según el sistema.
 
 - **Preparar:** `flutter pub get`
 - **Abrir:** `flutter run -d macos`, `-d windows` o `-d <id>`; `flutter devices` lista los equipos y emuladores.

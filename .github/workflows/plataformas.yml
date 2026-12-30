@@ -46,6 +46,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
           df -h / "$ANDROID_HOME"
       # Se compila antes de encender el emulador: juntos no caben en la memoria del equipo.
+      # A diferencia de Mac y Windows, Android solo corre este archivo de integration_test.
       - name: Compilar la prueba
         run: |
           flutter build apk --debug --target-platform android-x64 --target integration_test/abre_test.dart
@@ -69,6 +70,7 @@ jobs:
 
   apple:
     name: Mac y iPhone
+    needs: android # Si Android falla, no se gastan minutos de Mac ni de Windows.
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 40
@@ -83,6 +85,7 @@ jobs:
 
   windows:
     name: Windows
+    needs: android
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 40
