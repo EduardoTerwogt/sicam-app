@@ -13,6 +13,10 @@ const tasaIva = 0.16;
 double aCentavos(double valor) =>
     double.parse((valor * 100).toStringAsFixed(6)).round() / 100;
 
+/// 1234.5 se muestra como $1,234.50.
+String pesos(num valor) => '\$${aCentavos(valor.toDouble()).toStringAsFixed(2)}'
+    .replaceAllMapped(RegExp(r'\B(?=(\d{3})+\.)'), (_) => ',');
+
 class Partida {
   const Partida({
     this.cantidad,

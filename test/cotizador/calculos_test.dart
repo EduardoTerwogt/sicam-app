@@ -59,6 +59,12 @@ void main() {
     expect(aCentavos(mediaPieza.utilidad!), 6.75);
   });
 
+  test('COT-2: los precios se leen en pesos', () {
+    expect(pesos(0), r'$0.00');
+    expect(pesos(200), r'$200.00');
+    expect(pesos(1234567.5), r'$1,234,567.50');
+  });
+
   test('COT-5: notas y productos sin precio no suman ni salen en cero', () {
     const nota = Partida();
     const sinPrecio = Partida(cantidad: 5);
