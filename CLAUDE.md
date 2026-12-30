@@ -6,6 +6,7 @@ App única de cotizaciones y entregas para Android, Mac y Windows; iPhone es el 
 
 - **Qué hace la app:** [PRD](https://app.notion.com/p/446439543d00816c8de4e2d44d58bb23)
 - **Cómo se construye:** [TRD](https://app.notion.com/p/446439543d0081d898c2e35a28f10dca)
+- **Cómo se ve:** [guía de pantallas](https://app.notion.com/p/446439543d0081c1b61dfb79d7583820)
 - **Qué sigue y cómo va:** los tickets de este repositorio, por hito, y el Project [SICAM](https://github.com/users/EduardoTerwogt/projects/3)
 
 El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap.
@@ -43,4 +44,5 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - Nada de datos de clientes, precios reales, claves ni contraseñas en el repositorio, tickets o PR.
 - Los datos nunca se borran; los archivos, solo cuando ya se comprobó su copia en Drive.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
-- Publicar en producción o pagar algo requiere el sí de Lalo.
+- Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
+- `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` es solo para el chat: documentos, tickets, PR y mensajes a Lalo van en frases completas.
