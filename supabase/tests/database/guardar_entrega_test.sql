@@ -19,7 +19,7 @@ create function pg_temp.datos(piezas numeric default 3) returns jsonb language s
 $$;
 create function pg_temp.subir(entrega text, archivo text) returns void language sql as $$
   insert into storage.objects (bucket_id, name)
-    values ('archivos', 'SIC801/entrega-' || md5(entrega) || '/' || archivo)
+    values ('archivos', 'SIC801/entrega-' || md5(entrega)::uuid || '/' || archivo)
 $$;
 
 grant execute on all functions in schema pg_temp to authenticated;
@@ -32,7 +32,7 @@ select lives_ok($$select pg_temp.subir('nueva', a) from jsonb_array_elements_tex
 select throws_ok($$select pg_temp.subir('nueva', 'comprobante.pdf')$$, '42501', null,
   'ENT-3: no puede guardar otra cosa');
 select throws_ok($$insert into storage.objects (bucket_id, name)
-    values ('archivos', 'SIC999/entrega-' || md5('x') || '/firma-' || md5('f') || '.png')$$, '42501', null,
+    values ('archivos', 'SIC999/entrega-' || md5('x')::uuid || '/firma-' || md5('f') || '.png')$$, '42501', null,
   'ENT-3: ni en un folio que no existe');
 
 select throws_ok(format('select guardar_entrega(md5(''nueva'')::uuid, pg_temp.datos() || %L)', cambio), 'P0001',

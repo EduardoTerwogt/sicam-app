@@ -10,6 +10,7 @@ Map<String, dynamic> _datos(String folio) => {
   'huella': folio,
   'folios': [
     {
+      'id': folio,
       'folio': folio,
       'estatus': 'Pendiente',
       'empresa': 'GRUPO DEMO',
@@ -28,6 +29,7 @@ Map<String, dynamic> _datos(String folio) => {
       'entregas': <Object>[],
     },
     {
+      'id': 'SIC001',
       'folio': 'SIC001',
       'estatus': 'Entregado',
       'empresa': 'GRUPO DEMO',

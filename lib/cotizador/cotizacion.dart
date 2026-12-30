@@ -57,10 +57,11 @@ class Renglon {
       Partida(cantidad: cantidad, precio: precio, costoSinIva: costo);
 }
 
-/// Una clave única, creada en el equipo.
+/// Una clave única, creada en el equipo y escrita como las de la base.
 String nuevaClave() => [
   for (var i = 0; i < 16; i++)
-    Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+    '${const [4, 6, 8, 10].contains(i) ? '-' : ''}'
+        '${Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')}',
 ].join();
 
 /// Lo capturado de una cotización. Avisa a la pantalla con cada cambio.

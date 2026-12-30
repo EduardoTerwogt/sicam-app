@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../campo.dart';
 import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
 import '../cotizador/guardar.dart';
@@ -39,7 +40,7 @@ class Registrar extends StatefulWidget {
 class _RegistrarState extends State<Registrar> {
   /// Cada quien tiene el suyo, aunque compartan equipo.
   late final _borrador =
-      '${Supabase.instance.client.auth.currentUser?.id}-${widget.folio.folio}';
+      '${Supabase.instance.client.auth.currentUser?.id}-${widget.folio.id}';
   late Folio _folio = widget.folio;
 
   /// Vacía mientras se lee el borrador.
@@ -86,12 +87,13 @@ class _RegistrarState extends State<Registrar> {
     if (entrega.tomando != null) await _recuperarFoto();
   }
 
+  Folio? get _enCopia =>
+      widget.copia.folios?.where((f) => f.folio == _folio.folio).firstOrNull;
+
   /// Lo pendiente pudo cambiar mientras se captura.
   void _alActualizar() {
     if (_guardando) return;
-    final folio = widget.copia.folios
-        ?.where((f) => f.folio == _folio.folio)
-        .firstOrNull;
+    final folio = _enCopia;
     if (folio == null) return;
     if (folio.entregas.contains(_entrega.clave)) {
       unawaited(_terminar('Entrega guardada'));
@@ -186,19 +188,16 @@ class _RegistrarState extends State<Registrar> {
 
   /// El primer paso incompleto antes de [paso], ya con su aviso; nada si todo está.
   int? _incompleto(int paso) {
-    if (paso > 0) {
-      if (_entrega.faltaProductos case final falta?) {
-        _avisar(falta);
-        return 0;
-      }
+    final productos = paso > 0 ? _entrega.faltaProductos : null;
+    if (productos != null) {
+      _avisar(productos);
+      return 0;
     }
-    final falta = [
-      if (_entrega.recibe.trim().isEmpty ||
-          _entrega.telefono.trim().isEmpty ||
-          !_entrega.firmada)
-        1,
-      if (!_entrega.conFotos) 2,
-    ].where((p) => p < paso).firstOrNull;
+    final falta = paso > 1 && !_entrega.conQuienRecibe
+        ? 1
+        : paso > 2 && !_entrega.conFotos
+        ? 2
+        : null;
     if (falta != null) _revisado = true;
     return falta;
   }
@@ -217,7 +216,10 @@ class _RegistrarState extends State<Registrar> {
     if (_incompleto(3) case final paso?) {
       return _cambiar(() => _entrega.paso = paso);
     }
-    setState(() => _guardando = true);
+    _cambiar(() {
+      _entrega.fecha = DateTime.now();
+      _guardando = true;
+    });
     try {
       await widget.guardar(_folio.folio, _entrega);
       await _terminar('Entrega guardada');
@@ -239,6 +241,10 @@ class _RegistrarState extends State<Registrar> {
       debugPrint('Borrador: $error');
     }
     await widget.copia.actualizar();
+    // Si ya se estaba actualizando, pudo empezar antes que la entrega.
+    if (_enCopia?.entregas.contains(_entrega.clave) == false) {
+      await widget.copia.actualizar();
+    }
     if (mounted) Navigator.pop(context, aviso);
   }
 
@@ -269,65 +275,30 @@ class _RegistrarState extends State<Registrar> {
           ? const Center(child: CircularProgressIndicator())
           : AbsorbPointer(
               absorbing: _guardando,
-              child: Column(
-                children: [
-                  Pasos(_pasos, actual: _entrega.paso, alTocar: _irA),
-                  Expanded(
-                    child: ListView(
-                      key: ValueKey(_entrega.paso), // Cada paso empieza arriba.
-                      padding: const EdgeInsets.all(16),
-                      children: switch (_entrega.paso) {
-                        0 => _productos(),
-                        1 => _recibe(),
-                        2 => _fotos(),
-                        _ => _resumen(),
-                      },
-                    ),
-                  ),
-                  Container(
-                    color: Colors.white,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                    child: SafeArea(
-                      top: false,
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: _entrega.paso == 3
-                            ? FilledButton(
-                                onPressed: _guardando ? null : _guardar,
-                                child: Text(
-                                  _guardando ? 'Guardando…' : 'Guardar entrega',
-                                ),
-                              )
-                            : FilledButton(
-                                onPressed: () => _irA(_entrega.paso + 1),
-                                child: const Text('Siguiente'),
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
+              child: EnPasos(
+                _pasos,
+                paso: _entrega.paso,
+                alTocar: _irA,
+                ultimoBoton: FilledButton(
+                  onPressed: _guardando ? null : _guardar,
+                  child: Text(_guardando ? 'Guardando…' : 'Guardar entrega'),
+                ),
+                children: switch (_entrega.paso) {
+                  0 => _productos(),
+                  1 => _recibe(),
+                  2 => _fotos(),
+                  _ => _resumen(),
+                },
               ),
             ),
     ),
   );
 
-  Widget _titulo(String titulo, String accion, VoidCallback alTocar) => Row(
-    children: [
-      Expanded(
-        child: Text(
-          titulo,
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-      ),
-      TextButton(style: botonSinFondo, onPressed: alTocar, child: Text(accion)),
-    ],
-  );
-
   List<Widget> _productos() => [
-    _titulo(
+    Titulo(
       '¿Qué entregas?',
-      'Entregar todo',
-      () => _cambiar(() => _entrega.entregarTodo(_folio)),
+      accion: 'Entregar todo',
+      alTocar: () => _cambiar(() => _entrega.entregarTodo(_folio)),
     ),
     for (final p in _folio.pendientes)
       Padding(
@@ -353,7 +324,7 @@ class _RegistrarState extends State<Registrar> {
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
             subtitle: Text(
-              pendientesDe(p),
+              p.loPendiente,
               style: Theme.of(context).textTheme.bodySmall,
             ),
             value: elegido,
@@ -438,28 +409,11 @@ class _RegistrarState extends State<Registrar> {
       ]),
       const SizedBox(height: 14),
       Tarjeta([
-        Row(
-          children: [
-            const Expanded(
-              child: Text.rich(
-                TextSpan(
-                  text: 'Firma',
-                  style: TextStyle(fontWeight: FontWeight.w500),
-                  children: [
-                    TextSpan(
-                      text: ' *',
-                      style: TextStyle(color: rojo),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            TextButton(
-              style: botonSinFondo,
-              onPressed: () => _cambiar(_entrega.firma.clear),
-              child: const Text('Borrar'),
-            ),
-          ],
+        Titulo(
+          'Firma',
+          obligatorio: true,
+          accion: 'Borrar',
+          alTocar: () => _cambiar(_entrega.firma.clear),
         ),
         EspacioParaFirmar(
           _entrega,
@@ -473,10 +427,7 @@ class _RegistrarState extends State<Registrar> {
   }
 
   List<Widget> _fotos() => [
-    const Text(
-      'Fotos de la entrega',
-      style: TextStyle(fontWeight: FontWeight.w500),
-    ),
+    const Titulo('Fotos de la entrega'),
     for (final (i, foto) in _entrega.fotos.indexed)
       Padding(padding: const EdgeInsets.only(top: 14), child: _foto(i, foto)),
     if (_revisado && !_entrega.conFotos)
@@ -509,16 +460,7 @@ class _RegistrarState extends State<Registrar> {
                       color: textoSuave,
                     ),
                     Text.rich(
-                      TextSpan(
-                        text: nombre,
-                        children: [
-                          if (i < 2)
-                            const TextSpan(
-                              text: ' *',
-                              style: TextStyle(color: rojo),
-                            ),
-                        ],
-                      ),
+                      TextSpan(text: nombre, children: [if (i < 2) asterisco]),
                     ),
                   ],
                 ),
@@ -528,24 +470,21 @@ class _RegistrarState extends State<Registrar> {
   }
 
   List<Widget> _resumen() {
+    String linea(double? piezas, Partida p) =>
+        '${escribirNumero(piezas)} ${p.descripcion}'.trim();
     final queda = [
       for (final p in _folio.pendientes)
-        if (!_entrega.piezas.containsKey(p.id))
-          p.falta == null
-              ? p.descripcion
-              : '${escribirNumero(p.falta!.toDouble())} ${p.descripcion}'
-        else if (_resta(p) case final resta when p.falta != null && resta > 0)
-          '${escribirNumero(resta)} ${p.descripcion}',
+        if (p.falta == null
+            ? !_entrega.piezas.containsKey(p.id)
+            : _resta(p) > 0)
+          linea(p.falta == null ? null : _resta(p), p),
     ];
     return [
       Tarjeta([
-        _titulo('Entrego', 'Editar', () => _irA(0)),
+        Titulo('Entrego', accion: 'Editar', alTocar: () => _irA(0)),
         for (final p in _folio.pendientes)
           if (_entrega.piezas.containsKey(p.id))
-            Text(
-              '${escribirNumero(_entrega.piezas[p.id])} ${p.descripcion}'
-                  .trim(),
-            ),
+            Text(linea(_entrega.piezas[p.id], p)),
         if (queda.isNotEmpty)
           Text(
             'Queda pendiente: ${queda.join(', ')}',
@@ -554,17 +493,17 @@ class _RegistrarState extends State<Registrar> {
       ]),
       const SizedBox(height: 14),
       Tarjeta([
-        _titulo('Recibe', 'Editar', () => _irA(1)),
+        Titulo('Recibe', accion: 'Editar', alTocar: () => _irA(1)),
         Dato('Nombre', _entrega.recibe),
         Dato('Teléfono', _entrega.telefono),
-        Dato('Fecha', fechaYHora(DateTime.now())),
+        Dato('Fecha', fechaYHora(_entrega.fecha ?? DateTime.now())),
         if (_entrega.comentarios.trim().isNotEmpty)
           Dato('Comentarios', _entrega.comentarios),
         SizedBox(height: 90, child: FittedBox(child: _Firma(_entrega))),
       ]),
       const SizedBox(height: 14),
       Tarjeta([
-        _titulo('Fotos', 'Editar', () => _irA(2)),
+        Titulo('Fotos', accion: 'Editar', alTocar: () => _irA(2)),
         SizedBox(
           height: 90,
           child: Row(
@@ -586,33 +525,6 @@ class _RegistrarState extends State<Registrar> {
     ];
   }
 }
-
-const _meses = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-];
-
-/// 18-ene-27, 10:30.
-String fechaYHora(DateTime cuando) {
-  String dos(int n) => '$n'.padLeft(2, '0');
-  return '${dos(cuando.day)}-${_meses[cuando.month - 1]}-${dos(cuando.year % 100)}, '
-      '${dos(cuando.hour)}:${dos(cuando.minute)}';
-}
-
-/// Lo que falta entregar de un producto.
-String pendientesDe(Partida p) => p.falta == null
-    ? 'Pendiente'
-    : 'Pendientes: ${escribirNumero(p.falta!.toDouble())}';
 
 class _Miniatura extends StatelessWidget {
   const _Miniatura(this.foto, this.nombre);

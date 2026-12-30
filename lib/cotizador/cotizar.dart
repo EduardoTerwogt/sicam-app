@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../campo.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import 'buscador.dart';
@@ -426,65 +427,34 @@ class _CotizarState extends State<Cotizar> {
     ),
   );
 
-  Widget _enPasos() => Column(
-    children: [
-      Pasos(_pasos, actual: _paso, alTocar: _irA),
-      Expanded(
-        child: ListView(
-          key: ValueKey(_paso), // Cada paso empieza arriba.
-          padding: const EdgeInsets.all(16),
-          children: switch (_paso) {
-            0 => [
-              _Datos(
-                _cotizacion,
-                revisado: _revisado,
-                alElegirEmpresa: _elegirEmpresa,
-                alTocarEmpresa: _buscarEmpresa,
-                reintentar: _sinCliente ? _pedirCliente : null,
-              ),
-            ],
-            1 => _productos(),
-            2 => [_Total(_cotizacion)],
-            _ => [Resumen(_cotizacion, alEditar: _irA)],
-          },
-        ),
-      ),
-      Container(
-        color: Colors.white,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-        child: SafeArea(
-          top: false,
-          child: Row(
+  Widget _enPasos() => EnPasos(
+    _pasos,
+    paso: _paso,
+    alTocar: _irA,
+    antesDelBoton: _paso == 1
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_paso == 1)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      Text(
-                        pesos(_cotizacion.totales.total),
-                        style: estiloTotal,
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: _paso == 3
-                    ? _botonGenerar()
-                    : FilledButton(
-                        onPressed: () => _irA(_paso + 1),
-                        child: const Text('Siguiente'),
-                      ),
-              ),
+              Text('Total', style: Theme.of(context).textTheme.bodySmall),
+              Text(pesos(_cotizacion.totales.total), style: estiloTotal),
             ],
-          ),
+          )
+        : null,
+    ultimoBoton: _botonGenerar(),
+    children: switch (_paso) {
+      0 => [
+        _Datos(
+          _cotizacion,
+          revisado: _revisado,
+          alElegirEmpresa: _elegirEmpresa,
+          alTocarEmpresa: _buscarEmpresa,
+          reintentar: _sinCliente ? _pedirCliente : null,
         ),
-      ),
-    ],
+      ],
+      1 => _productos(),
+      2 => [_Total(_cotizacion)],
+      _ => [Resumen(_cotizacion, alEditar: _irA)],
+    },
   );
 
   List<Widget> _productos() => [
@@ -536,6 +506,62 @@ Renglon _renglonDe(Elegido elegido, {double? cantidad}) => Renglon(
   cantidad: elegido.esNota ? null : cantidad ?? 1,
   precio: elegido.precio,
 );
+
+/// Una captura en pasos, para el celular: los pasos arriba y el botón que avanza abajo.
+class EnPasos extends StatelessWidget {
+  const EnPasos(
+    this.nombres, {
+    super.key,
+    required this.paso,
+    required this.alTocar,
+    required this.ultimoBoton,
+    this.antesDelBoton,
+    required this.children,
+  });
+
+  final List<String> nombres;
+  final int paso;
+  final ValueChanged<int> alTocar;
+
+  /// En el último paso, en lugar de "Siguiente".
+  final Widget ultimoBoton;
+  final Widget? antesDelBoton;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Pasos(nombres, actual: paso, alTocar: alTocar),
+      Expanded(
+        child: ListView(
+          key: ValueKey(paso), // Cada paso empieza arriba.
+          padding: const EdgeInsets.all(16),
+          children: children,
+        ),
+      ),
+      Container(
+        color: Colors.white,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              if (antesDelBoton case final antes?) Expanded(child: antes),
+              Expanded(
+                child: paso == nombres.length - 1
+                    ? ultimoBoton
+                    : FilledButton(
+                        onPressed: () => alTocar(paso + 1),
+                        child: const Text('Siguiente'),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
 
 /// En qué paso va una captura. Tocar uno lleva a él.
 class Pasos extends StatelessWidget {
@@ -1110,14 +1136,39 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
   }
 }
 
+/// El nombre de una sección, con una acción discreta si la lleva.
 class Titulo extends StatelessWidget {
-  const Titulo(this.texto, {super.key});
+  const Titulo(
+    this.texto, {
+    super.key,
+    this.accion,
+    this.alTocar,
+    this.obligatorio = false,
+  });
 
   final String texto;
+  final String? accion;
+  final VoidCallback? alTocar;
+  final bool obligatorio;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(texto, style: const TextStyle(fontWeight: FontWeight.w500));
+  Widget build(BuildContext context) {
+    final titulo = Text.rich(
+      TextSpan(text: texto, children: [if (obligatorio) asterisco]),
+      style: const TextStyle(fontWeight: FontWeight.w500),
+    );
+    if (accion == null) return titulo;
+    return Row(
+      children: [
+        Expanded(child: titulo),
+        TextButton(
+          style: botonSinFondo,
+          onPressed: alTocar,
+          child: Text(accion!),
+        ),
+      ],
+    );
+  }
 }
 
 class Dato extends StatelessWidget {
@@ -1282,23 +1333,6 @@ class Resumen extends StatelessWidget {
   /// Sin él, solo se consulta.
   final ValueChanged<int>? alEditar;
 
-  Widget _titulo(int paso) => Row(
-    children: [
-      Expanded(
-        child: Text(
-          _pasos[paso],
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-      ),
-      if (alEditar case final editar?)
-        TextButton(
-          style: botonSinFondo,
-          onPressed: () => editar(paso),
-          child: const Text('Editar'),
-        ),
-    ],
-  );
-
   @override
   Widget build(BuildContext context) {
     final c = cotizacion;
@@ -1306,7 +1340,11 @@ class Resumen extends StatelessWidget {
       spacing: 14,
       children: [
         Tarjeta([
-          _titulo(0),
+          Titulo(
+            _pasos[0],
+            accion: alEditar == null ? null : 'Editar',
+            alTocar: () => alEditar!(0),
+          ),
           Text(
             c.empresa,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
@@ -1317,7 +1355,11 @@ class Resumen extends StatelessWidget {
           if (c.correo.isNotEmpty) Dato('Correo', c.correo),
         ]),
         Tarjeta([
-          _titulo(1),
+          Titulo(
+            _pasos[1],
+            accion: alEditar == null ? null : 'Editar',
+            alTocar: () => alEditar!(1),
+          ),
           for (final renglon in c.renglones)
             Row(
               spacing: 10,

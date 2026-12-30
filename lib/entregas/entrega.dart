@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../cotizador/cotizacion.dart';
 import '../cotizador/guardar.dart';
+import '../estilo.dart' show texto;
 import 'copia.dart';
 
 /// Lo capturado de una entrega.
@@ -23,6 +24,9 @@ class Entrega {
       recibe = json['recibe'] as String;
       telefono = json['telefono'] as String;
       comentarios = json['comentarios'] as String;
+      if (json['fecha'] case final String cuando) {
+        fecha = DateTime.parse(cuando);
+      }
       for (final MapEntry(:key, :value) in (json['piezas'] as Map).entries) {
         piezas[key as String] = (value as num?)?.toDouble();
       }
@@ -51,6 +55,12 @@ class Entrega {
   String telefono = '';
   String comentarios = '';
 
+  /// Cuando se tocó "Guardar entrega".
+  DateTime? fecha;
+
+  /// Los archivos que ya llegaron: reintentar no los envía otra vez.
+  final Set<String> enviados = {};
+
   /// Cada trazo, en un espacio de [anchoFirma] por [altoFirma].
   final List<List<Offset>> firma = [];
   static const anchoFirma = 300.0;
@@ -64,6 +74,8 @@ class Entrega {
 
   /// Un toque suelto no es una firma.
   bool get firmada => firma.any((trazo) => trazo.length > 1);
+  bool get conQuienRecibe =>
+      recibe.trim().isNotEmpty && telefono.trim().isNotEmpty && firmada;
   bool get conFotos => fotos[0] != null && fotos[1] != null;
 
   Uint8List borrador() => utf8.encode(
@@ -74,6 +86,7 @@ class Entrega {
       'recibe': recibe,
       'telefono': telefono,
       'comentarios': comentarios,
+      'fecha': fecha?.toUtc().toIso8601String(),
       'piezas': piezas,
       'firma': [
         for (final trazo in firma)
@@ -117,7 +130,7 @@ class Entrega {
 
   void dibujarFirma(Canvas lienzo) {
     final pluma = Paint()
-      ..color = const Color(0xFF1B2529)
+      ..color = texto
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
@@ -161,7 +174,11 @@ Future<void> guardarEntrega(String folio, Entrega entrega) async {
     };
     await Future.wait([
       for (final MapEntry(key: nombre, value: contenido) in archivos.entries)
-        _subir('$folio/entrega-${entrega.clave}/$nombre', contenido),
+        if (!entrega.enviados.contains(nombre))
+          _subir(
+            '$folio/entrega-${entrega.clave}/$nombre',
+            contenido,
+          ).then((_) => entrega.enviados.add(nombre)),
     ]);
     await base
         .rpc<void>(
@@ -170,7 +187,7 @@ Future<void> guardarEntrega(String folio, Entrega entrega) async {
             'clave': entrega.clave,
             'datos': {
               'folio': folio,
-              'fecha': DateTime.now().toUtc().toIso8601String(),
+              'fecha': entrega.fecha!.toUtc().toIso8601String(),
               'recibe': entrega.recibe,
               'telefono': entrega.telefono,
               'comentarios': entrega.comentarios,
@@ -205,4 +222,26 @@ Future<void> _subir(String ruta, Uint8List contenido) async {
     // Ya había llegado en un intento anterior.
     if (error.statusCode != '409') rethrow;
   }
+}
+
+const _meses = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+/// 18-ene-27, 10:30.
+String fechaYHora(DateTime cuando) {
+  String dos(int n) => '$n'.padLeft(2, '0');
+  return '${dos(cuando.day)}-${_meses[cuando.month - 1]}-${dos(cuando.year % 100)}, '
+      '${dos(cuando.hour)}:${dos(cuando.minute)}';
 }

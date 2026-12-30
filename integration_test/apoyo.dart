@@ -130,7 +130,7 @@ Future<String> folioPorEntregar(WidgetTester tester) async {
   await esperar(tester, find.text('Nueva cotización'));
   final folio = await guardar(nuevaClave(), {
     'empresa': {'id': null, 'nombre': 'GRUPO DEMO'},
-    'obra': null,
+    'obra': {'id': null, 'nombre': 'BODEGA 1'},
     'contacto': {
       'id': null,
       'nombre': 'ARQ. MODELO',

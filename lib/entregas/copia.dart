@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
+import '../cotizador/campos.dart';
 
 /// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
 class BaseLocal extends GeneratedDatabase {
@@ -105,11 +106,16 @@ class Partida {
   /// Nulo si se pidió sin cantidad.
   final num? falta;
   final bool pendiente;
+
+  String get loPendiente => falta == null
+      ? 'Pendiente'
+      : 'Pendientes: ${escribirNumero(falta!.toDouble())}';
 }
 
 class Folio {
   Folio(Map<String, dynamic> datos)
-    : folio = datos['folio'] as String,
+    : id = datos['id'] as String,
+      folio = datos['folio'] as String,
       estatus = datos['estatus'] as String,
       empresa = datos['empresa'] as String,
       obra = datos['obra'] as String?,
@@ -120,10 +126,10 @@ class Folio {
           Partida(p as Map<String, dynamic>),
       ],
       entregas = {
-        for (final e in datos['entregas'] as List)
-          ((e as Map)['id'] as String).replaceAll('-', ''),
+        for (final e in datos['entregas'] as List) (e as Map)['id'] as String,
       };
 
+  final String id;
   final String folio;
   final String estatus;
   final String empresa;

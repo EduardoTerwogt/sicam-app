@@ -6,7 +6,7 @@ update storage.buckets set allowed_mime_types = array['application/pdf', 'image/
 -- El nombre lleva la huella del contenido: reintentar repite el nombre y no encima otra foto.
 create policy guardar_evidencia on storage.objects for insert to authenticated
   with check (bucket_id = 'archivos' and (select public.permiso()) is not null
-    and name ~ '^SIC\d{3,}/entrega-[0-9a-f]{32}/(firma-[0-9a-f]{32}\.png|foto[123]-[0-9a-f]{32}\.jpg)$'
+    and name ~ '^SIC\d{3,}/entrega-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/(firma-[0-9a-f]{32}\.png|foto[123]-[0-9a-f]{32}\.jpg)$'
     and exists (select from public.folios f where f.folio = split_part(objects.name, '/', 1)));
 
 -- Lo que se envió, para reconocer un reintento.
@@ -17,7 +17,7 @@ alter table entregas add column huella text;
 create function guardar_entrega(clave uuid, datos jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  huella_nueva text := md5((datos - 'fecha')::text); -- La hora cambia en cada intento.
+  huella_nueva text := md5((datos - 'fecha')::text); -- La hora cambia si se vuelve a tocar "Guardar".
   huella_anterior text;
   quien text := public.nombre_limpio(datos ->> 'recibe');
   su_telefono text := nullif(btrim(datos ->> 'telefono'), '');
@@ -28,7 +28,7 @@ begin
   if public.permiso() is null then
     raise exception 'No tienes permiso para entregar' using errcode = '42501';
   end if;
-  select f.id, f.folio || '/entrega-' || replace(clave::text, '-', '') || '/' into de_folio, carpeta
+  select f.id, f.folio || '/entrega-' || clave || '/' into de_folio, carpeta
     from public.folios f where f.folio = datos ->> 'folio' for update; -- Una a la vez por folio.
   if de_folio is null then raise exception 'No existe el folio'; end if;
 
