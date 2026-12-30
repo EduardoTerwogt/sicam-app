@@ -49,20 +49,18 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     _pedir();
   }
 
+  /// Lo que hace un botón; nada mientras no haya PDF.
+  VoidCallback? _al(String accion, Future<void> Function() hacer) =>
+      _pdf == null ? null : () => _intentar(accion, hacer);
+
   Future<void> _intentar(String accion, Future<void> Function() hacer) async {
     try {
       await hacer();
     } catch (error, pila) {
       debugPrint('$accion ${widget.nombre}: $error\n$pila');
-      if (mounted) _avisar('No se pudo ${accion.toLowerCase()} el PDF');
+      if (mounted) avisar(context, 'No se pudo ${accion.toLowerCase()} el PDF');
     }
   }
-
-  void _avisar(String texto) => ScaffoldMessenger.of(context)
-    ..clearSnackBars()
-    ..showSnackBar(
-      SnackBar(content: Text(texto), behavior: SnackBarBehavior.floating),
-    );
 
   void _ver() => Navigator.push(
     context,
@@ -87,7 +85,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
       bytes: _pdf!,
       mimeType: 'application/pdf',
     );
-    if (guardado != null && mounted) _avisar('PDF descargado');
+    if (guardado != null && mounted) avisar(context, 'PDF descargado');
   }
 
   /// Abre el menú de compartir del equipo, junto al botón que lo pidió.
@@ -107,7 +105,9 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
   Future<void> _whatsApp() async {
     final abierto = await const MethodChannel('sicam/whatsapp')
         .invokeMethod<bool>('enviar', {'nombre': widget.nombre, 'pdf': _pdf});
-    if (abierto != true && mounted) _avisar('WhatsApp no está instalado');
+    if (abierto != true && mounted) {
+      avisar(context, 'WhatsApp no está instalado');
+    }
   }
 
   @override
@@ -146,21 +146,17 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
                       IconButton(
                         tooltip: 'Descargar',
                         icon: const Icon(Icons.download_outlined),
-                        onPressed: listo
-                            ? () => _intentar('Descargar', _descargar)
-                            : null,
+                        onPressed: _al('Descargar', _descargar),
                       ),
                       if (enAndroid)
                         Builder(
                           builder: (boton) => IconButton(
                             tooltip: 'Compartir',
                             icon: const Icon(Icons.ios_share),
-                            onPressed: listo
-                                ? () => _intentar(
-                                    'Compartir',
-                                    () => _compartir(boton),
-                                  )
-                                : null,
+                            onPressed: _al(
+                              'Compartir',
+                              () => _compartir(boton),
+                            ),
                           ),
                         ),
                     ],
@@ -169,12 +165,10 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
         ),
         Builder(
           builder: (boton) => FilledButton.icon(
-            onPressed: listo
-                ? () => _intentar(
-                    'Compartir',
-                    enAndroid ? _whatsApp : () => _compartir(boton),
-                  )
-                : null,
+            onPressed: _al(
+              'Compartir',
+              enAndroid ? _whatsApp : () => _compartir(boton),
+            ),
             icon: const Icon(Icons.ios_share, size: 20),
             label: Text(enAndroid ? 'Enviar por WhatsApp' : 'Compartir'),
           ),

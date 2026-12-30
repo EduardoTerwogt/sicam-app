@@ -196,6 +196,9 @@ export async function crearPdf(
       ["Correo:", c.correo],
       ["Teléfono:", c.telefono],
     ], 112.3) + 13;
+    if (inicio + 3 * RENGLON > finTabla) {
+      throw new Error("Los datos del cliente no dejan lugar a la tabla");
+    }
     let y = 112.3;
     for (
       const [nombre, valor, size] of [

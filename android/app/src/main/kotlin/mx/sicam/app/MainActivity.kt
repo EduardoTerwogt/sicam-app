@@ -21,11 +21,9 @@ class MainActivity : FlutterActivity() {
 
     /** Falso si no está instalado. Con WhatsApp y WhatsApp Business, deja elegir. */
     private fun enviarPorWhatsApp(nombre: String, pdf: ByteArray): Boolean {
-        // La carpeta que share_plus ya puede prestar a otras apps, y que limpia al compartir.
-        val archivo = File(cacheDir, "share_plus/$nombre")
-        archivo.parentFile!!.mkdirs()
-        archivo.writeBytes(pdf)
-        val uri = FileProvider.getUriForFile(this, "$packageName.flutter.share_provider", archivo)
+        val carpeta = File(cacheDir, "whatsapp") // La que presta el FileProvider del manifiesto.
+        val archivo = File(carpeta, nombre)
+        val uri = FileProvider.getUriForFile(this, "$packageName.whatsapp", archivo)
         val envios = listOf("com.whatsapp", "com.whatsapp.w4b").map {
             Intent(Intent.ACTION_SEND).setPackage(it).setType("application/pdf")
                 .putExtra(Intent.EXTRA_STREAM, uri)
@@ -33,6 +31,9 @@ class MainActivity : FlutterActivity() {
                 .apply { clipData = ClipData.newRawUri(null, uri) }
         }.filter { it.resolveActivity(packageManager) != null }
         if (envios.isEmpty()) return false
+        carpeta.deleteRecursively() // Solo se queda el último enviado.
+        carpeta.mkdirs()
+        archivo.writeBytes(pdf)
         startActivity(
             if (envios.size == 1) envios[0]
             else Intent.createChooser(envios[0], null)

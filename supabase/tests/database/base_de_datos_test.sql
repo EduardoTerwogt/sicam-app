@@ -157,7 +157,8 @@ select ok(not has_function_privilege('anon', 'public.nueva()', 'execute')
   'Una función nueva nace sin acceso desde la API');
 select is_empty($$select table_name, column_name from information_schema.columns where table_schema = 'public'
   and column_name ~ 'unitario|precio|descuento|importe|total'
-  and table_name not in ('precios_producto', 'version_precios', 'partida_precios', 'costos')$$,
+  and table_name not in ('precios_producto', 'version_precios', 'partida_precios', 'costos',
+    'version_totales')$$,
   'Los precios están en tablas aparte');
 
 select * from finish();

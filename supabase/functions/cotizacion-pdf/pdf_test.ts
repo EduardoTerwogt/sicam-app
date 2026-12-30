@@ -44,6 +44,12 @@ for (const [nombre, datos, hojas] of casos) {
   });
 }
 
+Deno.test("si los datos del cliente no caben, no crea un PDF roto", async () => {
+  const largo = { ...cotizacion(1), obra: "Obra ".repeat(800) };
+  if (!await crearPdf(largo).catch(() => null)) return;
+  throw new Error("lo creó");
+});
+
 // La base y los archivos, fingidos: qué responde cada dirección.
 const pedir = async (respuestas: Record<string, () => Response>) => {
   const original = globalThis.fetch;
