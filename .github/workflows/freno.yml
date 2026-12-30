@@ -23,3 +23,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+      - name: TEMPORAL
+        if: always()
+        run: |
+          cd .claude/hooks && gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" | python3 -c "
+          import json, sys; from freno_pr import autorizado
+          for c in json.load(sys.stdin):
+              print('VE', c['author_association'], (c['performed_via_github_app'] or {}).get('slug'), 'con el codigo exacto autoriza:', autorizado([{**c, 'body': 'Sí, borrar 839a9360'}], '839a9360'), 'y sin la marca:', autorizado([{**c, 'body': 'Sí, borrar 839a9360', 'performed_via_github_app': None}], '839a9360'))"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
