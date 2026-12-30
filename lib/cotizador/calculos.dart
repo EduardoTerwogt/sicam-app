@@ -39,8 +39,9 @@ class Partida {
   double? get importe =>
       cantidad == null || precio == null ? null : _vigente * precio!;
 
-  /// Venta sin IVA menos costo con IVA, a propósito y antes del descuento del
-  /// folio. Vacía si no hay costo. Solo para el vendedor.
+  /// Venta sin IVA menos costo con IVA, a propósito. No resta el descuento, que
+  /// es del folio: ver [utilidadDelFolio]. Vacía si no hay costo. Solo para el
+  /// vendedor.
   double? get utilidad => costoSinIva == null
       ? null
       : (importe ?? 0) - _vigente * costoSinIva! * (1 + tasaIva);
@@ -58,19 +59,36 @@ typedef Totales = ({
   double total,
 });
 
+double _subtotal(Iterable<Partida> partidas) =>
+    partidas.fold(0, (suma, p) => suma + (p.importe ?? 0));
+
+// Si se cancela casi todo, un descuento en monto no deja el total negativo.
+double _aplicar(Descuento? descuento, double subtotal) =>
+    min(switch (descuento) {
+      null => 0,
+      (tipo: TipoDescuento.porcentaje, :final valor) => subtotal * valor / 100,
+      (tipo: TipoDescuento.monto, :final valor) => valor,
+    }, subtotal);
+
+/// Utilidad de los productos menos el descuento del folio. Vacía si a algún
+/// producto no cancelado le falta el costo. Solo para el vendedor.
+double? utilidadDelFolio(Iterable<Partida> partidas, {Descuento? descuento}) {
+  var suma = 0.0;
+  for (final p in partidas.where((p) => p._vigente > 0)) {
+    final utilidad = p.utilidad;
+    if (utilidad == null) return null;
+    suma += utilidad;
+  }
+  return aCentavos(suma - _aplicar(descuento, _subtotal(partidas)));
+}
+
 Totales calcularTotales(
   Iterable<Partida> partidas, {
   required bool conIva,
   Descuento? descuento,
 }) {
-  final subtotal = partidas.fold(0.0, (suma, p) => suma + (p.importe ?? 0));
-  final pedido = switch (descuento) {
-    null => 0.0,
-    (tipo: TipoDescuento.porcentaje, :final valor) => subtotal * valor / 100,
-    (tipo: TipoDescuento.monto, :final valor) => valor,
-  };
-  // Si se cancela casi todo, un descuento en monto no deja el total negativo.
-  final aplicado = min(pedido, subtotal);
+  final subtotal = _subtotal(partidas);
+  final aplicado = _aplicar(descuento, subtotal);
   final base = subtotal - aplicado;
   final iva = conIva ? base * tasaIva : null;
   return (

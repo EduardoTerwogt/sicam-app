@@ -110,4 +110,24 @@ void main() {
     expect(aCentavos(cancelada.utilidad!), 84); // 200 - 116
     expect(const Partida(cantidad: 3, precio: 100).utilidad, isNull);
   });
+
+  test(
+    'CIE-3: el descuento baja la utilidad del folio, no la del producto',
+    () {
+      const p = Partida(cantidad: 3, precio: 100, costoSinIva: 50);
+      const nota = Partida();
+      const cancelada = Partida(cantidad: 1, cancelado: 1, precio: 80);
+      const folio = [p, p, nota, cancelada];
+      expect(utilidadDelFolio(folio), 252); // 126 + 126
+      expect(utilidadDelFolio(folio, descuento: diezPorCiento), 192); // - 60
+      expect(utilidadDelFolio(folio, descuento: cienPesos), 152);
+      expect(aCentavos(p.utilidad!), 126);
+    },
+  );
+
+  test('CIE-3: sin todos los costos, la utilidad del folio queda vacía', () {
+    const conCosto = Partida(cantidad: 3, precio: 100, costoSinIva: 50);
+    const sinCosto = Partida(cantidad: 1, precio: 80);
+    expect(utilidadDelFolio([conCosto, sinCosto]), isNull);
+  });
 }
