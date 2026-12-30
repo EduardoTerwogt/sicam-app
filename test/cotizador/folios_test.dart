@@ -30,7 +30,7 @@ Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
       'numero': 1,
       'fecha': '28-dic-2026',
       'vigente': true,
-      'empresa': {'id': 'e', 'nombre': 'DEMO', 'elegida': true},
+      'empresa': {'id': 'e', 'nombre': 'DEMO'},
       'obra': null,
       'contacto': {'id': null, 'nombre': '', 'telefono': '', 'correo': ''},
       'con_iva': true,

@@ -82,7 +82,7 @@ begin
       select jsonb_agg(jsonb_build_object(
         'clave', v.id, 'numero', v.numero, 'fecha', public.fecha_corta(v.creado_en),
         'vigente', v.id = f.version_vigente_id,
-        'empresa', jsonb_build_object('id', e.id, 'nombre', e.nombre, 'elegida', true),
+        'empresa', jsonb_build_object('id', e.id, 'nombre', e.nombre),
         'obra', case when o.id is not null then jsonb_build_object('id', o.id, 'nombre', o.nombre) end,
         'contacto', jsonb_build_object('id', c.id, 'nombre', coalesce(c.nombre, ''),
           'telefono', coalesce(c.telefono, ''), 'correo', coalesce(c.correo, '')),
