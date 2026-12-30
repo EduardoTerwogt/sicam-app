@@ -1,13 +1,14 @@
 """Prueba del freno: python3 .claude/hooks/prueba_freno.py"""
-import json,subprocess,os
+import json,shutil,subprocess,tempfile
 from pathlib import Path
-R=str(Path(__file__).resolve().parents[2])
+# Copia aparte: el resultado no debe depender de las migraciones de este repositorio.
+R=tempfile.mkdtemp()
+shutil.copytree(Path(__file__).parent,R+"/.claude/hooks")
 def run(tool,inp,cwd=R):
     r=subprocess.run(["python3",R+"/.claude/hooks/freno_borrado.py"],input=json.dumps({"tool_name":tool,"tool_input":inp,"cwd":cwd}),capture_output=True,text=True)
     assert r.returncode==0,r.stderr
     return "ask" in r.stdout
 S="mcp__Supabase__execute_sql"; B="Bash"
-import tempfile
 X=tempfile.mkdtemp()+"/x.sql"
 open(X,"w").write("truncate folios;")
 C=[(S,{"query":"delete from folios"},1),(S,{"query":"DROP\nTABLE x"},1),(S,{"query":"alter table a drop column b"},1),(S,{"query":"alter table a drop b"},1),
@@ -22,7 +23,6 @@ C=[(S,{"query":"delete from folios"},1),(S,{"query":"DROP\nTABLE x"},1),(S,{"que
 (B,{"command":"supabase db reset \\\n --linked"},1),(B,{"command":"supabase db push"},0),(B,{"command":"ls"},0),(B,{},1)]
 fallan=[c for c in C if run(c[0],c[1])!=bool(c[2])]
 assert not fallan,fallan
-import tempfile
 d=tempfile.mkdtemp();o=tempfile.mkdtemp()
 sh=lambda c:subprocess.run(c,shell=True,cwd=d,check=True,capture_output=True)
 sh(f"git init -q --bare {o}; git init -q -b main .; git config user.email a@b; git config user.name a; git commit -q --allow-empty -m a; git remote add origin {o}; git push -q origin main; git checkout -q -b r; mkdir -p supabase/migrations; echo 'create table a(id int);' > supabase/migrations/1.sql")
