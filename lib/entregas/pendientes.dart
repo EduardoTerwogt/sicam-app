@@ -6,9 +6,6 @@ import '../estilo.dart';
 import '../etiqueta.dart';
 import 'copia.dart';
 
-/// Desde este ancho el detalle va a la derecha; con menos, en su propia pantalla.
-const _anchoDeDetalle = 1000.0;
-
 /// Lo que falta entregar. Se consulta también sin señal.
 class Pendientes extends StatefulWidget {
   const Pendientes(this.copia, {super.key});
@@ -30,7 +27,7 @@ class _PendientesState extends State<Pendientes> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, espacio) {
-      final ancha = espacio.maxWidth >= _anchoDeDetalle;
+      final ancha = espacio.maxWidth >= anchoDeEscritorio;
       return ListenableBuilder(
         listenable: _copia,
         builder: (context, _) {
