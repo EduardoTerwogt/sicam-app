@@ -96,4 +96,4 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar datos en la base. No se quita ni se rodea.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
 - Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
-- `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` es solo para el chat: documentos, tickets, PR y mensajes a Lalo van en frases completas.
+- `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` acorta todo: chat, tickets, PR y documentos, sin perder criterios, negaciones ni detalles. A Lalo se le escribe breve, en frases completas.
