@@ -58,7 +58,9 @@ jobs:
           api-level: 35
           arch: x86_64
           target: aosp_atd # Imagen para pruebas, sin apps de Google: con ellas el emulador se saturaba y perdía la conexión.
-          script: bash diagnostico.sh
+          script: >-
+            timeout 8m ./probar.sh emulator-5554
+            || { adb forward --list; adb reverse --list; adb logcat -d '*:W' | tail -n 300; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -67,7 +69,7 @@ jobs:
 
   apple:
     name: Mac y iPhone
-    #needs: android # Si Android falla, no se gastan minutos de Mac ni de Windows.
+    needs: android # Si Android falla, no se gastan minutos de Mac ni de Windows.
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 40
@@ -87,7 +89,7 @@ jobs:
 
   windows:
     name: Windows
-    #needs: android
+    needs: android
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 40
