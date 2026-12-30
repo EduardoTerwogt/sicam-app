@@ -217,7 +217,8 @@ class _Detalle extends StatelessWidget {
   final Folio folio;
 
   Future<void> _entregar(BuildContext context) async {
-    final avisos = ScaffoldMessenger.of(context);
+    // El aviso de la entrega anterior taparía "Siguiente".
+    final avisos = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
     final aviso = await Navigator.push<String>(
       context,
       MaterialPageRoute(builder: (_) => Registrar(copia, folio)),

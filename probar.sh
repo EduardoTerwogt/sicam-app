@@ -51,6 +51,27 @@ rm -rf build/capturas
   echo '}'
 } >build/pruebas.dart
 
+# La cámara de verdad se prueba con Patrol, solo en Android y al correr todas.
+patrol=build/patrol
+compilar_camara() {
+  dart pub global activate patrol_cli 4.10.0 >/dev/null
+  PATROL_ANALYTICS_ENABLED=false dart pub global run patrol_cli:main build android --target patrol_test/entregar_test.dart --dart-define-from-file=build/base.json
+  mkdir -p $patrol
+  cp build/app/outputs/apk/debug/app-debug.apk build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk $patrol
+}
+probar_camara() {
+  adb -s "$equipo" uninstall mx.sicam.app >/dev/null || true
+  adb -s "$equipo" install -r $patrol/app-debug.apk
+  adb -s "$equipo" install -r $patrol/app-debug-androidTest.apk
+  adb -s "$equipo" shell am instrument -w mx.sicam.app.test/pl.leancode.patrol.PatrolJUnitRunner | tee $patrol/resultado.txt
+  # "am instrument" no falla aunque la prueba falle.
+  if ! grep -q '^OK (' $patrol/resultado.txt; then
+    mkdir -p build/capturas
+    adb -s "$equipo" exec-out screencap -p >build/capturas/camara.png
+    return 1
+  fi
+}
+
 trap 'base destroy --yes >/dev/null 2>&1 || true' EXIT
 base destroy --yes >/dev/null 2>&1 || true # Lo que haya dejado una corrida interrumpida.
 base start --runtime native --eager -x realtime,studio,mail,analytics,pooler >/dev/null
@@ -60,6 +81,7 @@ programa=(--target build/pruebas.dart --dart-define-from-file=build/base.json)
 apk=build/app/outputs/flutter-apk/app-debug.apk
 case $equipo in
   compilar-android)
+    compilar_camara
     flutter build apk --debug --target-platform android-x64 "${programa[@]}"
     exit
     ;;
@@ -70,3 +92,11 @@ case $equipo in
     ;;
 esac
 ${abrir[@]+"${abrir[@]}"} flutter drive -d "$equipo" --driver test_driver/integration_test.dart "${programa[@]}"
+case $equipo in
+  linux | macos | windows) ;;
+  *)
+    if [[ $# -gt 1 ]]; then exit; fi
+    if [[ ! ${CI:-} ]]; then compilar_camara; fi
+    probar_camara
+    ;;
+esac

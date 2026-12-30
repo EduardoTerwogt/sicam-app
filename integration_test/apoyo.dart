@@ -6,8 +6,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, IconButton, ListTile;
+    show FilledButton, IconButton, Image, ListTile;
 import 'package:sicam/campo.dart';
+import 'package:sicam/cotizador/cotizacion.dart';
+import 'package:sicam/cotizador/guardar.dart';
+import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
 
 /// En `true`, la app no alcanza la base. Cada prueba empieza con señal.
@@ -26,12 +29,7 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
 
   testWidgets(nombre, (tester) async {
     try {
-      sinSenal = false;
-      HttpOverrides.global = _Red();
-      app.main();
-      await tester.pump();
-      await esperar(tester, _entradaOSalida);
-      if (_salir.evaluate().isNotEmpty) await salir(tester);
+      await abrirApp(tester);
       await pasos(tester);
       // Un error dibujado en la pantalla no detiene los pasos: se revisa al final.
       final error = tester.takeException();
@@ -46,6 +44,16 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
       rethrow;
     }
   });
+}
+
+/// La abre sin nadie dentro.
+Future<void> abrirApp(WidgetTester tester) async {
+  sinSenal = false;
+  HttpOverrides.global = _Red();
+  app.main();
+  await tester.pump();
+  await esperar(tester, _entradaOSalida);
+  if (_salir.evaluate().isNotEmpty) await salir(tester);
 }
 
 final _entrar = find.widgetWithText(FilledButton, 'Entrar');
@@ -114,6 +122,73 @@ Future<void> elegir(
   final fila = find.widgetWithText(ListTile, opcion);
   await esperar(tester, fila);
   await tocar(tester, fila);
+}
+
+/// Genera un folio con 10 palas y 4 cementos, y entra como operador hasta verlo.
+Future<String> folioPorEntregar(WidgetTester tester) async {
+  await entrar(tester, 'vendedor');
+  await esperar(tester, find.text('Nueva cotización'));
+  final folio = await guardar(nuevaClave(), {
+    'empresa': {'id': null, 'nombre': 'GRUPO DEMO'},
+    'obra': null,
+    'contacto': {
+      'id': null,
+      'nombre': 'ARQ. MODELO',
+      'correo': '',
+      'telefono': '5500000001',
+    },
+    'con_iva': false,
+    'descuento_tipo': null,
+    'descuento': null,
+    'partidas': [
+      {'nombre': 'PALA CUADRADA', 'cantidad': 10, 'unitario': 180},
+      {'nombre': 'CEMENTO GRIS 50 KG', 'cantidad': 4, 'unitario': 200},
+    ],
+  });
+  await salir(tester);
+  await entrar(tester, 'operador');
+  await esperar(tester, find.textContaining(folio));
+  return folio;
+}
+
+/// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
+Future<void> terminarEntrega(
+  WidgetTester tester,
+  Future<void> Function() tomarFoto,
+) async {
+  await tocar(tester, find.text('Siguiente'));
+  await tocar(tester, find.text('Es el contacto: ARQ. MODELO'));
+  await firmar(tester);
+  await tocar(tester, find.text('Siguiente'));
+  for (final foto in [1, 2]) {
+    await tester.tap(find.textContaining('Foto $foto'));
+    await tomarFoto();
+    await esperar(tester, fotoTomada(foto));
+  }
+  await guardarLaEntrega(tester);
+}
+
+Finder fotoTomada(int foto) => find.byWidgetPredicate(
+  (w) => w is Image && w.semanticLabel == 'Foto $foto tomada',
+  description: 'la foto $foto',
+);
+
+Future<void> firmar(WidgetTester tester) async {
+  final espacio = find.byType(EspacioParaFirmar);
+  await tester.ensureVisible(espacio);
+  await tester.pump();
+  await tester.dragFrom(
+    tester.getCenter(espacio) - const Offset(60, 30),
+    const Offset(120, 60),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> guardarLaEntrega(WidgetTester tester) async {
+  await tocar(tester, find.text('Siguiente'));
+  await tester.tap(find.text('Guardar entrega'));
+  await esperarQueSeVaya(tester, find.byType(Registrar));
+  await esperar(tester, find.text('Entrega guardada'));
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.

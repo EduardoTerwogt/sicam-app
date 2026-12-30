@@ -33,6 +33,11 @@ dev_dependencies:
   share_plus_platform_interface: ^7.2.0
   shared_preferences: ^2.5.6
 
+patrol: # Solo Android: lo que sale de la app, como la cámara.
+  app_name: SICAM
+  android:
+    package_name: mx.sicam.app
+
 flutter:
   uses-material-design: true
   assets:

@@ -557,6 +557,7 @@ class _RegistrarState extends State<Registrar> {
         _titulo('Recibe', 'Editar', () => _irA(1)),
         Dato('Nombre', _entrega.recibe),
         Dato('Teléfono', _entrega.telefono),
+        Dato('Fecha', fechaYHora(DateTime.now())),
         if (_entrega.comentarios.trim().isNotEmpty)
           Dato('Comentarios', _entrega.comentarios),
         SizedBox(height: 90, child: FittedBox(child: _Firma(_entrega))),
@@ -584,6 +585,28 @@ class _RegistrarState extends State<Registrar> {
       ]),
     ];
   }
+}
+
+const _meses = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+/// 18-ene-27, 10:30.
+String fechaYHora(DateTime cuando) {
+  String dos(int n) => '$n'.padLeft(2, '0');
+  return '${dos(cuando.day)}-${_meses[cuando.month - 1]}-${dos(cuando.year % 100)}, '
+      '${dos(cuando.hour)}:${dos(cuando.minute)}';
 }
 
 /// Lo que falta entregar de un producto.
