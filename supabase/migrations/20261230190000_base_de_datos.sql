@@ -167,7 +167,7 @@ create table entregas (
   unique (folio_id, id)
 );
 
--- Sin cantidad, se entregó completo.
+-- Sin cantidad solo si la partida no la tenía al entregarse: se entregó completa.
 create table entrega_partidas (
   folio_id uuid not null,
   entrega_id uuid not null,
@@ -283,10 +283,10 @@ begin
   return null;
 end $$;
 
-create function impedir_borrado() returns trigger
+create function impedir() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  raise exception 'Los datos de % nunca se borran', tg_table_name;
+  raise exception 'Los datos de % nunca se borran ni se reescriben', tg_table_name;
 end $$;
 
 -- Falta = pedido - entregado - cancelado, sobre la versión vigente. Lo entregado de una
@@ -294,44 +294,37 @@ end $$;
 create view partidas_estado with (security_invoker = true) as
 select
   p.folio_id, p.id as partida_id, v.orden, v.producto_id, v.descripcion,
-  c.pedido, c.entregado, c.cancelado,
-  case when c.pedido is not null
-    then greatest(c.pedido - c.entregado - c.cancelado, 0) end as falta,
-  case when c.pedido is null then not e.hay and not x.hay
-    else c.pedido > c.entregado + c.cancelado end as pendiente,
+  v.pedido, e.entregado, x.cancelado,
+  case when v.pedido is not null
+    then greatest(v.pedido - e.entregado - x.cancelado, 0) end as falta,
+  case when v.pedido is null then not e.hay and not x.hay
+    else v.pedido > e.entregado + x.cancelado end as pendiente,
   e.hay as con_entrega,
   x.hay as con_cancelacion
 from partidas p
 join folios f on f.id = p.folio_id
 cross join lateral (
-  select vp.*, vp.version_id = f.version_vigente_id as vigente
+  select vp.*, ve.id = f.version_vigente_id as vigente,
+    case when ve.id = f.version_vigente_id then vp.cantidad else 0 end as pedido
   from version_partidas vp join versiones ve on ve.id = vp.version_id
   where vp.partida_id = p.id
-  order by vp.version_id = f.version_vigente_id desc, ve.numero desc
+  order by ve.id = f.version_vigente_id desc, ve.numero desc
   limit 1
 ) v
 cross join lateral (
-  select count(*) > 0 as hay, coalesce(sum(cantidad), 0) as piezas,
-    coalesce(bool_or(cantidad is null), false) as completa
+  select count(*) > 0 as hay,
+    case when bool_or(cantidad is null) then greatest(v.pedido, sum(cantidad), 0)
+      else coalesce(sum(cantidad), 0) end as entregado
   from entrega_partidas where partida_id = p.id
 ) e
 cross join lateral (
-  select count(*) > 0 as hay, coalesce(sum(cantidad), 0) as piezas,
-    coalesce(bool_or(cantidad is null), false) as completa
+  select count(*) > 0 as hay,
+    case when bool_or(cantidad is null) then greatest(v.pedido - e.entregado, 0)
+      else coalesce(sum(cantidad), 0) end as cancelado
   from cancelaciones
   where folio_id = p.folio_id and (partida_id = p.id or partida_id is null)
     and reactivada_en is null
 ) x
-cross join lateral (
-  select case when v.vigente then v.cantidad else 0 end as pedido
-) q
-cross join lateral (
-  select case when e.completa then greatest(q.pedido, e.piezas) else e.piezas end as entregado
-) n
-cross join lateral (
-  select q.pedido, n.entregado,
-    case when x.completa then greatest(q.pedido - n.entregado, 0) else x.piezas end as cancelado
-) c
 where v.producto_id is not null and (v.vigente or e.hay);
 
 create view folios_estado with (security_invoker = true) as
@@ -352,8 +345,11 @@ begin
   for t in select tablename from pg_tables where schemaname = 'public' loop
     execute format('alter table public.%I enable row level security', t);
     execute format('create trigger sin_borrar before delete on public.%I
-      for each statement execute function public.impedir_borrado()', t);
-    if t <> 'cambios' then
+      for each statement execute function public.impedir()', t);
+    if t in ('costos', 'maquinaria_estatus', 'cambios') then
+      execute format('create trigger sin_cambiar before update on public.%I
+        for each statement execute function public.impedir()', t);
+    elsif t <> 'bitacora' then
       execute format('create trigger guardar_cambio after update on public.%I
         for each row when (old is distinct from new)
         execute function public.guardar_cambio()', t);
@@ -362,4 +358,5 @@ begin
 end $$;
 
 revoke all on all tables in schema public from anon, authenticated;
-revoke execute on function guardar_cambio(), impedir_borrado() from public, anon, authenticated;
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+revoke execute on function guardar_cambio(), impedir() from public, anon, authenticated;

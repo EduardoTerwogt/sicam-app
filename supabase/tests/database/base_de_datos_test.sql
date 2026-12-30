@@ -76,10 +76,15 @@ update partida_precios set unitario = 210
   where version_id = md5('SIC801-v2')::uuid and partida_id = md5('SIC801cemento')::uuid;
 select is((select antes ->> 'unitario' from cambios where tabla = 'partida_precios'), '200',
   'Un cambio guarda el dato anterior');
-select throws_like($$delete from cambios$$, '%nunca se borran', 'El historial no se borra');
+select throws_like($$delete from folios$$, '%nunca se borran%', 'Los datos no se borran');
+select throws_like($$update costos set unitario_sin_iva = 1$$, '%ni se reescriben', 'CIE-3: un costo se agrega, no se cambia');
 select is_empty($$select tablename from pg_tables t where schemaname = 'public' and not exists (
   select from pg_trigger where tgrelid = format('public.%I', tablename)::regclass and tgname = 'sin_borrar')$$,
   'Ninguna tabla se puede borrar');
+select is_empty($$select tablename from pg_tables t where schemaname = 'public' and tablename <> 'bitacora' and not exists (
+  select from pg_trigger where tgrelid = format('public.%I', tablename)::regclass
+    and tgname in ('guardar_cambio', 'sin_cambiar'))$$,
+  'Todas guardan su historial o no se pueden cambiar');
 
 -- Sin permisos todavía (#6), nadie entra por la API; y los precios viven solo en sus tablas.
 select is_empty($$select tablename from pg_tables where schemaname = 'public' and not rowsecurity$$,
