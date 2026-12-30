@@ -13,9 +13,20 @@ language sql stable set search_path = '' as $$
   from (select momento at time zone 'America/Mexico_City' as dia) x
 $$;
 
+-- Los productos sin precio de la versión vigente de un folio, salvo los cancelados.
+create function partidas_sin_precio(de_folio uuid) returns setof uuid
+language sql stable set search_path = '' as $$
+  select p.partida_id
+  from public.partidas_estado p join public.folios f on f.id = p.folio_id
+  where f.id = de_folio and public.permiso() = 'total'
+    and p.pedido is distinct from 0 and (p.pendiente or p.con_entrega)
+    and not exists (select from public.partida_precios pp
+      where pp.version_id = f.version_vigente_id and pp.partida_id = p.partida_id)
+$$;
+
 -- Busca por folio, empresa, obra o fecha, escrita "28 dic", "28/12/2026" o "diciembre 2026".
 -- Sin texto, los más nuevos. La fecha de un folio es la de su versión 1.
-create function buscar_folios(texto text, solo text[] default null)
+create function buscar_folios(texto text, solo text[] default null, cuantos integer default 100)
 returns table (folio text, fecha text, empresa text, obra text, estatus text, falta_precio boolean, total numeric)
 language plpgsql stable set search_path = '' as $$
 begin
@@ -43,15 +54,11 @@ begin
       e.nombre, o.nombre)) as valor offset 0) d
     where (solo is null or s.estatus = any (solo))
       and d.valor < 10 -- Cada palabra sin parecido suma 10: aquí deben estar todas.
-    order by lugar limit 100
+    order by lugar limit cuantos
   )
   select x.folio, public.fecha_corta(x.creado_en), x.empresa, x.obra, x.estatus,
     -- Igual que en Avisos: importa cuando ya hubo entrega.
-    x.estatus in ('En parte', 'Entregado') and exists (
-      select from public.partidas_estado p
-      where p.folio_id = x.id and p.pedido is distinct from 0 and (p.pendiente or p.con_entrega)
-        and not exists (select from public.partida_precios pp
-          where pp.version_id = x.version_vigente_id and pp.partida_id = p.partida_id)),
+    x.estatus in ('En parte', 'Entregado') and exists (select from public.partidas_sin_precio(x.id)),
     t.total
   from elegidos x join public.version_totales t on t.version_id = x.version_vigente_id
   order by x.lugar;
@@ -73,16 +80,14 @@ begin
         'nombre', p.descripcion, 'pedido', p.pedido, 'entregado', p.entregado, 'cancelado', p.cancelado,
         'estatus', case when p.pendiente and p.con_entrega then 'En parte' when p.pendiente then 'Pendiente'
           when p.con_entrega then 'Entregado' else 'Cancelado' end,
-        'falta_precio', p.pedido is distinct from 0 and (p.pendiente or p.con_entrega)
-          and not exists (select from public.partida_precios pp
-            where pp.version_id = f.version_vigente_id and pp.partida_id = p.partida_id)
+        'falta_precio', p.partida_id in (select public.partidas_sin_precio(f.id))
       ) order by p.pedido is not distinct from 0, p.orden)
       from public.partidas_estado p where p.folio_id = f.id),
     'versiones', (
       select jsonb_agg(jsonb_build_object(
         'clave', v.id, 'numero', v.numero, 'fecha', public.fecha_corta(v.creado_en),
         'vigente', v.id = f.version_vigente_id,
-        'empresa', jsonb_build_object('id', e.id, 'nombre', e.nombre, 'elegida', true),
+        'empresa', jsonb_build_object('id', e.id, 'nombre', e.nombre),
         'obra', case when o.id is not null then jsonb_build_object('id', o.id, 'nombre', o.nombre) end,
         'contacto', jsonb_build_object('id', c.id, 'nombre', coalesce(c.nombre, ''),
           'telefono', coalesce(c.telefono, ''), 'correo', coalesce(c.correo, '')),
@@ -131,5 +136,5 @@ begin
   return datos;
 end $$;
 
-grant execute on function mes(timestamptz), fecha_corta(timestamptz), buscar_folios(text, text[]),
-  consultar_folio(text) to authenticated;
+grant execute on function mes(timestamptz), fecha_corta(timestamptz), partidas_sin_precio(uuid),
+  buscar_folios(text, text[], integer), consultar_folio(text) to authenticated;

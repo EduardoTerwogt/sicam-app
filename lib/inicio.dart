@@ -53,12 +53,7 @@ class _InicioState extends State<Inicio> {
       const SizedBox(height: 14),
       Row(
         children: [
-          const Expanded(
-            child: Text(
-              'Últimos folios',
-              style: TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ),
+          const Expanded(child: Titulo('Últimos folios')),
           TextButton(
             style: botonSinFondo,
             onPressed: () => _abrir(const Folios()),

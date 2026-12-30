@@ -95,18 +95,20 @@ class Cotizacion extends ChangeNotifier {
         ),
       );
     }
-    final local = json['local'] as Map;
-    if (local['elegida'] case final Map elegida) {
-      _elegida = (
-        id: elegida['id'] as String?,
-        nombre: elegida['nombre'] as String,
-      );
+    // Lo que falta confirmar de una captura; un folio guardado no lo trae.
+    if (json['local'] case final Map local) {
+      if (local['elegida'] case final Map elegida) {
+        _elegida = (
+          id: elegida['id'] as String?,
+          nombre: elegida['nombre'] as String,
+        );
+      }
+      _confirmado = local['confirmado'] as String;
+      _conocido = local['conocido'] as bool;
+      _porProponer = local['por_proponer'] as bool;
+      _ivaAMano = local['iva_a_mano'] as bool;
+      porAgregar = local['por_agregar'] as String;
     }
-    _confirmado = local['confirmado'] as String;
-    _conocido = local['conocido'] as bool;
-    _porProponer = local['por_proponer'] as bool;
-    _ivaAMano = local['iva_a_mano'] as bool;
-    porAgregar = local['por_agregar'] as String;
   }
 
   /// Identifica el envío: repetirlo con la misma clave no crea otro folio.
