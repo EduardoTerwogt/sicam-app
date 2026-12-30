@@ -1,0 +1,57 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../administracion/acceso.dart';
+
+/// No se generó el folio. Al mostrarlo dice qué pasó.
+class NoGuardado implements Exception {
+  const NoGuardado(this.mensaje, {this.yaExiste = false});
+
+  final String mensaje;
+
+  /// La clave ya generó un folio con otros datos: lo que sigue lleva otra clave.
+  final bool yaExiste;
+
+  @override
+  String toString() => mensaje;
+}
+
+/// Guarda todo o nada y regresa el folio. Repetir la misma [clave] no crea otro.
+Future<String> guardar(String clave, Map<String, dynamic> datos) async {
+  try {
+    return await Supabase.instance.client
+        .rpc<String>(
+          'guardar_cotizacion',
+          params: {'clave': clave, 'datos': datos},
+        )
+        .timeout(const Duration(seconds: 15));
+  } catch (error, pila) {
+    debugPrint('Guardar cotización: $error\n$pila');
+    throw noGuardado(error);
+  }
+}
+
+@visibleForTesting
+NoGuardado noGuardado(Object error) => switch (error) {
+  // Mensajes escritos por guardar_cotizacion, ya en español.
+  PostgrestException(code: 'P0001', :final message) => NoGuardado(message),
+  PostgrestException(code: 'SIC01', :final message) => NoGuardado(
+    message,
+    yaExiste: true,
+  ),
+  PostgrestException(code: '42501') => const NoGuardado(
+    'No tienes permiso para cotizar',
+  ),
+  PostgrestException(:final code)
+      when !RegExp(r'^\d{3}$').hasMatch(code ?? '') =>
+    NoGuardado('No se guardó. Error $code.'),
+  // Quizá sí llegó y solo se perdió la respuesta: por eso no dice "no se guardó".
+  _ when sinConexion(error) => const NoGuardado(
+    'Sin conexión. Vuelve a intentar: no se duplica.',
+  ),
+  // Un código de tres dígitos es de la red, no de la base.
+  PostgrestException(:final code) => NoGuardado(
+    'Error $code. Vuelve a intentar: no se duplica.',
+  ),
+  _ => const NoGuardado('No se guardó. Intenta de nuevo.'),
+};

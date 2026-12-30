@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'administracion/acceso.dart';
 import 'cotizador/cotizar.dart';
+import 'cotizador/generada.dart';
 import 'estilo.dart';
 
 void main() {
@@ -53,7 +54,9 @@ class Principal extends StatelessWidget {
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
                 onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute<void>(builder: (_) => const Cotizar()),
+                  MaterialPageRoute<void>(
+                    builder: (_) => const Cotizar(generar: generar),
+                  ),
                 ),
                 icon: const Icon(Icons.add),
                 label: const Text('Nueva cotización'),
