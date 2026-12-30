@@ -4,30 +4,30 @@ import { LOGO, NEGRITA, NORMAL } from "./recursos.ts";
 
 export type Partida = {
   descripcion: string;
-  cantidad?: number;
-  unitario?: number;
-  importe?: number;
+  cantidad?: number | null;
+  unitario?: number | null;
+  importe?: number | null;
 };
 
 export type Cotizacion = {
   folio: string;
   fecha: string;
   empresa: string;
-  obra?: string;
-  contacto?: string;
-  correo?: string;
-  telefono?: string;
+  obra?: string | null;
+  contacto?: string | null;
+  correo?: string | null;
+  telefono?: string | null;
   partidas: Partida[];
   subtotal: number;
-  otros?: number;
-  iva?: number;
+  otros?: number | null;
+  iva?: number | null;
   total: number;
   // Solo en el PDF final firmado; ocupa el lugar de las notas.
   entrega?: {
     fecha: string;
     recibe: string;
-    telefono?: string;
-    comentario?: string;
+    telefono?: string | null;
+    comentario?: string | null;
     firma: string; // PNG en base64
   };
 };
@@ -36,7 +36,6 @@ export type Cotizacion = {
 const ALTO = 792;
 const RENGLON = 13.49;
 const X = [23.2, 71.7, 410.1, 455.2, 509.5, 588.7];
-const Y_TABLA = 192.8;
 const VERDE = rgb(5 / 255, 72 / 255, 85 / 255);
 const BLANCO = rgb(1, 1, 1);
 const NEGRO = rgb(0, 0, 0);
@@ -46,12 +45,12 @@ const formato = new Intl.NumberFormat("es-MX", {
   style: "currency",
   currency: "MXN",
 });
-const dinero = (n?: number) => n === undefined ? "" : formato.format(n);
+const dinero = (n?: number | null) => n == null ? "" : formato.format(n);
 
 function renglones(texto: string, fuente: PDFFont, ancho: number): string[] {
   const cabe = (t: string) => fuente.widthOfTextAtSize(t, 9) <= ancho;
   const salida = [""];
-  for (const palabra of texto.normalize("NFC").trim().split(/\s+/)) {
+  for (const palabra of texto.split(" ")) {
     const intento = `${salida.at(-1)} ${palabra}`.trim();
     if (cabe(intento)) {
       salida[salida.length - 1] = intento;
@@ -76,6 +75,15 @@ export async function crearPdf(
   const logo = await doc.embedPng(LOGO);
   let hoja: PDFPage;
 
+  // Un símbolo que la letra no tiene sale como "?", para que se note.
+  const conocidos = new Set(normal.getCharacterSet());
+  const limpiar = (t: string) =>
+    Array.from(
+      t.normalize("NFC").replace(/\s+/g, " ").trim()
+        .replace(/[∅⌀]/g, "Ø").replace(/′/g, "'"),
+      (letra) => conocidos.has(letra.codePointAt(0)!) ? letra : "?",
+    ).join("");
+
   type Estilo = {
     fuente?: PDFFont;
     size?: number;
@@ -90,7 +98,7 @@ export async function crearPdf(
     { fuente = normal, size = 9, color = NEGRO, lado = "izquierda" }: Estilo =
       {},
   ) => {
-    t = t.normalize("NFC").replace(/\s+/g, " ").trim();
+    t = limpiar(t);
     const espacio = x2 - x1 - 5;
     const ancho = fuente.widthOfTextAtSize(t, size);
     if (ancho > espacio) size *= espacio / ancho;
@@ -130,17 +138,35 @@ export async function crearPdf(
       ...estilo,
     });
   };
-  const ficha = (filas: [string, string | undefined][], y: number) => {
+  type Filas = [string, string | null | undefined][];
+  const lineasDe = (valor?: string | null) =>
+    renglones(limpiar(valor ?? ""), normal, X[2] - X[1] - 5);
+  const altoFicha = (filas: Filas) =>
+    filas.reduce((suma, [, v]) => suma + lineasDe(v).length * RENGLON, 0);
+  const ficha = (filas: Filas, y: number) => {
     for (const [nombre, valor] of filas) {
-      titulo(nombre, [X[0], X[1]], y, RENGLON);
-      caja(X[1], X[2], y, y + RENGLON);
-      texto(valor ?? "", [X[1], X[2]], y + RENGLON - 3.6);
-      y += RENGLON;
+      const lineas = lineasDe(valor);
+      const alto = lineas.length * RENGLON;
+      titulo(nombre, [X[0], X[1]], y, alto);
+      caja(X[1], X[2], y, y + alto);
+      lineas.forEach((linea, n) =>
+        texto(linea, [X[1], X[2]], y + (n + 1) * RENGLON - 3.6)
+      );
+      y += alto;
     }
     return y;
   };
 
-  const finTabla = c.entrega ? 622 : 665.3;
+  const recibido: Filas = c.entrega
+    ? [
+      ["Fecha:", c.entrega.fecha],
+      ["Recibe:", c.entrega.recibe],
+      ["Teléfono:", c.entrega.telefono],
+      ["Coment.:", c.entrega.comentario],
+    ]
+    : [];
+  // Bajo la tabla van los totales y, si hay entrega, sus datos y la firma.
+  const finTabla = c.entrega ? 676 - altoFicha(recibido) : 665.3;
   const nuevaHoja = () => {
     hoja = doc.addPage([612, ALTO]);
     hoja.drawImage(logo, {
@@ -162,13 +188,13 @@ export async function crearPdf(
     });
     texto("26-4659-83/55-1459-8720", [X[2], X[5]], 67.7, derecha);
 
-    ficha([
+    const inicio = ficha([
       ["Empresa:", c.empresa],
       ["Obra:", c.obra],
       ["Contacto:", c.contacto],
       ["Correo:", c.correo],
       ["Teléfono:", c.telefono],
-    ], 112.3);
+    ], 112.3) + 13;
     let y = 112.3;
     for (
       const [nombre, valor, size] of [
@@ -186,15 +212,15 @@ export async function crearPdf(
     }
 
     ["#", "Descripción", "Cantidad", "Unitario", "Importe"].forEach((t, i) => {
-      titulo(t, [X[i], X[i + 1]], Y_TABLA, RENGLON, { lado: "centro" });
-      caja(X[i], X[i + 1], Y_TABLA + RENGLON, finTabla);
+      titulo(t, [X[i], X[i + 1]], inicio, RENGLON, { lado: "centro" });
+      caja(X[i], X[i + 1], inicio + RENGLON, finTabla);
     });
-    return Y_TABLA + 2 * RENGLON - 2;
+    return inicio + 2 * RENGLON - 2;
   };
 
   let y = nuevaHoja();
   c.partidas.forEach((p, i) => {
-    const lineas = renglones(p.descripcion, normal, X[2] - X[1] - 5);
+    const lineas = lineasDe(p.descripcion);
     lineas.forEach((linea, n) => {
       if (y > finTabla - 2) y = nuevaHoja();
       if (n === 0) {
@@ -230,12 +256,7 @@ export async function crearPdf(
   }
 
   if (c.entrega) {
-    y = ficha([
-      ["Fecha:", c.entrega.fecha],
-      ["Recibe:", c.entrega.recibe],
-      ["Teléfono:", c.entrega.telefono],
-      ["Coment.:", c.entrega.comentario],
-    ], y);
+    y = ficha(recibido, y);
     titulo("", [X[0], X[1]], y, 40);
     texto("Firma:", [X[0], X[1]], y + 23.5, {
       fuente: negrita,
@@ -255,7 +276,7 @@ export async function crearPdf(
     const notas = [
       "NOTA:",
       "PRECIO SUJETO A CAMBIO SIN PREVIO AVISO",
-      c.iva === undefined
+      c.iva == null
         ? "NO INCLUYE IVA NI COSTO DE ENVÍO"
         : "NO INCLUYE COSTO DE ENVÍO",
       "TODA CANCELACIÓN APLICARÁ UN 20% POR GASTOS ADMINISTRATIVOS",
