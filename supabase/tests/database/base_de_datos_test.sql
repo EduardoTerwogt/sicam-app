@@ -55,6 +55,11 @@ select is(pg_temp.estado('SIC802pala'), '4/0/4/0/false', 'VEN-2: cancelar sin ca
 insert into entregas (id, folio_id, entregada_en) values (md5('tarde')::uuid, md5('SIC802')::uuid, now());
 insert into entrega_partidas values (md5('SIC802')::uuid, md5('tarde')::uuid, md5('SIC802pala')::uuid, 4);
 select is(pg_temp.estado('SIC802pala'), '4/4/0/0/false', 'ENT-7: lo entregado sin señal gana a la cancelación');
+select is((select sum(cantidad) from cancelaciones where partida_id = md5('SIC802pala')::uuid), 0::numeric,
+  'ENT-7: esas piezas dejan de contar como canceladas');
+insert into entregas (id, folio_id, entregada_en) values (md5('cero')::uuid, md5('SIC804')::uuid, now());
+insert into entrega_partidas values (md5('SIC804')::uuid, md5('cero')::uuid, md5('SIC804pala')::uuid, null);
+select is(pg_temp.estatus('SIC804'), 'Cancelado', 'VEN-2: una entrega de cero piezas no cambia el estatus');
 
 -- Entregado sin cantidad: ponerle 10 describe lo entregado; subir a 20 deja 10 pendientes.
 create function pg_temp.version_disco(v int, producto uuid, piezas numeric) returns void language sql as $$

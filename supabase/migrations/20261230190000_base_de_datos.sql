@@ -321,6 +321,7 @@ create function revisar_union() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare vigente boolean;
 begin
+  perform pg_advisory_xact_lock(hashtext(tg_table_name)); -- Una unión a la vez.
   execute format('select unida_a is null from public.%I where id = $1', tg_table_name)
     into vigente using new.unida_a;
   if not vigente then
@@ -353,7 +354,7 @@ cross join lateral (
 ) v
 left join productos pr on pr.id = v.producto_id
 cross join lateral (
-  select count(*) > 0 as hay,
+  select count(*) filter (where cantidad is distinct from 0) > 0 as hay,
     case when bool_or(cantidad is null) then greatest(v.pedido, sum(cantidad), 0)
       else coalesce(sum(cantidad), 0) end as entregado
   from entrega_partidas where partida_id = p.id
@@ -411,10 +412,11 @@ create trigger fijar_piezas after update of version_vigente_id on folios
 -- de más sí se guarda, porque ya ocurrió.
 create function completar_piezas() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare falta_ahora numeric := (
-  select falta from public.partidas_estado where partida_id = new.partida_id and pedido > 0
-);
+declare falta_ahora numeric;
 begin
+  perform from public.folios where id = new.folio_id for update; -- Un registro a la vez por folio.
+  select falta into falta_ahora from public.partidas_estado
+    where partida_id = new.partida_id and pedido > 0;
   if tg_table_name = 'cancelaciones' and new.cantidad > coalesce(falta_ahora, 0) then
     raise exception 'No se puede cancelar más de lo que falta' using errcode = '23514';
   end if;
@@ -425,6 +427,22 @@ create trigger completar_piezas before insert on entrega_partidas
   for each row execute function completar_piezas();
 create trigger completar_piezas before insert on cancelaciones
   for each row execute function completar_piezas();
+
+-- Si llega una entrega de algo que se había cancelado, esas piezas dejan de contar como canceladas.
+create function descontar_cancelado() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.cancelaciones c set cantidad = n.piezas
+  from (
+    select ca.id, greatest(least(ca.cantidad, pe.cancelado - coalesce(sum(ca.cantidad) over (
+      order by ca.creado_en, ca.id rows between unbounded preceding and 1 preceding), 0)), 0) as piezas
+    from public.cancelaciones ca join public.partidas_estado pe using (partida_id)
+    where ca.partida_id = new.partida_id and ca.reactivada_en is null and pe.pedido > 0
+  ) n where c.id = n.id and c.cantidad > n.piezas;
+  return null;
+end $$;
+create trigger descontar_cancelado after insert on entrega_partidas
+  for each row execute function descontar_cancelado();
 
 -- Una obra o un contacto no cambia de empresa.
 create trigger misma_empresa before update of empresa_id on obras
@@ -460,7 +478,7 @@ grant select, insert, update on all tables in schema public to service_role;
 alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;
 alter default privileges in schema public grant select, insert, update on tables to service_role;
 revoke execute on function guardar_cambio(), impedir(), empresa_vigente(uuid), revisar_cliente(),
-  revisar_union(), fijar_piezas(), completar_piezas()
+  revisar_union(), fijar_piezas(), completar_piezas(), descontar_cancelado()
   from public, anon, authenticated;
 -- Quitar el permiso a "public" solo funciona sin indicar el esquema.
 alter default privileges in schema public revoke execute on functions from anon, authenticated;
