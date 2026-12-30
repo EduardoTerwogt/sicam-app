@@ -42,6 +42,23 @@ enum Catalogo {
   };
 }
 
+/// Lo que se puede agregar con lo escrito, después de ver los parecidos: un producto o
+/// una empresa, si el nombre no existe ya, y una nota.
+List<({Elegido elegido, String etiqueta})> nuevosDe(
+  Catalogo catalogo,
+  String texto,
+  List<Map<String, dynamic>> filas,
+) {
+  Elegido nuevo({required bool esNota}) =>
+      (id: null, nombre: texto, precio: null, esNota: esNota);
+  return [
+    if (texto.isNotEmpty && !filas.any((fila) => fila['igual'] as bool))
+      (elegido: nuevo(esNota: false), etiqueta: catalogo.nuevo(texto)),
+    if (texto.isNotEmpty && catalogo == Catalogo.productos)
+      (elegido: nuevo(esNota: true), etiqueta: 'Usar como nota'),
+  ];
+}
+
 Future<List<Map<String, dynamic>>> buscarEn(
   Catalogo catalogo,
   String texto,
@@ -174,39 +191,26 @@ class _BuscadorState extends State<Buscador> {
                 ),
               ),
             ],
-            // Solo después de mostrar los parecidos a lo escrito, y si no existe ya.
-            if (alDia &&
-                buscado.isNotEmpty &&
-                !_filas.any((fila) => fila['igual'] as bool)) ...[
-              const SizedBox(height: 14),
-              TextButton.icon(
-                onPressed: () => _elegir((
-                  id: null,
-                  nombre: buscado,
-                  precio: null,
-                  esNota: false,
-                )),
-                icon: const Icon(Icons.add, size: 20),
-                label: Text(catalogo.nuevo(buscado)),
-              ),
-            ],
-            if (alDia &&
-                buscado.isNotEmpty &&
-                catalogo == Catalogo.productos) ...[
-              const SizedBox(height: 14),
-              TextButton(
-                style: TextButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                ),
-                onPressed: () => _elegir((
-                  id: null,
-                  nombre: buscado,
-                  precio: null,
-                  esNota: true,
-                )),
-                child: const Text('Usar como nota'),
-              ),
-            ],
+            if (alDia)
+              for (final (:elegido, :etiqueta) in nuevosDe(
+                catalogo,
+                buscado,
+                _filas,
+              )) ...[
+                const SizedBox(height: 14),
+                if (elegido.esNota)
+                  TextButton(
+                    style: botonSinFondo,
+                    onPressed: () => _elegir(elegido),
+                    child: Text(etiqueta),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: () => _elegir(elegido),
+                    icon: const Icon(Icons.add, size: 20),
+                    label: Text(etiqueta),
+                  ),
+              ],
           ],
         ],
       ),

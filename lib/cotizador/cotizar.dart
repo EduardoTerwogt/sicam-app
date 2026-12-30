@@ -82,12 +82,13 @@ class Cotizar extends StatefulWidget {
 }
 
 class _CotizarState extends State<Cotizar> {
-  static final _equipo = SharedPreferencesGotrueAsyncStorage();
+  final _equipo = SharedPreferencesGotrueAsyncStorage();
 
   /// Cada quien tiene el suyo, aunque compartan equipo.
   final _borrador =
       'cotizacion-${Supabase.instance.client.auth.currentUser?.id}';
-  Future<void> _guardado = Future.value();
+  Future<void>? _guardando;
+  bool _porGuardar = false;
   bool _avisado = false;
 
   /// Vacía mientras se lee el borrador.
@@ -100,8 +101,10 @@ class _CotizarState extends State<Cotizar> {
   bool _revisado = false;
   bool _generando = false;
 
-  /// Qué volver a pedir si no llegaron los datos del cliente.
-  VoidCallback? _reintentar;
+  bool _pidiendoCliente = false;
+
+  /// No llegaron los datos del cliente.
+  bool _sinCliente = false;
 
   @override
   void initState() {
@@ -130,7 +133,7 @@ class _CotizarState extends State<Cotizar> {
     }
     if (!mounted) return;
     _usar(cotizacion);
-    _pedirCliente(proponer: false);
+    _pedirCliente();
   }
 
   void _usar(Cotizacion cotizacion) {
@@ -140,7 +143,7 @@ class _CotizarState extends State<Cotizar> {
       _abierta = cotizacion;
       _paso = 0;
       _revisado = false;
-      _reintentar = null;
+      _pidiendoCliente = _sinCliente = false;
     });
   }
 
@@ -149,20 +152,31 @@ class _CotizarState extends State<Cotizar> {
     _guardarBorrador();
   }
 
+  /// Una escritura a la vez: lo que cambie mientras tanto se guarda junto, al final.
   void _guardarBorrador() {
-    final texto = _cotizacion.vacia ? null : jsonEncode(_cotizacion.borrador());
-    _guardado = _guardado
-        .then(
-          (_) => texto == null
-              ? _equipo.removeItem(key: _borrador)
-              : _equipo.setItem(key: _borrador, value: texto),
-        )
-        .catchError((Object error) {
-          debugPrint('Borrador: $error');
-          if (!mounted || _avisado) return;
-          _avisado = true;
-          _avisar('Si cierras la app, se pierde lo capturado.');
-        });
+    _porGuardar = true;
+    _guardando ??= _escribirBorrador().whenComplete(() => _guardando = null);
+  }
+
+  Future<void> _escribirBorrador() async {
+    while (_porGuardar) {
+      _porGuardar = false;
+      try {
+        if (_cotizacion.vacia) {
+          await _equipo.removeItem(key: _borrador);
+        } else {
+          await _equipo.setItem(
+            key: _borrador,
+            value: jsonEncode(_cotizacion.borrador()),
+          );
+        }
+      } catch (error) {
+        debugPrint('Borrador: $error');
+        if (!mounted || _avisado) continue;
+        _avisado = true;
+        _avisar('Si cierras la app, se pierde lo capturado.');
+      }
+    }
   }
 
   void _avisar(String texto, {VoidCallback? deshacer}) {
@@ -187,25 +201,32 @@ class _CotizarState extends State<Cotizar> {
 
   void _elegirEmpresa(Elegido elegido) {
     _cotizacion.elegirEmpresa(elegido.id, elegido.nombre);
-    _pedirCliente(proponer: true);
+    _pedirCliente();
   }
 
-  Future<void> _pedirCliente({required bool proponer}) async {
+  Future<void> _pedirCliente() async {
     final cotizacion = _cotizacion;
-    final id = cotizacion.empresaId;
-    setState(() => _reintentar = null);
+    final id = cotizacion.idElegida;
+    setState(() {
+      _sinCliente = false;
+      _pidiendoCliente = id != null;
+    });
     if (id == null) return;
     // Si mientras tanto se eligió otra empresa, esta respuesta ya no sirve.
     bool vigente() =>
-        mounted && _abierta == cotizacion && cotizacion.empresaId == id;
+        mounted && _abierta == cotizacion && cotizacion.idElegida == id;
     try {
       final cliente = await _traerCliente(id);
-      if (vigente()) cotizacion.recibirCliente(cliente, proponer: proponer);
+      if (!vigente()) return;
+      _pidiendoCliente = false;
+      cotizacion.recibirCliente(cliente);
     } catch (error) {
       debugPrint('Cliente: $error');
-      if (vigente()) {
-        setState(() => _reintentar = () => _pedirCliente(proponer: proponer));
-      }
+      if (!vigente()) return;
+      setState(() {
+        _pidiendoCliente = false;
+        _sinCliente = true;
+      });
     }
   }
 
@@ -260,44 +281,43 @@ class _CotizarState extends State<Cotizar> {
 
   // Avanzar ------------------------------------------------------------------
 
-  /// Va a [paso], o al primero que esté incompleto.
-  void _irA(int paso) {
-    final faltanDatos = _cotizacion.faltaDatos != null;
-    final faltaProductos = _cotizacion.faltaProductos;
-    FocusScope.of(context).unfocus();
-    setState(() {
-      if (paso > 0 && faltanDatos) {
-        _paso = 0;
-        _revisado = true;
-      } else if (paso > 1 && faltaProductos != null) {
-        _paso = 1;
-        _avisar(faltaProductos);
-      } else {
-        _paso = paso;
-      }
-    });
+  /// El primer paso incompleto antes de [paso], ya con su aviso; nada si todo está.
+  int? _incompleto(int paso) {
+    _cotizacion.confirmar(); // Por si se estaba escribiendo en el último campo.
+    if (paso > 0 && _cotizacion.faltaDatos != null) {
+      setState(() => _revisado = true);
+      return 0;
+    }
+    final suelto = _enTabla ? _cotizacion.porAgregar.trim() : '';
+    final falta = suelto.isEmpty
+        ? _cotizacion.faltaProductos
+        : 'Elige “$suelto” de la lista, o bórralo';
+    if (paso > 1 && falta != null) {
+      _avisar(falta);
+      return 1;
+    }
+    return null;
   }
 
-  bool _completa() {
-    if (_cotizacion.faltaDatos != null) {
-      setState(() => _revisado = true);
-      return false;
-    }
-    if (_cotizacion.faltaProductos case final falta?) {
-      _avisar(falta);
-      return false;
-    }
-    return true;
+  void _irA(int paso) {
+    FocusScope.of(context).unfocus();
+    final destino = _incompleto(paso) ?? paso;
+    setState(() => _paso = destino);
   }
 
   Future<void> _generar() async {
-    if (_generando || !_completa()) return;
+    if (_generando) return;
     FocusScope.of(context).unfocus();
+    if (_pidiendoCliente) {
+      return _avisar('Espera un momento: faltan los datos del cliente.');
+    }
+    if (_incompleto(3) case final paso?) return setState(() => _paso = paso);
+    ScaffoldMessenger.of(context).clearSnackBars(); // Ya no se puede deshacer.
     setState(() => _generando = true);
     try {
       final siguiente = await widget.generar!(_cotizacion);
       _abierta!.removeListener(_alCambiar);
-      await _guardado;
+      await _guardando;
       try {
         await _equipo.removeItem(key: _borrador);
       } catch (error) {
@@ -334,7 +354,9 @@ class _CotizarState extends State<Cotizar> {
     return PopScope(
       canPop: !_generando && (enTabla || _paso == 0),
       onPopInvokedWithResult: (salio, _) {
-        if (!salio && !_generando) setState(() => _paso--);
+        // Al salir, "Deshacer" ya no tendría dónde.
+        if (salio) return ScaffoldMessenger.of(context).clearSnackBars();
+        if (!_generando) setState(() => _paso--);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -343,9 +365,7 @@ class _CotizarState extends State<Cotizar> {
             if (_abierta?.vacia == false)
               if (enTabla)
                 TextButton(
-                  style: TextButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                  ),
+                  style: botonSinFondo,
                   onPressed: _generando ? null : _empezarDeNuevo,
                   child: const Text('Empezar de nuevo'),
                 )
@@ -386,16 +406,21 @@ class _CotizarState extends State<Cotizar> {
       children: [
         _Datos(
           _cotizacion,
-          enTabla: true,
           revisado: _revisado,
           alElegirEmpresa: _elegirEmpresa,
-          reintentar: _reintentar,
+          reintentar: _sinCliente ? _pedirCliente : null,
         ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 18,
           children: [
-            Expanded(child: _Tabla(_cotizacion, alQuitar: _quitar)),
+            Expanded(
+              child: _Tabla(
+                key: ObjectKey(_cotizacion),
+                _cotizacion,
+                alQuitar: _quitar,
+              ),
+            ),
             SizedBox(width: 330, child: _Total(_cotizacion)),
           ],
         ),
@@ -405,7 +430,7 @@ class _CotizarState extends State<Cotizar> {
 
   Widget _enPasos() => Column(
     children: [
-      _Pasos(actual: _paso, alTocar: _generando ? null : _irA),
+      _Pasos(actual: _paso, alTocar: _irA),
       Expanded(
         child: ListView(
           key: ValueKey(_paso), // Cada paso empieza arriba.
@@ -414,11 +439,10 @@ class _CotizarState extends State<Cotizar> {
             0 => [
               _Datos(
                 _cotizacion,
-                enTabla: false,
                 revisado: _revisado,
                 alElegirEmpresa: _elegirEmpresa,
                 alTocarEmpresa: _buscarEmpresa,
-                reintentar: _reintentar,
+                reintentar: _sinCliente ? _pedirCliente : null,
               ),
             ],
             1 => _productos(),
@@ -519,7 +543,7 @@ class _Pasos extends StatelessWidget {
   const _Pasos({required this.actual, required this.alTocar});
 
   final int actual;
-  final ValueChanged<int>? alTocar;
+  final ValueChanged<int> alTocar;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -535,9 +559,10 @@ class _Pasos extends StatelessWidget {
               selected: i == actual,
               button: true,
               child: InkWell(
-                onTap: alTocar == null ? null : () => alTocar!(i),
-                child: SizedBox(
-                  height: 60,
+                onTap: () => alTocar(i),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     spacing: 4,
@@ -555,12 +580,14 @@ class _Pasos extends StatelessWidget {
                                 style: const TextStyle(fontSize: 12),
                               ),
                       ),
-                      Text(
-                        nombre,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: i == actual ? FontWeight.w500 : null,
-                          color: i == actual ? verde : textoSuave,
+                      FittedBox(
+                        child: Text(
+                          nombre,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: i == actual ? FontWeight.w500 : null,
+                            color: i == actual ? verde : textoSuave,
+                          ),
                         ),
                       ),
                     ],
@@ -595,7 +622,6 @@ class Tarjeta extends StatelessWidget {
 class _Datos extends StatelessWidget {
   const _Datos(
     this.cotizacion, {
-    required this.enTabla,
     required this.revisado,
     required this.alElegirEmpresa,
     this.alTocarEmpresa,
@@ -603,13 +629,14 @@ class _Datos extends StatelessWidget {
   });
 
   final Cotizacion cotizacion;
-  final bool enTabla;
   final bool revisado;
   final ValueChanged<Elegido> alElegirEmpresa;
 
   /// En el celular se busca en otra pantalla; en la tabla, ahí mismo.
   final VoidCallback? alTocarEmpresa;
   final VoidCallback? reintentar;
+
+  bool get _enTabla => alTocarEmpresa == null;
 
   @override
   Widget build(BuildContext context) {
@@ -627,22 +654,22 @@ class _Datos extends StatelessWidget {
       icono: Icons.search,
       alTocar: alTocarEmpresa,
       enLaBase: true,
-      opciones: alTocarEmpresa != null
-          ? null
-          : (texto) =>
-                opcionesDeCatalogo(Catalogo.empresas, texto, alElegirEmpresa),
+      opciones: _enTabla
+          ? (texto) =>
+                opcionesDeCatalogo(Catalogo.empresas, texto, alElegirEmpresa)
+          : null,
     );
     final obra = CampoVivo(
-      key: ValueKey('obra $obras'), // Otra lista: se vuelve a filtrar.
       'Obra',
       valor: c.obra,
       alCambiar: c.escribirObra,
       sugerencia: 'Opcional',
       enMayusculas: true,
       opciones: (texto) => opcionesDeLista(obras, texto, c.escribirObra),
+      dependeDe: obras,
+      alTerminar: c.confirmar,
     );
     final contacto = CampoVivo(
-      key: ValueKey('contacto $contactos'),
       'Contacto',
       valor: c.contacto,
       alCambiar: c.escribirContacto,
@@ -651,6 +678,8 @@ class _Datos extends StatelessWidget {
       enMayusculas: true,
       opciones: (texto) =>
           opcionesDeLista(contactos, texto, c.escribirContacto),
+      dependeDe: contactos,
+      alTerminar: c.confirmar,
     );
     final telefono = CampoVivo(
       'Teléfono',
@@ -682,7 +711,7 @@ class _Datos extends StatelessWidget {
           ],
         ),
     ];
-    if (!enTabla) {
+    if (!_enTabla) {
       return Tarjeta([empresa, ...falla, obra, contacto, telefono, correo]);
     }
     return Tarjeta([
@@ -843,7 +872,7 @@ class _TarjetaRenglon extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text('Importe', style: Theme.of(context).textTheme.bodySmall),
-                  _Importe(renglon),
+                  Flexible(child: FittedBox(child: _Importe(renglon))),
                 ],
               ),
             ),
@@ -863,7 +892,7 @@ InputDecoration _sinBorde([String? sugerencia]) => InputDecoration(
 
 /// La captura de escritorio. Con Enter: producto, cantidad, precio y otro producto.
 class _Tabla extends StatefulWidget {
-  const _Tabla(this.cotizacion, {required this.alQuitar});
+  const _Tabla(this.cotizacion, {super.key, required this.alQuitar});
 
   final Cotizacion cotizacion;
   final ValueChanged<Renglon> alQuitar;
@@ -874,11 +903,9 @@ class _Tabla extends StatefulWidget {
 
 class _TablaState extends State<_Tabla> {
   final _nuevo = FocusNode();
-  String _escrito = '';
 
   /// El que se acaba de agregar: el cursor pasa a su cantidad.
   Renglon? _reciente;
-  int _agregados = 0;
 
   @override
   void dispose() {
@@ -888,12 +915,10 @@ class _TablaState extends State<_Tabla> {
 
   void _agregar(Elegido elegido) {
     final renglon = _renglonDe(elegido);
-    setState(() {
-      _escrito = '';
-      _agregados++;
-      _reciente = renglon;
-    });
-    widget.cotizacion.agregar(renglon);
+    _reciente = renglon;
+    widget.cotizacion
+      ..porAgregar = ''
+      ..agregar(renglon);
     // Una nota no lleva cantidad: sigue otro producto.
     if (renglon.esNota) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -926,10 +951,12 @@ class _TablaState extends State<_Tabla> {
         Padding(
           padding: const EdgeInsets.all(14),
           child: CampoVivo(
-            key: ValueKey(_agregados),
+            key: ObjectKey(_reciente), // Vacío y sin opciones viejas.
             'Agregar producto',
-            valor: _escrito,
-            alCambiar: (texto) => setState(() => _escrito = texto),
+            valor: widget.cotizacion.porAgregar,
+            alCambiar: (texto) => widget.cotizacion.cambiar(
+              () => widget.cotizacion.porAgregar = texto,
+            ),
             foco: _nuevo,
             sugerencia: 'Buscar o escribir producto o nota',
             enMayusculas: true,
@@ -1103,7 +1130,11 @@ class _Sumas extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text('Total', style: TextStyle(fontWeight: FontWeight.w500)),
-            Text(pesos(totales.total), style: estiloTotal),
+            Flexible(
+              child: FittedBox(
+                child: Text(pesos(totales.total), style: estiloTotal),
+              ),
+            ),
           ],
         ),
       ],
@@ -1171,32 +1202,18 @@ class _Total extends StatelessWidget {
             ),
         ]),
         Tarjeta([
-          MergeSemantics(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'IVA',
-                        style: TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      Text(
-                        c.conIva
-                            ? 'Se suma 16%'
-                            : 'El PDF dirá “No incluye IVA”',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                Switch(
-                  value: c.conIva,
-                  onChanged: (valor) => c.cambiar(() => c.conIva = valor),
-                ),
-              ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(
+              'IVA',
+              style: TextStyle(fontWeight: FontWeight.w500),
             ),
+            subtitle: Text(
+              c.conIva ? 'Se suma 16%' : 'El PDF dirá “No incluye IVA”',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            value: c.conIva,
+            onChanged: c.cambiarIva,
           ),
         ]),
         Tarjeta([_Sumas(c)]),
@@ -1205,11 +1222,13 @@ class _Total extends StatelessWidget {
             spacing: 10,
             children: [
               const Icon(Icons.warning_amber, size: 18, color: ambar),
-              Text(
-                c.sinPrecio == 1
-                    ? '1 producto sin precio'
-                    : '${c.sinPrecio} productos sin precio',
-                style: const TextStyle(fontSize: 13, color: ambar),
+              Expanded(
+                child: Text(
+                  c.sinPrecio == 1
+                      ? '1 producto sin precio'
+                      : '${c.sinPrecio} productos sin precio',
+                  style: const TextStyle(fontSize: 13, color: ambar),
+                ),
               ),
             ],
           ),
@@ -1237,7 +1256,7 @@ class Resumen extends StatelessWidget {
       ),
       if (alEditar case final editar?)
         TextButton(
-          style: TextButton.styleFrom(backgroundColor: Colors.transparent),
+          style: botonSinFondo,
           onPressed: () => editar(paso),
           child: const Text('Editar'),
         ),

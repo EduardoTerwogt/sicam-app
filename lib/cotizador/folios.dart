@@ -89,7 +89,9 @@ class _TraerState<T> extends State<_Traer<T>> {
               _ => 'No se pudo consultar.',
             }),
             TextButton(
-              onPressed: () => setState(() => _pedido = widget.pedir()),
+              onPressed: () => setState(() {
+                _pedido = widget.pedir();
+              }),
               child: const Text('Reintentar'),
             ),
           ],
