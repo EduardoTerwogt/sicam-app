@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,32 +56,19 @@ Future<List<Opcion>> opcionesDeCatalogo(
 ) async {
   final texto = escrito.trim();
   final filas = await buscarEn(catalogo, texto);
-  Opcion opcion(
-    Elegido elegido, {
-    String? etiqueta,
-    String detalle = '',
-    IconData? icono,
-  }) => Opcion(
-    elegido.nombre,
-    etiqueta: etiqueta,
-    detalle: detalle,
-    icono: icono,
-    alElegir: () => alElegir(elegido),
-  );
   return [
     for (final fila in filas)
-      opcion(elegidoDe(fila), detalle: catalogo.detalle(fila)),
-    if (texto.isNotEmpty && !filas.any((fila) => fila['igual'] as bool))
-      opcion(
-        (id: null, nombre: texto, precio: null, esNota: false),
-        etiqueta: catalogo.nuevo(texto),
-        icono: Icons.add,
+      Opcion(
+        fila['nombre'] as String,
+        detalle: catalogo.detalle(fila),
+        alElegir: () => alElegir(elegidoDe(fila)),
       ),
-    if (texto.isNotEmpty && catalogo == Catalogo.productos)
-      opcion(
-        (id: null, nombre: texto, precio: null, esNota: true),
-        etiqueta: 'Usar como nota',
-        icono: Icons.edit_outlined,
+    for (final (:elegido, :etiqueta) in nuevosDe(catalogo, texto, filas))
+      Opcion(
+        texto,
+        etiqueta: etiqueta,
+        icono: elegido.esNota ? Icons.edit_outlined : Icons.add,
+        alElegir: () => alElegir(elegido),
       ),
   ];
 }
@@ -95,6 +83,8 @@ class CampoVivo extends StatefulWidget {
     required this.alCambiar,
     this.opciones,
     this.enLaBase = false,
+    this.dependeDe = const [],
+    this.alTerminar,
     this.obligatorio = false,
     this.error,
     this.sugerencia,
@@ -113,6 +103,12 @@ class CampoVivo extends StatefulWidget {
 
   /// Las opciones se preguntan a la base: espera a que se deje de escribir.
   final bool enLaBase;
+
+  /// Si esto cambia, las opciones también.
+  final List<String> dependeDe;
+
+  /// Se eligió una opción o se salió del campo.
+  final VoidCallback? alTerminar;
   final bool obligatorio;
   final String? error;
   final String? sugerencia;
@@ -126,8 +122,14 @@ class CampoVivo extends StatefulWidget {
   State<CampoVivo> createState() => _CampoVivoState();
 }
 
+class _Texto extends TextEditingController {
+  _Texto(String texto) : super(text: texto);
+
+  void avisar() => notifyListeners();
+}
+
 class _CampoVivoState extends State<CampoVivo> {
-  late final _controller = TextEditingController(text: widget.valor);
+  late final _controller = _Texto(widget.valor);
   final _propio = FocusNode();
   FocusNode get _foco => widget.foco ?? _propio;
 
@@ -138,14 +140,38 @@ class _CampoVivoState extends State<CampoVivo> {
   String? _pedido;
   Future<List<Opcion>>? _respuesta;
 
+  // RawAutocomplete solo pide opciones cuando cambia el texto. Para pedirlas de nuevo se
+  // crea otro, y el campo pasa a él sin perder el cursor.
+  final _campoQueQueda = GlobalKey();
+  int _lista = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _foco.addListener(_alCambiarFoco);
+  }
+
   @override
   void didUpdateWidget(CampoVivo anterior) {
     super.didUpdateWidget(anterior);
+    if (!listEquals(widget.dependeDe, anterior.dependeDe)) {
+      _lista++;
+      _respuesta = null;
+      _opcionesDe = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller.avisar();
+      });
+    }
     if (widget.valor != _controller.text) _controller.text = widget.valor;
+  }
+
+  void _alCambiarFoco() {
+    if (!_foco.hasFocus) widget.alTerminar?.call();
   }
 
   @override
   void dispose() {
+    _foco.removeListener(_alCambiarFoco);
     _controller.dispose();
     _propio.dispose();
     super.dispose();
@@ -189,17 +215,26 @@ class _CampoVivoState extends State<CampoVivo> {
       if (_opcionesDe != texto) {
         // Se escribió más rápido que la respuesta: se espera para no elegir otra cosa.
         _foco.requestFocus();
-        await _opciones(texto);
+        final opciones = await _opciones(texto);
         if (!mounted || _controller.text != texto || _opcionesDe != texto) {
           return;
         }
+        if (opciones.isNotEmpty) _elegir(opciones.first);
+      } else {
+        elegirResaltada();
       }
-      elegirResaltada();
     }
     _foco.nextFocus();
   }
 
+  void _elegir(Opcion opcion) {
+    if (_controller.text != opcion.texto) _controller.text = opcion.texto;
+    opcion.alElegir();
+    widget.alTerminar?.call();
+  }
+
   Widget _campo([VoidCallback? elegirResaltada]) => Campo(
+    key: _campoQueQueda,
     widget.nombre,
     controller: _controller,
     foco: _foco,
@@ -223,11 +258,12 @@ class _CampoVivoState extends State<CampoVivo> {
   Widget build(BuildContext context) {
     if (widget.opciones == null) return _campo();
     return RawAutocomplete<Opcion>(
+      key: ValueKey(_lista),
       textEditingController: _controller,
       focusNode: _foco,
       displayStringForOption: (opcion) => opcion.texto,
       optionsBuilder: (valor) => _opciones(valor.text),
-      onSelected: (opcion) => opcion.alElegir(),
+      onSelected: _elegir,
       fieldViewBuilder: (_, _, _, elegirResaltada) => _campo(elegirResaltada),
       optionsViewBuilder: (context, elegir, opciones) {
         _resaltada = AutocompleteHighlightedOption.of(context);
@@ -303,9 +339,7 @@ class _FilaOpcion extends StatelessWidget {
 }
 
 /// Lee lo escrito en un [CampoNumero]; vacío si no hay número.
-double? leerNumero(String escrito) => escrito.isEmpty || escrito == '.'
-    ? null
-    : double.parse('0$escrito${escrito.contains('.') ? '0' : ''}');
+double? leerNumero(String escrito) => double.tryParse(escrito);
 
 String escribirNumero(double? valor) => switch (valor) {
   null => '',
@@ -341,6 +375,7 @@ class CampoNumero extends StatefulWidget {
 }
 
 class _CampoNumeroState extends State<CampoNumero> {
+  static final _soloDigitos = RegExp(r'^\d*\.?\d*$');
   static final _numero = RegExp(r'^\d*\.?\d{0,6}$');
   late final _controller = TextEditingController(
     text: escribirNumero(widget.valor),
@@ -362,7 +397,11 @@ class _CampoNumeroState extends State<CampoNumero> {
 
   TextEditingValue _limpiar(TextEditingValue antes, TextEditingValue ahora) {
     final texto = ahora.text.replaceAll(RegExp(r'[,$\s]'), '');
-    if (!_numero.hasMatch(texto) || (leerNumero(texto) ?? 0) > widget.maximo) {
+    // Un precio de la base puede traer más decimales: siempre se puede acortar.
+    final acorta =
+        texto.length < antes.text.length && _soloDigitos.hasMatch(texto);
+    if (!acorta && !_numero.hasMatch(texto) ||
+        (leerNumero(texto) ?? 0) > widget.maximo) {
       return antes;
     }
     return texto == ahora.text

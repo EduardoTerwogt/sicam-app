@@ -1,0 +1,292 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:http/http.dart' as http;
+// ignore: depend_on_referenced_packages
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sicam/campo.dart';
+import 'package:sicam/cotizador/campos.dart';
+import 'package:sicam/cotizador/cotizacion.dart';
+import 'package:sicam/cotizador/cotizar.dart';
+import 'package:sicam/estilo.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const _celular = Size(360, 640);
+const _escritorio = Size(1280, 800);
+
+/// Lo que tarda en llegar el cliente, y si no hay red.
+Completer<void>? _espera;
+bool _sinRed = false;
+
+Finder _campo(String nombre) =>
+    find.byWidgetPredicate((w) => w is Campo && w.nombre == nombre);
+String _texto(WidgetTester tester, String nombre) =>
+    tester.widget<Campo>(_campo(nombre)).controller.text;
+
+Cotizacion _llena({double precio = 1234.5}) => Cotizacion()
+  ..elegirEmpresa('e1', 'CONSTRUCTORA EJEMPLO')
+  ..escribirContacto('ALGUIEN')
+  ..confirmar()
+  ..telefono = '55'
+  ..agregar(
+    Renglon(productoId: 'p1', nombre: 'CEMENTO', cantidad: 100, precio: precio),
+  )
+  ..agregar(Renglon(nombre: 'SIN PRECIO', cantidad: 1));
+
+Future<void> _abrir(
+  WidgetTester tester,
+  Size tamano, {
+  Cotizacion? borrador,
+  double letra = 1,
+  Future<Widget> Function(Cotizacion)? generar,
+}) async {
+  SharedPreferences.setMockInitialValues({
+    if (borrador != null) 'cotizacion-null': jsonEncode(borrador.borrador()),
+  });
+  SharedPreferences.resetStatic();
+  tester.view
+    ..physicalSize = tamano
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = letra;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: estilo,
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => Cotizar(
+                  generar: generar ?? (_) async => const Text('LISTO'),
+                ),
+              ),
+            ),
+            child: const Text('ABRIR'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await _tocar(tester, find.text('ABRIR'));
+}
+
+Future<void> _tocar(WidgetTester tester, Finder que) async {
+  await tester.tap(que);
+  await tester.pumpAndSettle();
+}
+
+/// Escribe y da tiempo a que conteste el buscador.
+Future<void> _escribir(WidgetTester tester, String donde, String texto) async {
+  await tester.enterText(_campo(donde), texto);
+  await _pausa(tester);
+}
+
+Future<void> _enter(WidgetTester tester) async {
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await _pausa(tester);
+}
+
+Future<void> _pausa(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+http.Response _json(http.Request pedido, Object cuerpo) => http.Response(
+  jsonEncode(cuerpo),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+  request: pedido,
+);
+
+Future<http.Response> _base(http.Request pedido) async {
+  if (_sinRed) throw http.ClientException('sin red');
+  final ruta = pedido.url.path;
+  if (ruta.contains('buscar_empresas')) {
+    return _json(pedido, [
+      {
+        'id': 'e1',
+        'nombre': 'CONSTRUCTORA EJEMPLO',
+        'obra': null,
+        'contacto': null,
+        'igual': false,
+      },
+    ]);
+  }
+  if (ruta.contains('buscar_productos')) {
+    return _json(pedido, [
+      {'id': 'p1', 'nombre': 'PALA', 'unitario': 90, 'igual': false},
+    ]);
+  }
+  await _espera?.future;
+  return _json(pedido, {
+    'iva_usual': false,
+    'obras': <Object>[],
+    'contactos': [
+      {
+        'id': 'c1',
+        'nombre': 'ING. PRUEBA',
+        'correo': null,
+        'telefono': '1',
+        'unida_a': null,
+      },
+    ],
+    'versiones': <Object>[],
+  });
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final peso in ['Regular', 'Medium']) {
+      await (FontLoader(
+        'Roboto',
+      )..addFont(rootBundle.load('assets/Roboto-$peso.ttf'))).load();
+    }
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'http://localhost:1',
+      publishableKey: 'x',
+      httpClient: MockClient(_base),
+    );
+  });
+  setUp(() {
+    _espera = null;
+    _sinRed = false;
+  });
+
+  for (final ancho in [320.0, 360.0]) {
+    for (final letra in [1.0, 1.5, 2.0]) {
+      testWidgets('COT-2: cabe en $ancho con letra x$letra', (tester) async {
+        await _abrir(
+          tester,
+          Size(ancho, 640),
+          borrador: _llena(precio: 12345.5),
+          letra: letra,
+        );
+        for (final paso in ['Productos', 'Total', 'Resumen']) {
+          await _tocar(tester, find.text(paso).first);
+        }
+        expect(find.text('Generar cotización'), findsOneWidget);
+      });
+    }
+  }
+
+  testWidgets('COT-2: seguir escribiendo aunque lleguen los datos', (
+    tester,
+  ) async {
+    _espera = Completer();
+    await _abrir(tester, _celular, borrador: _llena());
+    await tester.showKeyboard(_campo('Contacto'));
+    await tester.enterText(_campo('Contacto'), 'ING');
+    await tester.pump();
+    _espera!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(_texto(tester, 'Contacto'), 'ING');
+    expect(find.text('ING. PRUEBA'), findsOneWidget);
+  });
+
+  testWidgets('COT-3: Enter sin red no avanza y avisa; con red, elige', (
+    tester,
+  ) async {
+    _sinRed = true;
+    await _abrir(tester, _escritorio);
+    await _escribir(tester, 'Empresa', 'CONSTRU');
+    await _enter(tester);
+    expect(tester.widget<Campo>(_campo('Empresa')).error, isNotNull);
+    expect(tester.widget<Campo>(_campo('Empresa')).foco!.hasFocus, isTrue);
+    _sinRed = false;
+    await _enter(tester);
+    expect(tester.widget<Campo>(_campo('Empresa')).error, isNull);
+    await _enter(tester);
+    expect(_texto(tester, 'Empresa'), 'CONSTRUCTORA EJEMPLO');
+  });
+
+  testWidgets('COT-5: un precio con muchos decimales se puede corregir', (
+    tester,
+  ) async {
+    await _abrir(tester, _celular, borrador: _llena(precio: 129.3103448275862));
+    await _tocar(tester, find.text('Productos'));
+    final precio = find
+        .descendant(
+          of: find.byWidgetPredicate(
+            (w) => w is CampoNumero && w.etiqueta == 'Precio unitario',
+          ),
+          matching: find.byType(EditableText),
+        )
+        .first;
+    await tester.enterText(precio, '129.310344827586');
+    expect(
+      tester.widget<EditableText>(precio).controller.text,
+      '129.310344827586',
+    );
+  });
+
+  testWidgets('COT-2: al salir se quita el aviso de deshacer', (tester) async {
+    await _abrir(tester, _celular, borrador: _llena());
+    await _tocar(tester, find.byTooltip('Empezar de nuevo'));
+    expect(find.text('Deshacer'), findsOneWidget);
+    await _tocar(tester, find.byType(BackButton));
+    expect(find.text('ABRIR'), findsOneWidget);
+    expect(find.text('Deshacer'), findsNothing);
+  });
+
+  testWidgets('COT-2: avisa si quedó un producto escrito sin agregar', (
+    tester,
+  ) async {
+    Cotizacion? generada;
+    await _abrir(
+      tester,
+      _escritorio,
+      borrador: _llena(),
+      generar: (c) async {
+        generada = c;
+        return const Text('LISTO');
+      },
+    );
+    await _escribir(tester, 'Agregar producto', 'PALA');
+    await _tocar(tester, find.text('Generar cotización'));
+    expect(find.textContaining('“PALA”'), findsOneWidget);
+    expect(generada, isNull);
+
+    // Se guarda con el borrador, y empezar de nuevo lo quita.
+    await _tocar(tester, find.byType(BackButton));
+    await _tocar(tester, find.text('ABRIR'));
+    expect(_texto(tester, 'Agregar producto'), 'PALA');
+    await _tocar(tester, find.text('Empezar de nuevo'));
+    expect(_texto(tester, 'Agregar producto'), '');
+  });
+
+  testWidgets('COT-2: no genera mientras llegan los datos del cliente', (
+    tester,
+  ) async {
+    _espera = Completer();
+    await _abrir(
+      tester,
+      _escritorio,
+      borrador: _llena(),
+      generar: (_) async => const Text('LISTO'),
+    );
+    await _tocar(tester, find.text('Generar cotización'));
+    expect(find.textContaining('Espera un momento'), findsOneWidget);
+    expect(find.text('LISTO'), findsNothing);
+    _espera!.complete();
+    await tester.pumpAndSettle();
+    await _tocar(tester, find.text('Generar cotización'));
+    expect(find.text('LISTO'), findsOneWidget);
+    expect(
+      (await SharedPreferences.getInstance()).getString('cotizacion-null'),
+      isNull,
+    );
+  });
+}
