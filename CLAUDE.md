@@ -62,6 +62,11 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - Las hojas, Apps Script, AppSheet y carpetas actuales de SICAM son de solo lectura.
 - Nada de datos de clientes, precios reales, claves ni contraseñas en el repositorio, tickets o PR.
 - Los datos nunca se borran; los archivos, solo cuando ya se comprobó su copia en Drive.
+- Los errores se muestran, nunca se callan. Si algo no se guardó, la app lo dice.
+- Un error se arregla desde su causa, no con un parche.
+- Una prueba no se cambia solo para que pase; se cambia si cambió lo que la app debe hacer.
+- Todo cambio a la base de datos es una migración numerada en `supabase/migrations/`. La que ya se aplicó no se edita: se agrega otra.
+- `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar datos en la base. No se quita ni se rodea.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
 - Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
 - `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` es solo para el chat: documentos, tickets, PR y mensajes a Lalo van en frases completas.
