@@ -50,10 +50,11 @@ begin
       using errcode = 'SIC01';
   end if;
 
+  -- Primero el nombre idéntico: PEÑA y PENA pueden ser dos.
   if empresa is null then
     select public.empresa_vigente(id) into empresa from public.empresas
       where public.nombre_simple(nombre) = public.nombre_simple(nombre_empresa)
-      order by unida_a is not null limit 1;
+      order by upper(btrim(nombre)) <> nombre_empresa, unida_a is not null limit 1;
   end if;
   if empresa is null then
     insert into public.empresas (nombre) values (nombre_empresa) returning id into empresa;
@@ -63,7 +64,7 @@ begin
   if obra is null and nombre_obra is not null then
     select id into obra from public.obras
       where empresa_id = empresa and public.nombre_simple(nombre) = public.nombre_simple(nombre_obra)
-      order by unida_a is not null limit 1;
+      order by upper(btrim(nombre)) <> nombre_obra, unida_a is not null limit 1;
     if obra is null then
       insert into public.obras (empresa_id, nombre) values (empresa, nombre_obra) returning id into obra;
     end if;
@@ -72,7 +73,7 @@ begin
   if contacto is null then
     select id into contacto from public.contactos
       where empresa_id = empresa and public.nombre_simple(nombre) = public.nombre_simple(nombre_contacto)
-      order by unida_a is not null limit 1;
+      order by upper(btrim(nombre)) <> nombre_contacto, unida_a is not null limit 1;
   end if;
   if contacto is null then
     insert into public.contactos (empresa_id, nombre) values (empresa, nombre_contacto)
@@ -104,7 +105,7 @@ begin
     if producto is null and renglon.nombre is not null then
       select id into producto from public.productos
         where public.nombre_simple(descripcion) = public.nombre_simple(renglon.nombre)
-        order by unida_a is not null limit 1;
+        order by upper(btrim(descripcion)) <> renglon.nombre, unida_a is not null limit 1;
       if producto is null then
         insert into public.productos (descripcion) values (renglon.nombre) returning id into producto;
       end if;

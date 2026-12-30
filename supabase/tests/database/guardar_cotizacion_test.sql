@@ -86,6 +86,12 @@ select is(
 select is((select count(*) from contactos where nombre = 'ING. PRUEBA'), 1::bigint,
   'COT-3: sin id, reconoce al contacto por su nombre');
 
+insert into contactos (empresa_id, nombre, telefono) values
+  (md5('ejemplo')::uuid, 'SR. PENA', '1'), (md5('ejemplo')::uuid, 'SR. PEÑA', '2');
+select pg_temp.guardar('vendedor', 'i', pg_temp.caso('sin id', '{"contacto": {"nombre": "sr. peña", "telefono": "3"}}'));
+select results_eq($$select nombre, telefono from contactos where nombre like 'SR. PE%' order by telefono$$,
+  $$values ('SR. PENA', '1'), ('SR. PEÑA', '3')$$, 'COT-3: entre dos parecidos, usa el nombre idéntico');
+
 -- El último renglón está mal: ni el cliente nuevo ni los demás renglones quedan.
 select throws_ok($$select pg_temp.guardar('vendedor', 'd', pg_temp.caso('nueva', '{
     "empresa": {"nombre": "NO DEBE QUEDAR"},

@@ -13,6 +13,8 @@ void main() {
           'No tienes permiso para cotizar',
       const PostgrestException(message: 'violates check', code: '23514'):
           'No se guardó. Error 23514.',
+      const PostgrestException(message: '<html>', code: '504'):
+          'Error 504. Vuelve a intentar: no se duplica.',
       TimeoutException(null): 'Sin conexión. Vuelve a intentar: no se duplica.',
       StateError('x'): 'No se guardó. Intenta de nuevo.',
     };
