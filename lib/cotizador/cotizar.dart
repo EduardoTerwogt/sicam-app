@@ -11,9 +11,6 @@ import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
 
-/// Desde este ancho se captura en una tabla, como en la hoja; con menos, en 4 pasos.
-const _anchoDeTabla = 1000.0;
-
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
 
 Future<Cliente> _traerCliente(String empresaId) async {
@@ -344,7 +341,7 @@ class _CotizarState extends State<Cotizar> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, espacio) {
-      _enTabla = espacio.maxWidth >= _anchoDeTabla;
+      _enTabla = espacio.maxWidth >= anchoDeEscritorio;
       return _pantalla();
     },
   );
@@ -1082,6 +1079,16 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
       ),
     );
   }
+}
+
+class Titulo extends StatelessWidget {
+  const Titulo(this.texto, {super.key});
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(texto, style: const TextStyle(fontWeight: FontWeight.w500));
 }
 
 class Dato extends StatelessWidget {

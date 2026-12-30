@@ -16,10 +16,7 @@ import 'generada.dart';
 
 typedef Fila = Map<String, dynamic>;
 
-/// Desde este ancho el detalle va junto a la lista.
-const _anchoDeEscritorio = 1000.0;
-
-/// Lo más que regresa buscar_folios.
+/// Cuántos se piden a la vez.
 const _tope = 100;
 
 enum Filtro {
@@ -34,11 +31,19 @@ enum Filtro {
   final List<String>? estatus;
 }
 
-Future<List<Fila>> buscarFolios(String texto, [Filtro filtro = .todos]) async =>
+Future<List<Fila>> buscarFolios(
+  String texto, {
+  Filtro filtro = .todos,
+  int cuantos = _tope,
+}) async =>
     (await Supabase.instance.client
             .rpc<List<dynamic>>(
               'buscar_folios',
-              params: {'texto': texto, 'solo': filtro.estatus},
+              params: {
+                'texto': texto,
+                'solo': filtro.estatus,
+                'cuantos': cuantos,
+              },
             )
             .timeout(const Duration(seconds: 10)))
         .cast();
@@ -110,8 +115,8 @@ class UltimosFolios extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Traer(
-    pedir: () => buscarFolios(''),
-    mostrar: (filas) => _Lista(filas.take(3).toList(), alAbrir: alAbrir),
+    pedir: () => buscarFolios('', cuantos: 3),
+    mostrar: (filas) => _Lista(filas, alAbrir: alAbrir),
   );
 }
 
@@ -148,7 +153,7 @@ class _FoliosState extends State<Folios> {
     appBar: AppBar(title: const Text('Folios')),
     body: LayoutBuilder(
       builder: (_, espacio) {
-        final enEscritorio = espacio.maxWidth >= _anchoDeEscritorio;
+        final enEscritorio = espacio.maxWidth >= anchoDeEscritorio;
         final buscar = TextField(
           autocorrect: false,
           decoration: const InputDecoration(
@@ -164,7 +169,7 @@ class _FoliosState extends State<Folios> {
         // Con otra búsqueda es otra lista: lo que llegue tarde de la anterior no se usa.
         final lista = _Traer(
           key: ValueKey((_texto, _filtro)),
-          pedir: () => buscarFolios(_texto, _filtro),
+          pedir: () => buscarFolios(_texto, filtro: _filtro),
           mostrar: (filas) => enEscritorio
               ? _conDetalle(filas)
               : _Lista(
@@ -315,15 +320,18 @@ class _Lista extends StatelessWidget {
                 ),
               ...ListTile.divideTiles(
                 color: linea,
-                tiles: filas.map(enTabla ? _renglon : _tarjeta),
+                tiles: [
+                  for (final fila in filas)
+                    enTabla ? _renglon(context, fila) : _tarjeta(context, fila),
+                ],
               ),
             ],
           ),
         ),
         if (filas.length == _tope)
-          const Text(
+          Text(
             'Solo se muestran $_tope. Busca para encontrar otro.',
-            style: TextStyle(fontSize: 13, color: textoSuave),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
       ],
     );
@@ -338,7 +346,7 @@ class _Lista extends StatelessWidget {
     ],
   );
 
-  Widget _tarjeta(Fila fila) => ListTile(
+  Widget _tarjeta(BuildContext context, Fila fila) => ListTile(
     title: Text(
       '${fila['folio']} · ${fila['empresa']}',
       style: const TextStyle(fontWeight: FontWeight.w500),
@@ -349,7 +357,7 @@ class _Lista extends StatelessWidget {
       children: [
         Text(
           [?fila['obra'], fila['fecha']].join(' · '),
-          style: const TextStyle(fontSize: 13, color: textoSuave),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         _estatus(fila),
       ],
@@ -357,7 +365,7 @@ class _Lista extends StatelessWidget {
     onTap: () => alAbrir(fila['folio'] as String),
   );
 
-  Widget _renglon(Fila fila) => Semantics(
+  Widget _renglon(BuildContext context, Fila fila) => Semantics(
     selected: fila['folio'] == elegido,
     button: true,
     child: Material(
@@ -379,10 +387,7 @@ class _Lista extends StatelessWidget {
             children: [
               Text(fila['empresa'] as String),
               if (fila['obra'] case final String obra)
-                Text(
-                  obra,
-                  style: const TextStyle(fontSize: 13, color: textoSuave),
-                ),
+                Text(obra, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
           estatus: _estatus(fila),
@@ -535,7 +540,7 @@ class Detalle extends StatelessWidget {
           if (cotizacion.correo.isNotEmpty) Dato('Correo', cotizacion.correo),
         ]),
         Tarjeta([
-          const _Titulo('Productos'),
+          const Titulo('Productos'),
           for (final producto in _lista('productos')) _Avance(producto),
         ]),
         _Seccion('Versiones', [
@@ -588,6 +593,30 @@ class Detalle extends StatelessWidget {
       enLista: true,
     );
 
+    ArchivoPdf guardadoEnBase(Fila guardado) {
+      final fecha = guardado['fecha'] as String;
+      final entrega = entregas.indexWhere(
+        (e) => e['id'] == guardado['entrega'],
+      );
+      final (nombre, detalle) = switch (guardado['tipo']) {
+        'cotizacion' => (
+          'Cotización',
+          'Versión ${guardado['version']} · $fecha',
+        ),
+        'comprobante' when entrega >= 0 => (
+          'Comprobante ${entrega + 1}',
+          _resumen(entregas[entrega]),
+        ),
+        'comprobante' => ('Comprobante', fecha),
+        _ => ('Final', fecha),
+      };
+      return archivo(
+        nombre,
+        detalle,
+        () async => _descargar(guardado['ruta'] as String),
+      );
+    }
+
     return [
       // El de la versión en uso se crea al abrirlo, si aún no existe.
       archivo(
@@ -596,41 +625,11 @@ class Detalle extends StatelessWidget {
         () => pdfDeCotizacion(folio),
       ),
       for (final guardado in _lista('archivos'))
-        if (guardado['version'] != vigente['numero'] ||
-            guardado['tipo'] != 'cotizacion')
-          () {
-            Future<Uint8List> pedir() => _descargar(guardado['ruta'] as String);
-            final entrega = entregas.indexWhere(
-              (e) => e['id'] == guardado['entrega'],
-            );
-            return switch (guardado['tipo']) {
-              'cotizacion' => archivo(
-                'Cotización',
-                'Versión ${guardado['version']} · ${guardado['fecha']}',
-                pedir,
-              ),
-              'comprobante' => archivo(
-                'Comprobante ${entrega + 1}',
-                entrega < 0
-                    ? guardado['fecha'] as String
-                    : _resumen(entregas[entrega]),
-                pedir,
-              ),
-              _ => archivo('Final', guardado['fecha'] as String, pedir),
-            };
-          }(),
+        if (guardado['tipo'] != 'cotizacion' ||
+            guardado['version'] != vigente['numero'])
+          guardadoEnBase(guardado),
     ];
   }
-}
-
-class _Titulo extends StatelessWidget {
-  const _Titulo(this.texto);
-
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) =>
-      Text(texto, style: const TextStyle(fontWeight: FontWeight.w500));
 }
 
 /// Una lista con su título, donde cada renglón se abre.
@@ -648,7 +647,7 @@ class _Seccion extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: _Titulo(titulo),
+          child: Titulo(titulo),
         ),
         ...ListTile.divideTiles(color: linea, tiles: renglones),
       ],
@@ -732,7 +731,7 @@ class _Entrega extends StatelessWidget {
             Dato(nombre, valor),
       ]),
       Tarjeta([
-        const _Titulo('Productos'),
+        const Titulo('Productos'),
         for (final producto in (entrega['productos'] as List).cast<Fila>())
           Row(
             spacing: 10,
