@@ -24,6 +24,7 @@ class Entrega {
       recibe = json['recibe'] as String;
       telefono = json['telefono'] as String;
       comentarios = json['comentarios'] as String;
+      enviada = json['enviada'] as String?;
       if (json['fecha'] case final String cuando) {
         fecha = DateTime.parse(cuando);
       }
@@ -43,7 +44,9 @@ class Entrega {
   }
 
   static const datos = 'datos';
-  static String parteDeFoto(int lugar) => 'foto${lugar + 1}';
+
+  /// Con la clave: la foto de otra entrega nunca aparece en esta.
+  String parteDeFoto(int lugar) => 'foto${lugar + 1}-$clave';
 
   /// Identifica el envío: repetirlo con la misma clave no crea otra entrega.
   String clave = nuevaClave();
@@ -57,6 +60,26 @@ class Entrega {
 
   /// Cuando se tocó "Guardar entrega".
   DateTime? fecha;
+
+  /// La [huella] de lo último que se envió, haya respuesta o no.
+  String? enviada;
+
+  /// Resume lo que se entrega, para saber si cambió después de enviarlo.
+  String get huella =>
+      '${md5.convert(utf8.encode(jsonEncode([recibe, telefono, comentarios, piezas, _firmaEnJson, for (final foto in fotos) foto == null ? null : '${md5.convert(foto)}'])))}';
+
+  List<Object> get _firmaEnJson => [
+    for (final trazo in firma)
+      [
+        for (final p in trazo) [p.dx, p.dy],
+      ],
+  ];
+
+  /// Las partidas como las recibe y las manda el servidor.
+  List<Map<String, Object?>> get partidas => [
+    for (final MapEntry(:key, :value) in piezas.entries)
+      {'id': key, 'cantidad': value},
+  ];
 
   /// Los archivos que ya llegaron: reintentar no los envía otra vez.
   final Set<String> enviados = {};
@@ -88,12 +111,8 @@ class Entrega {
       'comentarios': comentarios,
       'fecha': fecha?.toUtc().toIso8601String(),
       'piezas': piezas,
-      'firma': [
-        for (final trazo in firma)
-          [
-            for (final p in trazo) [p.dx, p.dy],
-          ],
-      ],
+      'enviada': enviada,
+      'firma': _firmaEnJson,
     }),
   );
 
@@ -164,8 +183,7 @@ Future<void> guardarEntrega(String folio, Entrega entrega) async {
   try {
     final evidencia = {
       'firma': await entrega.imagenDeFirma(),
-      for (final (i, foto) in entrega.fotos.indexed)
-        Entrega.parteDeFoto(i): ?foto,
+      for (final (i, foto) in entrega.fotos.indexed) 'foto${i + 1}': ?foto,
     };
     final archivos = {
       for (final MapEntry(key: parte, value: contenido) in evidencia.entries)
@@ -191,10 +209,7 @@ Future<void> guardarEntrega(String folio, Entrega entrega) async {
               'recibe': entrega.recibe,
               'telefono': entrega.telefono,
               'comentarios': entrega.comentarios,
-              'partidas': [
-                for (final MapEntry(:key, :value) in entrega.piezas.entries)
-                  {'id': key, 'cantidad': value},
-              ],
+              'partidas': entrega.partidas,
               'archivos': [...archivos.keys],
             },
           },

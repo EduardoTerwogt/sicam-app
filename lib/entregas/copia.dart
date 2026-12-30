@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
@@ -92,6 +93,9 @@ class BaseLocal extends GeneratedDatabase {
 /// Una sola abierta por equipo.
 final baseLocal = BaseLocal();
 
+/// Los 6 decimales quitan el error de los decimales binarios: 0.3 - 0.1 da 0.2.
+num sinResiduo(num valor) => num.parse(valor.toStringAsFixed(6));
+
 /// Un producto de un folio y lo que falta de él.
 class Partida {
   Partida(Map<String, dynamic> datos)
@@ -175,6 +179,9 @@ class Copia extends ChangeNotifier {
 
   String? _huella;
 
+  /// Las que el servidor ya guardó y quizá no vengan en lo que manda. Por folio.
+  final Map<String, Map<String, dynamic>> _recientes = {};
+
   /// Lo pendiente y lo entregado. Nulo si todavía no hay nada guardado.
   List<Folio>? folios;
   DateTime? recibida;
@@ -208,7 +215,10 @@ class Copia extends ChangeNotifier {
       if (_cerrada) return; // Otra ya guarda lo suyo.
       llego = true;
       final ahora = DateTime.now();
-      if (datos != null) _mostrar(datos, ahora);
+      if (datos != null) {
+        _descontar(datos);
+        _mostrar(datos, ahora);
+      }
       recibida = ahora;
       falla = 'No se pudo guardar en este equipo';
       await base.guardarCopia(datos == null ? null : jsonEncode(datos), ahora);
@@ -227,6 +237,53 @@ class Copia extends ChangeNotifier {
     aviso = falla;
     notifyListeners();
     if (!_oculta) _siguiente = Timer(llego ? _siLlega : _siFalla, actualizar);
+  }
+
+  /// Cuenta una entrega recién guardada sin esperar al servidor, para no ofrecer otra vez lo
+  /// mismo. Lleva los datos que mandaría `datos_sin_senal`.
+  Future<void> anotar(String folio, Map<String, dynamic> entrega) async {
+    _recientes[entrega['id'] as String] = {'folio': folio, 'entrega': entrega};
+    try {
+      final (guardado, cuando) = (await base.leerCopia())!;
+      final datos = jsonDecode(guardado) as Map<String, dynamic>;
+      _descontar(datos);
+      _mostrar(datos, cuando);
+      await base.guardarCopia(jsonEncode(datos), cuando);
+    } catch (error, pila) {
+      // Lo que mande el servidor la reemplaza.
+      debugPrint('Anotar entrega: $error\n$pila');
+    }
+  }
+
+  void _descontar(Map<String, dynamic> datos) {
+    for (final Map folio in datos['folios'] as List) {
+      final entregas = folio['entregas'] as List;
+      for (final {'folio': id, 'entrega': Map entrega}
+          in _recientes.values.toList()) {
+        if (id != folio['id']) continue;
+        if (entregas.any((e) => (e as Map)['id'] == entrega['id'])) {
+          _recientes.remove(entrega['id']); // Ya viene contada.
+          continue;
+        }
+        entregas.add(entrega);
+        final partidas = (folio['partidas'] as List).cast<Map>();
+        for (final Map dada in entrega['partidas'] as List) {
+          final p = partidas.where((p) => p['id'] == dada['id']).firstOrNull;
+          if (p == null) continue;
+          final falta = p['falta'] as num?;
+          final queda = falta == null
+              ? null
+              : max(0, sinResiduo(falta - (dada['cantidad'] as num? ?? falta)));
+          p['falta'] = queda;
+          p['pendiente'] = queda != null && queda > 0;
+        }
+        folio['estatus'] = partidas.any((p) => p['pendiente'] as bool)
+            ? 'En parte'
+            : 'Entregado';
+        datos['huella'] =
+            ''; // Ya no es lo del servidor: se vuelve a pedir todo.
+      }
+    }
   }
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {

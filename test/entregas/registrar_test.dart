@@ -3,9 +3,16 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/entregas/copia.dart';
+import 'package:sicam/cotizador/guardar.dart';
 import 'package:sicam/entregas/entrega.dart';
+import 'package:sicam/entregas/registrar.dart';
+import 'package:sicam/estilo.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 Folio _folio(Map<String, num?> falta, {List<String> entregas = const []}) =>
     Folio({
@@ -72,7 +79,7 @@ void main() {
       ..piezas.addAll({'pala': 2.5, 'flete': null})
       ..firma.add([const Offset(1, 2), const Offset(3.5, 4)]);
     await base.guardarBorrador('yo', Entrega.datos, entrega.borrador());
-    await base.guardarBorrador('yo', Entrega.parteDeFoto(0), foto);
+    await base.guardarBorrador('yo', entrega.parteDeFoto(0), foto);
     await base.guardarBorrador('otro', Entrega.datos, utf8.encode('x'));
 
     final vuelta = Entrega.deBorrador(await base.leerBorrador('yo'));
@@ -107,4 +114,204 @@ void main() {
     expect(png!.sublist(1, 4), utf8.encode('PNG'));
     expect(await tester.runAsync(entrega.imagenDeFirma), png);
   });
+
+  group('En la pantalla', () {
+    late BaseLocal base;
+    late Map<String, dynamic> servidor;
+    late Copia copia;
+    String? aviso;
+
+    setUpAll(() async {
+      SharedPreferences.setMockInitialValues({});
+      await Supabase.initialize(url: 'http://localhost', publishableKey: 'x');
+    });
+
+    Map<String, dynamic> datos(num falta, {List<String> entregas = const []}) =>
+        {
+          'huella': '$falta$entregas',
+          'folios': [
+            {
+              'id': 'f1',
+              'folio': 'SIC801',
+              'estatus': 'Pendiente',
+              'empresa': 'GRUPO DEMO',
+              'partidas': [
+                {
+                  'id': 'pala',
+                  'descripcion': 'PALA',
+                  'falta': falta,
+                  'pendiente': true,
+                },
+              ],
+              'entregas': [
+                for (final id in entregas) {'id': id},
+              ],
+            },
+          ],
+        };
+
+    Entrega llena() => Entrega()
+      ..paso = 3
+      ..piezas['pala'] = 3
+      ..recibe = 'SR. RECIBE'
+      ..telefono = '55'
+      ..firma.add([const Offset(1, 2), const Offset(3, 4)]);
+
+    /// Abre la captura con [borrador] en el equipo.
+    Future<void> abrir(
+      WidgetTester tester,
+      Entrega borrador, {
+      Future<void> Function(String, Entrega)? guardar,
+    }) async {
+      aviso = null;
+      base = BaseLocal(NativeDatabase.memory());
+      await base.guardarBorrador('null-f1', Entrega.datos, borrador.borrador());
+      for (final i in [0, 1]) {
+        await base.guardarBorrador(
+          'null-f1',
+          borrador.parteDeFoto(i),
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+          ),
+        );
+      }
+      copia = Copia(base: base, pedir: (_) async => servidor);
+      await copia.actualizar();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: estilo,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async => aviso = await Navigator.push<String>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Registrar(
+                      copia,
+                      copia.folios!.first,
+                      guardar: guardar ?? (_, _) async {},
+                    ),
+                  ),
+                ),
+                child: const Text('ABRIR'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('ABRIR'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> cerrar(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      copia.dispose();
+      await base.close();
+    }
+
+    testWidgets('ENT-2: al guardar descuenta y quita lo capturado', (
+      tester,
+    ) async {
+      servidor = datos(4);
+      await abrir(tester, llena());
+      await tester.tap(find.text('Guardar entrega'));
+      await tester.pumpAndSettle();
+      expect(aviso, 'Entrega guardada');
+      expect(copia.folios!.first.pendientes.single.falta, 1);
+      expect(await base.leerBorrador('null-f1'), isEmpty);
+      await cerrar(tester);
+    });
+
+    testWidgets('ENT-3: si falla lo dice y conserva lo capturado', (
+      tester,
+    ) async {
+      servidor = datos(4);
+      await abrir(
+        tester,
+        llena(),
+        guardar: (_, _) async => throw const NoGuardado('Sin conexión.'),
+      );
+      await tester.tap(find.text('Guardar entrega'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin conexión.'), findsOneWidget);
+      expect(find.text('Guardar entrega'), findsOneWidget);
+      expect(await base.leerBorrador('null-f1'), hasLength(3));
+      await cerrar(tester);
+    });
+
+    testWidgets('ENT-3: avisa si una entrega sin respuesta sí había llegado', (
+      tester,
+    ) async {
+      final igual = llena();
+      igual.fotos
+        ..[0] = null
+        ..[1] = null;
+      servidor = datos(1, entregas: [igual.clave]);
+      await abrir(tester, igual); // Nunca se anotó como enviada: pudo cambiar.
+      expect(aviso, 'Ya se había guardado, sin tus últimos cambios');
+      expect(await base.leerBorrador('null-f1'), isEmpty);
+      await cerrar(tester);
+    });
+
+    testWidgets('ENT-2: si lo pendiente baja o se cancela, lo dice', (
+      tester,
+    ) async {
+      servidor = datos(4);
+      await abrir(tester, llena());
+      servidor = datos(2);
+      await copia.actualizar();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Cambió lo pendiente. Revisa los productos.'),
+        findsOneWidget,
+      );
+      expect(find.text('Completo'), findsOneWidget);
+
+      servidor = {'huella': 'x', 'folios': <Object>[]};
+      await copia.actualizar();
+      await tester.pumpAndSettle();
+      expect(find.text('Este folio ya no está pendiente.'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+      expect(find.text('Elige al menos un producto'), findsOneWidget);
+      await cerrar(tester);
+    });
+
+    testWidgets('ENT-3: recupera la foto si Android cerró la app', (
+      tester,
+    ) async {
+      final camara = ImagePickerPlatform.instance;
+      final fingida = _FotoPerdida();
+      ImagePickerPlatform.instance = fingida;
+      addTearDown(() => ImagePickerPlatform.instance = camara);
+      tester.view
+        ..physicalSize = const Size(400, 1200)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      servidor = datos(4);
+      final entrega = llena()
+        ..paso = 2
+        ..tomando = 2;
+      await tester.runAsync(() => abrir(tester, entrega));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Foto opcional tomada'), findsOneWidget);
+      expect(
+        await base.leerBorrador('null-f1'),
+        contains(entrega.parteDeFoto(2)),
+      );
+      await cerrar(tester);
+    });
+  });
+}
+
+class _FotoPerdida extends ImagePickerPlatform {
+  @override
+  Future<LostDataResponse> getLostData() async {
+    final foto = XFile.fromData(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      ),
+    );
+    return LostDataResponse(file: foto, files: [foto]);
+  }
 }

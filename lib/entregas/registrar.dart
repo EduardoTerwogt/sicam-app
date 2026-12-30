@@ -50,6 +50,9 @@ class _RegistrarState extends State<Registrar> {
   /// Ya se intentó avanzar: se marca lo que falta.
   bool _revisado = false;
   bool _guardando = false;
+
+  /// Ya está en el servidor: no se captura ni se guarda nada más.
+  bool _terminada = false;
   bool _avisado = false;
 
   BaseLocal get _base => widget.copia.base;
@@ -69,13 +72,7 @@ class _RegistrarState extends State<Registrar> {
   Future<void> _abrir() async {
     var entrega = Entrega();
     try {
-      final guardada = Entrega.deBorrador(await _base.leerBorrador(_borrador));
-      if (widget.folio.entregas.contains(guardada.clave)) {
-        // Sí había llegado, aunque se perdió la respuesta.
-        await _base.quitarBorrador(_borrador);
-      } else {
-        entrega = guardada;
-      }
+      entrega = Entrega.deBorrador(await _base.leerBorrador(_borrador));
     } catch (error, pila) {
       debugPrint('Borrador: $error\n$pila');
       if (mounted) _avisar('No se pudo recuperar lo que estabas capturando.');
@@ -84,19 +81,35 @@ class _RegistrarState extends State<Registrar> {
     setState(() => _abierta = entrega);
     widget.copia.addListener(_alActualizar);
     _alActualizar();
-    if (entrega.tomando != null) await _recuperarFoto();
+    if (entrega.tomando != null && !_terminada) await _recuperarFoto();
   }
 
   Folio? get _enCopia =>
-      widget.copia.folios?.where((f) => f.folio == _folio.folio).firstOrNull;
+      widget.copia.folios?.where((f) => f.id == _folio.id).firstOrNull;
 
   /// Lo pendiente pudo cambiar mientras se captura.
   void _alActualizar() {
-    if (_guardando) return;
+    if (_guardando || widget.copia.folios == null) return;
     final folio = _enCopia;
-    if (folio == null) return;
+    if (folio == null) {
+      // Ya no viene: se canceló.
+      _cambiar(() {
+        _folio.partidas.clear();
+        _entrega
+          ..piezas.clear()
+          ..paso = 0;
+      });
+      return _avisar('Este folio ya no está pendiente.');
+    }
     if (folio.entregas.contains(_entrega.clave)) {
-      unawaited(_terminar('Entrega guardada'));
+      // Sí había llegado, aunque se perdió la respuesta.
+      unawaited(
+        _terminar(
+          _entrega.enviada == _entrega.huella
+              ? 'Entrega guardada'
+              : 'Ya se había guardado, sin tus últimos cambios',
+        ),
+      );
       return;
     }
     setState(() => _folio = folio);
@@ -112,6 +125,7 @@ class _RegistrarState extends State<Registrar> {
 
   /// La base escribe en el orden en que se le pide.
   Future<void> _guardarParte(String parte, Uint8List contenido) async {
+    if (_terminada) return;
     try {
       await _base.guardarBorrador(_borrador, parte, contenido);
     } catch (error, pila) {
@@ -161,10 +175,15 @@ class _RegistrarState extends State<Registrar> {
     // Solo Android cierra la app al abrir la cámara.
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
-        foto = (await ImagePicker().retrieveLostData()).file;
+        final perdida = await ImagePicker().retrieveLostData();
+        if (perdida.exception case final error?) throw error;
+        foto = perdida.file;
       } catch (error, pila) {
         debugPrint('Recuperar foto: $error\n$pila');
       }
+    }
+    if (foto == null && _entrega.fotos[_entrega.tomando!] == null && mounted) {
+      _avisar('No se recuperó la foto. Toma otra.');
     }
     await _ponerFoto(foto);
   }
@@ -174,7 +193,7 @@ class _RegistrarState extends State<Registrar> {
     try {
       if (await archivo?.readAsBytes() case final foto?) {
         _entrega.fotos[lugar] = foto;
-        await _guardarParte(Entrega.parteDeFoto(lugar), foto);
+        await _guardarParte(_entrega.parteDeFoto(lugar), foto);
       }
     } catch (error, pila) {
       debugPrint('Leer foto: $error\n$pila');
@@ -217,35 +236,49 @@ class _RegistrarState extends State<Registrar> {
       return _cambiar(() => _entrega.paso = paso);
     }
     _cambiar(() {
-      _entrega.fecha = DateTime.now();
+      _entrega
+        ..fecha = DateTime.now()
+        ..enviada = _entrega.huella;
       _guardando = true;
     });
     try {
       await widget.guardar(_folio.folio, _entrega);
+      await widget.copia.anotar(_folio.id, {
+        'id': _entrega.clave,
+        'fecha': _entrega.fecha!.toUtc().toIso8601String(),
+        'recibe': _entrega.recibe,
+        'telefono': _entrega.telefono,
+        'comentarios': _entrega.comentarios,
+        'partidas': _entrega.partidas,
+      });
       await _terminar('Entrega guardada');
     } on NoGuardado catch (error) {
-      if (error.yaExiste) return _terminar(error.mensaje);
+      if (error.yaExiste) {
+        await widget.copia.actualizar();
+        return _terminar(error.mensaje);
+      }
       if (!mounted) return;
       setState(() => _guardando = false);
       _avisar(error.mensaje);
+      _alActualizar(); // Lo que llegó mientras tanto.
     }
   }
 
   Future<void> _terminar(String aviso) async {
-    _guardando = true;
+    _terminada = true;
     widget.copia.removeListener(_alActualizar);
+    if (mounted) setState(() => _guardando = true);
     try {
       await _base.quitarBorrador(_borrador);
     } catch (error) {
       // Ya está guardada; repetirla con la misma clave no crea otra.
       debugPrint('Borrador: $error');
     }
-    await widget.copia.actualizar();
-    // Si ya se estaba actualizando, pudo empezar antes que la entrega.
-    if (_enCopia?.entregas.contains(_entrega.clave) == false) {
-      await widget.copia.actualizar();
+    unawaited(widget.copia.actualizar());
+    // Si justo estaba saliendo, no cierra también el folio.
+    if (mounted && ModalRoute.of(context)!.isCurrent) {
+      Navigator.pop(context, aviso);
     }
-    if (mounted) Navigator.pop(context, aviso);
   }
 
   // Pantalla -----------------------------------------------------------------
@@ -363,10 +396,9 @@ class _RegistrarState extends State<Registrar> {
     );
   }
 
-  /// Lo que seguirá pendiente. Los 6 decimales quitan el error de los decimales binarios.
-  double _resta(Partida p) => double.parse(
-    ((p.falta ?? 0) - (_entrega.piezas[p.id] ?? 0)).toStringAsFixed(6),
-  );
+  /// Lo que seguirá pendiente.
+  double _resta(Partida p) =>
+      sinResiduo((p.falta ?? 0) - (_entrega.piezas[p.id] ?? 0)).toDouble();
 
   List<Widget> _recibe() {
     final contacto = _folio.contacto;

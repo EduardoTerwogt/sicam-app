@@ -168,4 +168,60 @@ void main() {
     await pumpEventQueue();
     expect((await base.leerCopia())!.$1, contains('SIC803'));
   });
+
+  test(
+    'ENT-2: lo recién entregado se descuenta aunque no se pueda actualizar',
+    () async {
+      var hayRed = true;
+      final huellas = <String?>[];
+      final copia = await abrir((huella) async {
+        huellas.add(huella);
+        if (!hayRed) throw const SocketException('');
+        return _datos('SIC802');
+      });
+      hayRed = false;
+      await copia.anotar('SIC802', {
+        'id': 'nueva',
+        'partidas': [
+          {'id': 'pala', 'cantidad': 3.0},
+        ],
+      });
+      expect(_pendientes(copia).single.pendientes.single.falta, 1);
+      expect(_pendientes(copia).single.estatus, 'En parte');
+      await copia.actualizar();
+      expect(_pendientes(copia).single.pendientes.single.falta, 1);
+
+      // Sigue así al volver a abrir.
+      final otra = await abrir((_) async => throw const SocketException(''));
+      expect(_pendientes(otra).single.pendientes.single.falta, 1);
+
+      // Una respuesta que salió antes que la entrega no la olvida, y se vuelve a pedir todo.
+      hayRed = true;
+      await copia.actualizar();
+      expect(_pendientes(copia).single.pendientes.single.falta, 1);
+      await copia.actualizar();
+      expect(huellas.last, '');
+    },
+  );
+
+  test(
+    'ENT-2: la entrega que ya cuenta el servidor no se descuenta dos veces',
+    () async {
+      var datos = _datos('SIC802');
+      final copia = await abrir((_) async => datos);
+      datos = _datos('SIC802');
+      ((datos['folios'] as List).first as Map)['entregas'] = [
+        {'id': 'nueva'},
+      ];
+      await copia.anotar('SIC802', {
+        'id': 'nueva',
+        'partidas': [
+          {'id': 'pala', 'cantidad': 4.0},
+        ],
+      });
+      expect(_pendientes(copia), isEmpty);
+      await copia.actualizar();
+      expect(_pendientes(copia).single.pendientes.single.falta, 4);
+    },
+  );
 }
