@@ -5,7 +5,8 @@ import 'dart:ui';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:material_ui/material_ui.dart' show FilledButton, IconButton, Text;
+import 'package:material_ui/material_ui.dart'
+    show EditableText, FilledButton, IconButton, ListTile, Text;
 import 'package:sicam/campo.dart';
 import 'package:sicam/main.dart' as app;
 
@@ -71,6 +72,26 @@ Future<void> entrar(
 Future<void> salir(WidgetTester tester) async {
   await tester.tap(_salir);
   await esperar(tester, _entrar);
+}
+
+Finder campo(String nombre) =>
+    find.byWidgetPredicate((w) => w is Campo && w.nombre == nombre);
+
+/// Escribe en un campo que busca y toca una opción de su lista.
+Future<void> elegir(
+  WidgetTester tester,
+  String nombre,
+  String escrito,
+  String opcion,
+) async {
+  await tester.enterText(
+    find.descendant(of: campo(nombre), matching: find.byType(EditableText)),
+    escrito,
+  );
+  final fila = find.widgetWithText(ListTile, opcion);
+  await esperar(tester, fila);
+  await tester.tap(fila);
+  await tester.pumpAndSettle();
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.

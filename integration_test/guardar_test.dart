@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/guardar.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,11 +17,11 @@ void main() {
       await entrar(tester, 'vendedor');
       await esperar(tester, find.text('Nueva cotización'));
       await tester.tap(find.text('Nueva cotización'));
-      await esperar(tester, _campo('Empresa'));
+      await esperar(tester, campo('Empresa'));
 
-      await _elegir(tester, 'Empresa', 'taller mod', 'TALLER MODELO');
+      await elegir(tester, 'Empresa', 'taller mod', 'TALLER MODELO');
       await esperar(tester, find.text('SR. MUESTRA'));
-      await _elegir(tester, 'Agregar producto', 'pala cuad', 'PALA CUADRADA');
+      await elegir(tester, 'Agregar producto', 'pala cuad', 'PALA CUADRADA');
       await esperar(tester, find.text('PALA CUADRADA'));
 
       sinSenal = true;
@@ -51,7 +50,7 @@ void main() {
       ]);
 
       await tester.tap(find.text('Otra cotización'));
-      await esperar(tester, _campo('Empresa'));
+      await esperar(tester, campo('Empresa'));
       await tester.pumpAndSettle();
       expect(find.text('TALLER MODELO'), findsNothing);
       await tester.pageBack();
@@ -85,23 +84,4 @@ void main() {
     ]);
     expect(repetidos.toSet(), hasLength(1));
   });
-}
-
-Finder _campo(String nombre) =>
-    find.byWidgetPredicate((w) => w is Campo && w.nombre == nombre);
-
-Future<void> _elegir(
-  WidgetTester tester,
-  String campo,
-  String escrito,
-  String opcion,
-) async {
-  await tester.enterText(
-    find.descendant(of: _campo(campo), matching: find.byType(EditableText)),
-    escrito,
-  );
-  final fila = find.widgetWithText(ListTile, opcion);
-  await esperar(tester, fila);
-  await tester.tap(fila);
-  await tester.pumpAndSettle();
 }
