@@ -42,8 +42,19 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - Todo ticket con pantalla agrega o actualiza una prueba en `integration_test/` que toca, escribe y navega como lo haría el vendedor o el operador. Sin ella no se integra.
 - Se usa `integration_test` de Flutter en Android, Mac y Windows. Patrol se suma solo en Android, para cámara, permisos, compartir y notificaciones.
 - Usan una base temporal con datos inventados, nunca producción.
-- En cada PR corren en Linux. En Android, Mac y Windows, al cerrar cada etapa y en el ticket #30, para cuidar los minutos gratuitos de GitHub.
 - Se suman a las pruebas de código, no las reemplazan. Lo prepara el ticket #45.
+
+### Cuándo corre cada prueba
+
+- **Mientras se construye:** solo las del ticket y las de lo que toca.
+- **Antes de integrar:** todas, una vez y en Linux, cuando el PR deja de ser borrador. Si solo cambia documentación, ninguna.
+- **Al cerrar una etapa y en el ticket #30:** todas, en Android, Mac y Windows. Lo hace quien cierra el último ticket de la etapa.
+
+### Cómo se mantienen al día
+
+- El mismo PR que agrega o cambia una función agrega o corrige sus pruebas.
+- Una prueba nueva cuenta solo si falla sin el cambio y pasa con él. El PR muestra ambas corridas.
+- El nombre de cada prueba empieza con su historia del PRD, por ejemplo `COT-1`. Al cerrar una etapa se compara la lista: ninguna historia terminada queda sin prueba.
 
 ## Reglas sin excepción
 
