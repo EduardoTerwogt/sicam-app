@@ -7,6 +7,7 @@ import 'package:sicam/entregas/copia.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Map<String, dynamic> _datos(String folio) => {
+  'huella': folio,
   'folios': [
     {
       'folio': folio,
@@ -34,13 +35,18 @@ Map<String, dynamic> _datos(String folio) => {
   ],
 };
 
+List<Folio> _pendientes(Copia copia) =>
+    copia.folios!.where((f) => f.pendientes.isNotEmpty).toList();
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late BaseLocal base;
   setUp(() => base = BaseLocal(NativeDatabase.memory()));
   tearDown(() => base.close());
 
-  Future<Copia> abrir(Future<Object?> Function() pedir) async {
+  Future<Copia> abrir(
+    Future<Map<String, dynamic>?> Function(String? huella) pedir,
+  ) async {
     final copia = Copia(base: base, pedir: pedir);
     addTearDown(copia.dispose);
     await pumpEventQueue();
@@ -49,31 +55,47 @@ void main() {
   }
 
   test('ENT-7: sin señal muestra lo guardado y dice de cuándo es', () async {
-    final antes = await abrir(() async => _datos('SIC802'));
+    final antes = await abrir((_) async => _datos('SIC802'));
     expect(antes.aviso, isNull);
 
-    final sinSenal = await abrir(() async => throw const SocketException(''));
-    expect(sinSenal.pendientes!.single.folio, 'SIC802');
+    final sinSenal = await abrir((_) async => throw const SocketException(''));
+    expect(_pendientes(sinSenal).single.folio, 'SIC802');
     expect(sinSenal.recibida, isNotNull);
     expect(sinSenal.aviso, 'Sin señal');
   });
 
   test('ENT-1: solo quedan los folios y productos pendientes', () async {
-    final copia = await abrir(() async => _datos('SIC802'));
-    final folio = copia.pendientes!.single;
+    final copia = await abrir((_) async => _datos('SIC802'));
+    final folio = _pendientes(copia).single;
     expect(folio.folio, 'SIC802');
     expect(folio.pendientes.single.descripcion, 'PALA');
   });
 
   test('ENT-7: lo nuevo reemplaza a lo guardado', () async {
-    await abrir(() async => _datos('SIC802'));
-    final copia = await abrir(() async => _datos('SIC803'));
-    expect(copia.pendientes!.single.folio, 'SIC803');
+    await abrir((_) async => _datos('SIC802'));
+    final copia = await abrir((_) async => _datos('SIC803'));
+    expect(_pendientes(copia).single.folio, 'SIC803');
     expect((await base.leerCopia())!.$1, isNot(contains('SIC802')));
   });
 
+  test('ENT-7: si nada cambió, conserva lo guardado y anota la hora', () async {
+    await abrir((_) async => _datos('SIC802'));
+    final antes = (await base.leerCopia())!;
+    final huellas = <String?>[];
+    final copia = await abrir((huella) async {
+      huellas.add(huella);
+      return null;
+    });
+    expect(huellas, everyElement('SIC802'));
+    expect(copia.aviso, isNull);
+    expect(_pendientes(copia).single.folio, 'SIC802');
+    final (datos, hora) = (await base.leerCopia())!;
+    expect(datos, antes.$1);
+    expect(hora.isBefore(antes.$2), isFalse);
+  });
+
   test('ENT-7: una falla no borra lo guardado, y se dice cuál fue', () async {
-    await abrir(() async => _datos('SIC802'));
+    await abrir((_) async => _datos('SIC802'));
     for (final (error, aviso) in [
       (TimeoutException(''), 'Sin señal'),
       (
@@ -85,19 +107,19 @@ void main() {
         'No se pudo actualizar',
       ),
     ]) {
-      final copia = await abrir(() async => throw error);
+      final copia = await abrir((_) async => throw error);
       expect(copia.aviso, aviso);
-      expect(copia.pendientes, hasLength(1));
+      expect(_pendientes(copia), hasLength(1));
     }
     // Una respuesta que no se entiende tampoco la reemplaza.
-    final copia = await abrir(() async => {'folios': 'x'});
+    final copia = await abrir((_) async => <String, dynamic>{'folios': 'x'});
     expect(copia.aviso, 'No se pudo actualizar');
     expect((await base.leerCopia())!.$1, contains('SIC802'));
   });
 
   test('ENT-7: sin nada guardado ni señal, avisa en vez de decir que no falta nada', () async {
-    final copia = await abrir(() async => throw const SocketException(''));
-    expect(copia.pendientes, isNull);
+    final copia = await abrir((_) async => throw const SocketException(''));
+    expect(copia.folios, isNull);
     expect(copia.aviso, 'Sin señal');
   });
 }

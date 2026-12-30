@@ -1,13 +1,15 @@
 -- Lo que el celular guarda para trabajar sin señal (#18): folios con algo pendiente o entregado
 -- y proveedores. Se lee con el permiso de quien pregunta y no lleva precios.
-create function datos_sin_senal() returns jsonb
+-- "conocida" es la huella de lo que el celular ya tiene: si nada cambió, regresa nulo.
+create function datos_sin_senal(conocida text default null) returns jsonb
 language plpgsql stable set search_path = '' as $$
+declare datos jsonb; huella text;
 begin
   -- Sin esto, un usuario desactivado recibiría todo vacío y parecería que no falta nada.
   if public.permiso() is null then
     raise exception 'No tienes permiso para ver entregas' using errcode = '42501';
   end if;
-  return jsonb_build_object(
+  datos := jsonb_build_object(
     'folios', (
       select coalesce(jsonb_agg(jsonb_build_object(
         'id', f.id, 'folio', f.folio, 'estatus', fe.estatus,
@@ -50,5 +52,8 @@ begin
       from public.proveedores
     )
   );
+  huella := md5(datos::text);
+  if huella = conocida then return null; end if;
+  return datos || jsonb_build_object('huella', huella);
 end $$;
-grant execute on function datos_sin_senal() to authenticated;
+grant execute on function datos_sin_senal(text) to authenticated;

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'administracion/acceso.dart';
-import 'cotizador/cotizar.dart';
-import 'cotizador/generada.dart';
+import 'entregas/copia.dart';
 import 'entregas/pendientes.dart';
 import 'estilo.dart';
+import 'inicio.dart';
 
 void main() {
   runApp(const SicamApp());
@@ -25,10 +25,24 @@ class SicamApp extends StatelessWidget {
 }
 
 /// Lo primero que ve cada quien. Los módulos se suman con sus tickets.
-class Principal extends StatelessWidget {
+class Principal extends StatefulWidget {
   const Principal({super.key, required this.permiso});
 
   final String permiso;
+
+  @override
+  State<Principal> createState() => _PrincipalState();
+}
+
+class _PrincipalState extends State<Principal> {
+  /// Una para todas las pantallas, mientras alguien esté dentro.
+  final _copia = Copia();
+
+  @override
+  void dispose() {
+    _copia.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -37,7 +51,7 @@ class Principal extends StatelessWidget {
         padding: EdgeInsets.only(left: 16),
         child: Logo(32),
       ),
-      title: Text(permiso == 'total' ? 'Inicio' : 'Entregas pendientes'),
+      title: Text(widget.permiso == 'total' ? 'Inicio' : 'Entregas pendientes'),
       actions: [
         IconButton(
           tooltip: 'Salir',
@@ -46,23 +60,6 @@ class Principal extends StatelessWidget {
         ),
       ],
     ),
-    body: permiso != 'total'
-        ? const Pendientes()
-        : ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const Cotizar(generar: generar),
-                  ),
-                ),
-                icon: const Icon(Icons.add),
-                label: const Text('Nueva cotización'),
-              ),
-            ],
-          ),
+    body: widget.permiso == 'total' ? Inicio(_copia) : Pendientes(_copia),
   );
 }

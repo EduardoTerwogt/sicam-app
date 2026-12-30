@@ -57,11 +57,24 @@ void main() {
 
     // Al volver la señal se actualiza sola.
     sinSenal = false;
-    final limite = DateTime.now().add(const Duration(seconds: 25));
-    while (find.textContaining('Sin señal').evaluate().isNotEmpty &&
-        DateTime.now().isBefore(limite)) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.textContaining('Sin señal'), findsNothing);
+    await esperarQueSeVaya(tester, find.textContaining('Sin señal'));
+  });
+
+  prueba('ENT-1: el vendedor consulta los pendientes en escritorio', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(escritorio);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await entrar(tester, 'vendedor');
+    await esperar(tester, find.text('Entregas pendientes'));
+    await tocar(tester, find.text('Entregas pendientes'));
+    await esperar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
+    await tocar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
+    // El detalle va a la derecha, sin salir de la lista.
+    expect(find.text('ING. PRUEBA'), findsOneWidget);
+    expect(find.text('Pendientes: 7'), findsOneWidget);
+    expect(find.textContaining('SIC802'), findsOneWidget);
+    await tester.pageBack();
+    await esperar(tester, find.text('Inicio'));
   });
 }

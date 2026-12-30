@@ -137,7 +137,7 @@ class _AccesoState extends State<Acceso> {
     // Quizá ya salió, o entró alguien más.
     if (!mounted || _permiso == null || clave != _clavePermiso) return;
     if (permiso != null) {
-      setState(() => _permiso = permiso);
+      _ponerPermiso(permiso);
     } else {
       _aviso = 'Usuario desactivado';
       await salir();
@@ -174,11 +174,17 @@ class _AccesoState extends State<Acceso> {
       TextInput.finishAutofillContext(); // Ofrece guardar la contraseña antes de limpiarla.
       _contrasena.clear();
     }
-    setState(() {
-      _cargando = false;
-      _permiso = permiso;
-    });
+    _cargando = false;
+    _ponerPermiso(permiso);
     if (abrioConLoGuardado) await _confirmar();
+  }
+
+  /// Si cambia, cierra lo que se haya abierto con el anterior.
+  void _ponerPermiso(String? permiso) {
+    if (permiso != _permiso) {
+      Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
+    }
+    setState(() => _permiso = permiso);
   }
 
   void _alCambiar(AuthState cambio) {
@@ -189,15 +195,15 @@ class _AccesoState extends State<Acceso> {
         _permiso == null) {
       _intentar(() async {});
     }
+    // Pasa al volver la señal y cada hora.
+    if (cambio.event == AuthChangeEvent.tokenRefreshed && _permiso != null) {
+      _confirmar();
+    }
     if (cambio.event != AuthChangeEvent.signedOut) return;
-    // Que no quede abierto un detalle de quien ya salió.
-    Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
-    setState(() {
-      _permiso = null;
-      if (cambio.signOutReason != SignOutReason.userInitiated) {
-        _aviso = 'Tu sesión terminó. Entra de nuevo.';
-      }
-    });
+    if (cambio.signOutReason != SignOutReason.userInitiated) {
+      _aviso = 'Tu sesión terminó. Entra de nuevo.';
+    }
+    _ponerPermiso(null);
   }
 
   @override

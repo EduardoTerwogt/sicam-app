@@ -11,13 +11,13 @@ insert into costos (id, partida_id, unitario_sin_iva)
   values (gen_random_uuid(), md5('SIC801cemento')::uuid, 987654);
 
 create temp table datos (quien text, todo jsonb);
-create function pg_temp.pedir(quien text) returns void language plpgsql as $$
+create function pg_temp.pedir(quien text, conocida text default null) returns void language plpgsql as $$
 declare d jsonb;
 begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', md5(quien)::uuid, 'role', 'authenticated')::text, true);
   perform set_config('role', 'authenticated', true);
-  d := public.datos_sin_senal();
+  d := public.datos_sin_senal(conocida);
   perform set_config('role', 'postgres', true);
   insert into datos values (quien, d);
 end $$;
@@ -51,6 +51,15 @@ select is((select p ->> 'estatus' from folios_recibidos, jsonb_array_elements(f 
   'ENT-7: trae la maquinaria con su último estatus');
 select is((select jsonb_array_length(todo -> 'proveedores') from datos where quien = 'operador'), 2,
   'ENT-7: trae los proveedores');
+
+select pg_temp.pedir('operador', (select todo ->> 'huella' from datos where quien = 'operador'));
+select is((select count(*)::int from datos where quien = 'operador' and todo is null), 1,
+  'ENT-7: si nada cambió, no lo vuelve a mandar');
+update empresas set nombre = 'OTRO NOMBRE' where id = md5('demo')::uuid;
+delete from datos where todo is null;
+select pg_temp.pedir('operador', (select todo ->> 'huella' from datos where quien = 'operador'));
+select is((select count(*)::int from datos where todo::text like '%OTRO NOMBRE%'), 1,
+  'ENT-7: si algo cambió, manda todo');
 
 select throws_ok($$select pg_temp.pedir('desactivado')$$, '42501', 'No tienes permiso para ver entregas',
   'ADM-1: desactivado recibe un error, no una lista vacía');

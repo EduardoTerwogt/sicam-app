@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../cotizador/campos.dart';
+import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import 'copia.dart';
@@ -9,21 +11,21 @@ const _anchoDeDetalle = 1000.0;
 
 /// Lo que falta entregar. Se consulta también sin señal.
 class Pendientes extends StatefulWidget {
-  const Pendientes({super.key});
+  const Pendientes(this.copia, {super.key});
+
+  final Copia copia;
 
   @override
   State<Pendientes> createState() => _PendientesState();
 }
 
 class _PendientesState extends State<Pendientes> {
-  final _copia = Copia();
   String? _elegido;
 
-  @override
-  void dispose() {
-    _copia.dispose();
-    super.dispose();
-  }
+  Copia get _copia => widget.copia;
+
+  static Folio? _buscar(List<Folio> folios, String? folio) =>
+      folios.where((f) => f.folio == folio).firstOrNull;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -32,8 +34,13 @@ class _PendientesState extends State<Pendientes> {
       return ListenableBuilder(
         listenable: _copia,
         builder: (context, _) {
-          final folios = _copia.pendientes;
+          final folios = _copia.folios
+              ?.where((f) => f.pendientes.isNotEmpty)
+              .toList();
           if (folios == null) return _sinCopia();
+          final elegido = ancha
+              ? _buscar(folios, _elegido) ?? folios.firstOrNull
+              : null;
           final lista = RefreshIndicator(
             onRefresh: _copia.actualizar,
             child: ListView(
@@ -44,28 +51,22 @@ class _PendientesState extends State<Pendientes> {
                 if (folios.isEmpty)
                   const _TodoEntregado()
                 else
-                  _lista(folios, ancha),
+                  _lista(folios, elegido, ancha),
               ],
             ),
           );
-          if (!ancha || folios.isEmpty) return lista;
+          if (elegido == null) return lista;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: lista),
-              SizedBox(
-                width: 400,
-                child: _Detalle(_abierto(folios) ?? folios.first),
-              ),
+              SizedBox(width: 400, child: _Detalle(elegido)),
             ],
           );
         },
       );
     },
   );
-
-  Folio? _abierto(List<Folio> folios) =>
-      folios.where((f) => f.folio == _elegido).firstOrNull;
 
   Widget _sinCopia() => Center(
     child: _copia.aviso == null
@@ -83,40 +84,43 @@ class _PendientesState extends State<Pendientes> {
           ),
   );
 
-  Widget _lista(List<Folio> folios, bool ancha) => Card(
+  Widget _lista(List<Folio> folios, Folio? elegido, bool ancha) => Card(
     clipBehavior: Clip.antiAlias,
     child: Column(
       children: [
-        for (final (i, f) in folios.indexed) ...[
-          if (i > 0) const Divider(height: 1, color: linea),
-          ListTile(
-            title: Text(
-              '${f.folio} · ${f.empresa}',
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [
-                Text(
-                  f.obra ?? 'Sin obra',
-                  style: Theme.of(context).textTheme.bodySmall,
+        ...ListTile.divideTiles(
+          color: linea,
+          tiles: [
+            for (final f in folios)
+              ListTile(
+                title: Text(
+                  '${f.folio} · ${f.empresa}',
+                  style: const TextStyle(fontWeight: FontWeight.w500),
                 ),
-                if (f.estatus != 'Pendiente') Etiqueta(f.estatus),
-              ],
-            ),
-            trailing: ancha
-                ? null
-                : const Icon(Icons.chevron_right, color: textoSuave),
-            selected: ancha && f == (_abierto(folios) ?? folios.first),
-            selectedTileColor: const Color(0xFFEEF5F6),
-            selectedColor: texto,
-            onTap: () {
-              setState(() => _elegido = f.folio);
-              if (!ancha) _abrir(f);
-            },
-          ),
-        ],
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      f.obra ?? 'Sin obra',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (f.estatus != 'Pendiente') Etiqueta(f.estatus),
+                  ],
+                ),
+                trailing: ancha
+                    ? null
+                    : const Icon(Icons.chevron_right, color: textoSuave),
+                selected: f == elegido,
+                selectedTileColor: const Color(0xFFEEF5F6),
+                selectedColor: texto,
+                onTap: () {
+                  setState(() => _elegido = f.folio);
+                  if (!ancha) _abrir(f);
+                },
+              ),
+          ],
+        ),
       ],
     ),
   );
@@ -130,10 +134,10 @@ class _PendientesState extends State<Pendientes> {
         body: ListenableBuilder(
           listenable: _copia,
           builder: (context, _) {
-            final actual = _copia.pendientes!
-                .where((f) => f.folio == folio.folio)
-                .firstOrNull;
-            return actual == null ? const _TodoEntregado() : _Detalle(actual);
+            final actual = _buscar(_copia.folios!, folio.folio);
+            return actual == null || actual.pendientes.isEmpty
+                ? const _TodoEntregado()
+                : _Detalle(actual);
           },
         ),
       ),
@@ -208,57 +212,37 @@ class _Detalle extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Text(
-                folio.empresa,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              for (final (nombre, dato) in [
-                ('Obra', folio.obra ?? 'Sin obra'),
-                ('Contacto', folio.contacto),
-                ('Teléfono', folio.telefono),
-              ])
-                if (dato != null)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 12,
-                    children: [
-                      Text(nombre, style: const TextStyle(color: textoSuave)),
-                      Expanded(child: Text(dato, textAlign: TextAlign.end)),
-                    ],
-                  ),
-            ],
-          ),
+      Tarjeta([
+        Text(
+          folio.empresa,
+          style: const TextStyle(fontWeight: FontWeight.w500),
         ),
-      ),
+        Dato('Obra', folio.obra ?? 'Sin obra'),
+        if (folio.contacto case final contacto?) Dato('Contacto', contacto),
+        if (folio.telefono case final telefono?) Dato('Teléfono', telefono),
+      ]),
       const SizedBox(height: 14),
       Card(
         child: Column(
           children: [
-            for (final (i, p) in folio.pendientes.indexed) ...[
-              if (i > 0) const Divider(height: 1, color: linea),
-              ListTile(
-                title: Text(p.descripcion),
-                subtitle: Text(
-                  p.falta == null
-                      ? 'Pendiente'
-                      : 'Pendientes: ${_piezas(p.falta!)}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ],
+            ...ListTile.divideTiles(
+              color: linea,
+              tiles: [
+                for (final p in folio.pendientes)
+                  ListTile(
+                    title: Text(p.descripcion),
+                    subtitle: Text(
+                      p.falta == null
+                          ? 'Pendiente'
+                          : 'Pendientes: ${escribirNumero(p.falta!.toDouble())}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
     ],
   );
 }
-
-/// 12 y no 12.0; 2.5 se queda igual.
-String _piezas(num n) => n == n.roundToDouble() ? '${n.round()}' : '$n';

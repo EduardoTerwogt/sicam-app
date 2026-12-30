@@ -47,6 +47,41 @@ void main() {
     expect(find.text('Versión 1'), findsOneWidget);
   });
 
+  testWidgets('VEN-1: en una lista pide el PDF hasta que se toca, una vez', (
+    tester,
+  ) async {
+    var intentos = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ArchivoPdf(
+            nombre: 'A.pdf',
+            detalle: 'Versión 1',
+            enLista: true,
+            pedir: () async {
+              if (intentos++ == 0) throw Exception('sin señal');
+              return pdf;
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Versión 1'), findsOneWidget);
+    expect(intentos, 0);
+    await tester.tap(find.byTooltip('Compartir'));
+    await tester.pumpAndSettle();
+    expect(find.text('No se pudo abrir el PDF'), findsOneWidget);
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+    for (var veces = 0; veces < 2; veces++) {
+      menu.compartido = null;
+      await tester.tap(find.byTooltip('Compartir'));
+      await tester.pumpAndSettle();
+      expect(menu.compartido!.fileNameOverrides, ['A.pdf']);
+    }
+    expect(intentos, 2);
+  });
+
   testWidgets(
     'COT-6: en Mac y Windows comparte el PDF con su nombre',
     (tester) async {

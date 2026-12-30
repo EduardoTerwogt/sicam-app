@@ -48,10 +48,16 @@ class BaseLocal extends GeneratedDatabase {
           );
   }
 
-  Future<void> guardarCopia(String datos, DateTime recibida) => customStatement(
-    'insert or replace into copia values (1, ?, ?)',
-    [datos, recibida.millisecondsSinceEpoch],
-  );
+  /// Sin [datos], siguen iguales y solo cambia la hora.
+  Future<void> guardarCopia(String? datos, DateTime recibida) {
+    final hora = recibida.millisecondsSinceEpoch;
+    return datos == null
+        ? customStatement('update copia set recibida_en = ?', [hora])
+        : customStatement('insert or replace into copia values (1, ?, ?)', [
+            datos,
+            hora,
+          ]);
+  }
 }
 
 /// Una sola abierta por equipo.
@@ -79,10 +85,10 @@ class Folio {
       obra = datos['obra'] as String?,
       contacto = datos['contacto'] as String?,
       telefono = datos['telefono'] as String?,
-      pendientes = [
+      partidas = [
         for (final p in datos['partidas'] as List)
           Partida(p as Map<String, dynamic>),
-      ].where((p) => p.pendiente).toList();
+      ];
 
   final String folio;
   final String estatus;
@@ -90,11 +96,15 @@ class Folio {
   final String? obra;
   final String? contacto;
   final String? telefono;
-  final List<Partida> pendientes;
+  final List<Partida> partidas;
+
+  List<Partida> get pendientes => partidas.where((p) => p.pendiente).toList();
 }
 
-Future<Object?> _pedirAlServidor() => Supabase.instance.client
-    .rpc<Object?>('datos_sin_senal')
+Future<Map<String, dynamic>?> _pedirAlServidor(String? huella) => Supabase
+    .instance
+    .client
+    .rpc<Map<String, dynamic>?>('datos_sin_senal', params: {'conocida': huella})
     .timeout(const Duration(seconds: 15));
 
 /// Lo guardado en el celular para trabajar sin señal: se muestra al momento y se cambia por
@@ -110,15 +120,19 @@ class Copia extends ChangeNotifier {
   static const _siLlega = Duration(minutes: 5);
 
   final BaseLocal _base;
-  final Future<Object?> Function() pedir;
+
+  /// Recibe la huella de lo que ya se tiene; regresa nulo si no ha cambiado.
+  final Future<Map<String, dynamic>?> Function(String? huella) pedir;
   late final AppLifecycleListener _vida;
   Timer? _siguiente;
   Future<void>? _enCurso;
   bool _oculta = false;
   bool _cerrada = false;
 
-  /// Los folios con algo pendiente. Nulo si todavía no hay nada guardado.
-  List<Folio>? pendientes;
+  String? _huella;
+
+  /// Lo pendiente y lo entregado. Nulo si todavía no hay nada guardado.
+  List<Folio>? folios;
   DateTime? recibida;
 
   /// Por qué lo que se ve puede no ser lo último.
@@ -127,7 +141,7 @@ class Copia extends ChangeNotifier {
   Future<void> _abrir() async {
     try {
       if (await _base.leerCopia() case (final datos, final cuando)?) {
-        _mostrar(jsonDecode(datos), cuando);
+        _mostrar(jsonDecode(datos) as Map<String, dynamic>, cuando);
       }
     } catch (error, pila) {
       // Se sigue con lo del servidor, que la reemplaza.
@@ -144,13 +158,16 @@ class Copia extends ChangeNotifier {
 
   Future<void> _actualizar() async {
     _siguiente?.cancel();
+    var llego = false;
     String? falla;
     try {
-      final datos = await pedir();
+      final datos = await pedir(_huella);
+      llego = true;
       final ahora = DateTime.now();
-      _mostrar(datos, ahora);
+      if (datos != null) _mostrar(datos, ahora);
+      recibida = ahora;
       falla = 'No se pudo guardar en este equipo';
-      await _base.guardarCopia(jsonEncode(datos), ahora);
+      await _base.guardarCopia(datos == null ? null : jsonEncode(datos), ahora);
       falla = null;
     } catch (error, pila) {
       debugPrint('Actualizar la copia: $error\n$pila');
@@ -160,23 +177,21 @@ class Copia extends ChangeNotifier {
         _ => 'No se pudo actualizar',
       };
     }
+    // Si no quedó guardado, la próxima vez se pide todo.
+    if (llego && falla != null) _huella = null;
     if (_cerrada) return;
     aviso = falla;
     notifyListeners();
-    if (!_oculta) {
-      _siguiente = Timer(falla == null ? _siLlega : _siFalla, actualizar);
-    }
+    if (!_oculta) _siguiente = Timer(llego ? _siLlega : _siFalla, actualizar);
   }
 
-  void _mostrar(Object? datos, DateTime cuando) {
-    final folios = [
-      for (final f in (datos! as Map)['folios'] as List)
-        Folio(f as Map<String, dynamic>),
+  void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
+    folios = [
+      for (final f in datos['folios'] as List) Folio(f as Map<String, dynamic>),
     ];
-    if (_cerrada) return;
-    pendientes = folios.where((f) => f.pendientes.isNotEmpty).toList();
+    _huella = datos['huella'] as String;
     recibida = cuando;
-    notifyListeners();
+    if (!_cerrada) notifyListeners();
   }
 
   void _pausar() {
