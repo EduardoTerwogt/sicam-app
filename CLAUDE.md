@@ -33,6 +33,14 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 
 Lo que aparezca fuera del ticket se vuelve otro ticket.
 
+## Base de datos
+
+Requiere Docker y Node. Todo vive en `supabase/`: `migrations/` es la estructura, igual en todos los ambientes, y `seed.sql`, los datos inventados, que solo se cargan en la base local.
+
+- **Encender:** `npx supabase@2.122.1 db start`
+- **Crear desde cero:** `npx supabase@2.122.1 db reset`
+- **Probar:** `npx supabase@2.122.1 test db`
+
 ## Features nuevos
 
 Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando él aprueba la anterior.
