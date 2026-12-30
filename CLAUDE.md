@@ -38,11 +38,11 @@ Lo que aparezca fuera del ticket se vuelve otro ticket.
 Requiere la versión de Flutter fijada en `pubspec.yaml`, con Android Studio, Xcode o Visual Studio según el sistema.
 
 - **Preparar:** `flutter pub get`
-- **Abrir:** `flutter run -d macos`, `-d windows` o `-d <id>`; `flutter devices` lista los equipos y emuladores.
+- **Abrir:** con la base encendida, `flutter run --dart-define-from-file=build/base.env -d macos`, `-d windows` o `-d <id>`; `flutter devices` lista los equipos y emuladores. En Android, antes `adb reverse tcp:54321 tcp:54321`.
 - **Antes de subir:** `dart format .`, `flutter analyze` y `flutter test`.
-- **Probar que abre:** `flutter test integration_test -d <equipo>`
+- **Probar como una persona:** `./probar.sh` crea una base temporal, corre todo `integration_test/` en Linux y la borra. `./probar.sh macos` usa otro equipo y `./probar.sh linux <archivo>`, solo esas pruebas. Si algo falla, la captura queda en `build/capturas/`; en GitHub, al final de la corrida.
 
-En GitHub, "Revisión" corre en cada PR. "Plataformas" abre la app en Android, Mac y Windows y compila la de iPhone, solo si el PR no es borrador y cambia dependencias, carpetas de plataforma o esas pruebas; también se lanza a mano.
+En GitHub nada corre en borradores ni si solo cambia documentación. "Revisión" corre todas las pruebas en Linux. "Plataformas" las corre en Android, Mac y Windows y compila la de iPhone: a mano al cerrar cada etapa, o sola si cambian dependencias o carpetas de plataforma.
 
 El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`.
 
@@ -50,7 +50,7 @@ El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`
 
 Requiere Docker y Node. Todo vive en `supabase/`: `migrations/` es la estructura, igual en todos los ambientes, y `seed.sql`, los datos inventados, que solo se cargan en la base local.
 
-- **Encender:** `npx supabase@2.122.1 db start`
+- **Encender:** `npx supabase@2.122.1 start`, y para abrir la app, `npx supabase@2.122.1 status -o env > build/base.env`
 - **Crear desde cero:** `npx supabase@2.122.1 db reset`
 - **Probar:** `npx supabase@2.122.1 test db`
 
@@ -62,8 +62,8 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 
 - Todo ticket con pantalla agrega o actualiza una prueba en `integration_test/` que toca, escribe y navega como lo haría el vendedor o el operador. Sin ella no se integra.
 - Se usa `integration_test` de Flutter en Android, Mac y Windows. Patrol se suma solo en Android, para cámara, permisos, compartir y notificaciones.
-- Usan una base temporal con datos inventados, nunca producción.
-- Se suman a las pruebas de código, no las reemplazan. Lo prepara el ticket #45.
+- Cada prueba usa `prueba()` y `esperar()` de `integration_test/apoyo.dart`, y la base temporal con datos inventados, nunca producción.
+- Se suman a las pruebas de código, no las reemplazan.
 
 ### Cuándo corre cada prueba
 
