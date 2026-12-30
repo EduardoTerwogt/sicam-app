@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../estilo.dart';
+import '../etiqueta.dart';
 import 'buscador.dart';
 import 'calculos.dart';
 import 'campos.dart';
@@ -716,17 +717,7 @@ class _Importe extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (renglon.faltaPrecio) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: ambarClaro,
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: const Text(
-          'Falta precio',
-          style: TextStyle(fontSize: 12, color: ambar),
-        ),
-      );
+      return const Etiqueta('Falta precio');
     }
     return Text(switch (renglon.partida.importe) {
       final importe? => pesos(importe),
