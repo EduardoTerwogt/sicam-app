@@ -178,7 +178,11 @@ class _CotizarState extends State<Cotizar> {
     }
   }
 
+  /// El último aviso trae "Deshacer".
+  bool _sePuedeDeshacer = false;
+
   void _avisar(String texto, {VoidCallback? deshacer}) {
+    _sePuedeDeshacer = deshacer != null;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
@@ -248,7 +252,7 @@ class _CotizarState extends State<Cotizar> {
       final faltaba = _cotizacion.faltaProductos != null;
       _cotizacion.agregar(nuevo);
       // Ese aviso ya no aplica, y con el teclado abierto taparía "Agregar producto".
-      if (faltaba && _cotizacion.faltaProductos == null) {
+      if (faltaba && _cotizacion.faltaProductos == null && !_sePuedeDeshacer) {
         ScaffoldMessenger.of(context).clearSnackBars();
       }
       return;
