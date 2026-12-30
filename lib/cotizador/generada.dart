@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../estilo.dart';
 import 'calculos.dart';
 import 'cotizacion.dart';
+import 'cotizar.dart';
 import 'guardar.dart';
 
 /// Guarda la cotización y regresa la pantalla con su folio.
@@ -45,6 +46,21 @@ class Generada extends StatelessWidget {
           Text(empresa, textAlign: TextAlign.center),
           Text(pesos(total)),
         ],
+      ),
+    ),
+    bottomNavigationBar: SafeArea(
+      minimum: const EdgeInsets.all(16),
+      child: Center(
+        heightFactor: 1,
+        child: TextButton(
+          onPressed: () => Navigator.pushReplacement(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const Cotizar(generar: generar),
+            ),
+          ),
+          child: const Text('Otra cotización'),
+        ),
       ),
     ),
   );

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'administracion/acceso.dart';
+import 'cotizador/cotizar.dart';
+import 'cotizador/generada.dart';
 import 'estilo.dart';
 
 void main() {
@@ -43,5 +45,23 @@ class Principal extends StatelessWidget {
         ),
       ],
     ),
+    body: permiso != 'total'
+        ? null
+        : ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const Cotizar(generar: generar),
+                  ),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Nueva cotización'),
+              ),
+            ],
+          ),
   );
 }
