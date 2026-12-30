@@ -18,8 +18,7 @@ create table obras (
   empresa_id uuid not null references empresas,
   nombre text not null check (btrim(nombre) <> ''),
   unida_a uuid references obras check (unida_a <> id),
-  creado_en timestamptz not null default now(),
-  unique (empresa_id, id)
+  creado_en timestamptz not null default now()
 );
 create unique index on obras (empresa_id, upper(btrim(nombre)));
 
@@ -30,18 +29,15 @@ create table contactos (
   correo text,
   telefono text,
   unida_a uuid references contactos check (unida_a <> id),
-  creado_en timestamptz not null default now(),
-  unique (empresa_id, id)
+  creado_en timestamptz not null default now()
 );
 create unique index on contactos (empresa_id, upper(btrim(nombre)));
 
 create table obra_contactos (
-  empresa_id uuid not null,
-  obra_id uuid not null,
-  contacto_id uuid not null,
-  primary key (obra_id, contacto_id),
-  foreign key (empresa_id, obra_id) references obras (empresa_id, id),
-  foreign key (empresa_id, contacto_id) references contactos (empresa_id, id)
+  obra_id uuid not null references obras,
+  contacto_id uuid not null references contactos,
+  quitado_en timestamptz,
+  primary key (obra_id, contacto_id)
 );
 create index on obra_contactos (contacto_id);
 
@@ -69,30 +65,22 @@ create table folios (
   folio text not null unique generated always as (
     'SIC' || case when numero < 1000 then lpad(numero::text, 3, '0') else numero::text end
   ) stored,
-  version_vigente_id uuid not null,
-  creado_en timestamptz not null default now(),
-  creado_por uuid default auth.uid() references auth.users
+  version_vigente_id uuid not null
 );
 
--- Los textos guardan los datos tal como se cotizaron, aunque el catálogo cambie.
+-- La fecha y quién hizo el folio son los de su versión 1. Los datos del cliente y el nombre
+-- del producto viven solo en su catálogo; lo que se cambia queda en "cambios" y en el PDF.
 create table versiones (
   id uuid primary key default gen_random_uuid(),
   folio_id uuid not null references folios,
   numero integer not null check (numero > 0),
   empresa_id uuid not null references empresas,
-  obra_id uuid,
-  contacto_id uuid,
-  empresa text not null,
-  obra text,
-  contacto text,
-  correo text,
-  telefono text,
+  obra_id uuid references obras,
+  contacto_id uuid references contactos,
   creado_en timestamptz not null default now(),
   creado_por uuid default auth.uid() references auth.users,
   unique (folio_id, numero),
-  unique (folio_id, id),
-  foreign key (empresa_id, obra_id) references obras (empresa_id, id),
-  foreign key (empresa_id, contacto_id) references contactos (empresa_id, id)
+  unique (folio_id, id)
 );
 create index on versiones (empresa_id);
 
@@ -107,20 +95,21 @@ create table partidas (
   unique (folio_id, id)
 );
 
--- Sin producto es una nota: texto del PDF que no se entrega.
+-- Un renglón es un producto o una nota: texto del PDF que no se entrega.
 create table version_partidas (
   folio_id uuid not null,
   version_id uuid not null,
   partida_id uuid not null,
   orden integer not null,
   producto_id uuid references productos,
-  descripcion text not null check (btrim(descripcion) <> ''),
+  nota text check (btrim(nota) <> ''),
   cantidad numeric check (cantidad > 0),
   primary key (version_id, partida_id),
   unique (version_id, orden),
   foreign key (folio_id, version_id) references versiones (folio_id, id),
   foreign key (folio_id, partida_id) references partidas (folio_id, id),
-  check (producto_id is not null or cantidad is null)
+  check ((producto_id is null) = (nota is not null)),
+  check (nota is null or cantidad is null)
 );
 create index on version_partidas (partida_id);
 create index on version_partidas (producto_id);
@@ -130,7 +119,6 @@ create table precios_producto (
   id uuid primary key default gen_random_uuid(),
   producto_id uuid not null references productos,
   unitario numeric not null check (unitario >= 0),
-  version_id uuid references versiones,
   creado_en timestamptz not null default now(),
   creado_por uuid default auth.uid() references auth.users
 );
@@ -154,14 +142,23 @@ create table partida_precios (
   foreign key (version_id, partida_id) references version_partidas (version_id, partida_id)
 );
 
+-- Pagos anotados en la hoja Ingresos. Con renglón, está pagado; la fecha es texto porque así
+-- se anota hoy. Se conservan para los reportes futuros.
+create table cobros (
+  folio_id uuid primary key references folios,
+  forma text,
+  fecha text
+);
+
 -- Lo que se registra sin señal trae su "id" desde el celular: reenviarlo no duplica.
+-- La fecha solo falta en datos anteriores que no la tienen.
 create table entregas (
   id uuid primary key,
   folio_id uuid not null references folios,
   recibe text,
   telefono text,
   comentarios text,
-  entregada_en timestamptz not null,
+  entregada_en timestamptz,
   recibida_en timestamptz not null default now(),
   creado_por uuid default auth.uid() references auth.users,
   unique (folio_id, id)
@@ -179,21 +176,21 @@ create table entrega_partidas (
 );
 create index on entrega_partidas (partida_id);
 
--- Sin partida, cancela lo pendiente del folio; sin cantidad, lo pendiente de la partida.
--- Reactivar llena "reactivada_en".
+-- Guarda las piezas canceladas en ese momento: lo que se agregue después sigue pendiente.
+-- Cancelar un folio es un renglón por cada partida pendiente. Sin cantidad, igual que en
+-- las entregas. Reactivar llena "reactivada_en".
 create table cancelaciones (
   id uuid primary key default gen_random_uuid(),
   folio_id uuid not null references folios,
-  partida_id uuid,
+  partida_id uuid not null,
   cantidad numeric check (cantidad > 0),
   creado_en timestamptz not null default now(),
   creado_por uuid default auth.uid() references auth.users,
   reactivada_en timestamptz,
   reactivada_por uuid references auth.users,
-  foreign key (folio_id, partida_id) references partidas (folio_id, id),
-  check (partida_id is not null or cantidad is null)
+  foreign key (folio_id, partida_id) references partidas (folio_id, id)
 );
-create index on cancelaciones (folio_id);
+create index on cancelaciones (partida_id);
 
 -- Costos y estatus de maquinaria se agregan, no se cambian: vale el más reciente.
 create table costos (
@@ -203,12 +200,10 @@ create table costos (
   unitario_sin_iva numeric not null check (unitario_sin_iva >= 0),
   iva numeric not null generated always as (unitario_sin_iva * 0.16) stored,
   unitario_con_iva numeric not null generated always as (unitario_sin_iva * 1.16) stored,
-  comprado_el date,
-  registrado_en timestamptz not null,
-  recibido_en timestamptz not null default now(),
+  registrado_en timestamptz,
   creado_por uuid default auth.uid() references auth.users
 );
-create index on costos (partida_id, registrado_en desc);
+create index on costos (partida_id, registrado_en desc nulls last);
 
 create table maquinaria_estatus (
   id uuid primary key,
@@ -216,11 +211,10 @@ create table maquinaria_estatus (
   estatus text not null check (
     estatus in ('En obra', 'Renovación', 'Pendiente de recolección', 'Ya recolectada')
   ),
-  registrado_en timestamptz not null,
-  recibido_en timestamptz not null default now(),
+  registrado_en timestamptz,
   creado_por uuid default auth.uid() references auth.users
 );
-create index on maquinaria_estatus (partida_id, registrado_en desc);
+create index on maquinaria_estatus (partida_id, registrado_en desc nulls last);
 
 create table archivos (
   id uuid primary key default gen_random_uuid(),
@@ -289,11 +283,69 @@ begin
   raise exception 'Los datos de % nunca se borran ni se reescriben', tg_table_name;
 end $$;
 
+-- La empresa que queda después de unir repetidas.
+create function empresa_vigente(empresa uuid) returns uuid
+language sql stable set search_path = '' as $$
+  with recursive cadena as (
+    select id, unida_a from public.empresas where id = empresa
+    union
+    select e.id, e.unida_a from public.empresas e join cadena c on e.id = c.unida_a
+  )
+  select id from cadena where unida_a is null
+$$;
+
+-- Obra y contacto deben ser de la misma empresa, contando las unidas.
+create function revisar_cliente() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  de_obra uuid := (select public.empresa_vigente(empresa_id) from public.obras where id = new.obra_id);
+  de_contacto uuid := (select public.empresa_vigente(empresa_id) from public.contactos where id = new.contacto_id);
+  de_version uuid;
+begin
+  if tg_table_name = 'versiones' then
+    de_version := public.empresa_vigente(new.empresa_id);
+  end if;
+  if de_obra <> de_contacto or de_obra <> de_version or de_contacto <> de_version then
+    raise exception 'La obra y el contacto deben ser de la misma empresa' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+create trigger revisar_cliente before insert or update on versiones
+  for each row execute function revisar_cliente();
+create trigger revisar_cliente before insert or update on obra_contactos
+  for each row execute function revisar_cliente();
+
+-- Lo entregado o cancelado "completo" se fija en piezas en cuanto la partida tiene cantidad,
+-- para que una versión posterior no lo cambie.
+create function fijar_piezas() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_table_name = 'version_partidas' then
+    update public.entrega_partidas set cantidad = new.cantidad
+      where partida_id = new.partida_id and cantidad is null;
+    update public.cancelaciones set cantidad = new.cantidad
+      where partida_id = new.partida_id and cantidad is null;
+  else
+    new.cantidad := (
+      select vp.cantidad from public.folios f
+      join public.version_partidas vp on vp.version_id = f.version_vigente_id
+      where f.id = new.folio_id and vp.partida_id = new.partida_id
+    );
+  end if;
+  return new;
+end $$;
+create trigger fijar_piezas after insert or update on version_partidas
+  for each row when (new.cantidad is not null) execute function fijar_piezas();
+create trigger fijar_piezas before insert on entrega_partidas
+  for each row when (new.cantidad is null) execute function fijar_piezas();
+create trigger fijar_piezas before insert on cancelaciones
+  for each row when (new.cantidad is null) execute function fijar_piezas();
+
 -- Falta = pedido - entregado - cancelado, sobre la versión vigente. Lo entregado de una
 -- partida que ya no está en esa versión se conserva, con pedido en cero.
 create view partidas_estado with (security_invoker = true) as
 select
-  p.folio_id, p.id as partida_id, v.orden, v.producto_id, v.descripcion,
+  p.folio_id, p.id as partida_id, v.orden, v.producto_id, coalesce(pr.descripcion, v.nota) as descripcion,
   v.pedido, e.entregado, x.cancelado,
   case when v.pedido is not null
     then greatest(v.pedido - e.entregado - x.cancelado, 0) end as falta,
@@ -311,6 +363,7 @@ cross join lateral (
   order by ve.id = f.version_vigente_id desc, ve.numero desc
   limit 1
 ) v
+left join productos pr on pr.id = v.producto_id
 cross join lateral (
   select count(*) > 0 as hay,
     case when bool_or(cantidad is null) then greatest(v.pedido, sum(cantidad), 0)
@@ -320,12 +373,10 @@ cross join lateral (
 cross join lateral (
   select count(*) > 0 as hay,
     case when bool_or(cantidad is null) then greatest(v.pedido - e.entregado, 0)
-      else coalesce(sum(cantidad), 0) end as cancelado
-  from cancelaciones
-  where folio_id = p.folio_id and (partida_id = p.id or partida_id is null)
-    and reactivada_en is null
+      else least(coalesce(sum(cantidad), 0), greatest(v.pedido - e.entregado, 0)) end as cancelado
+  from cancelaciones where partida_id = p.id and reactivada_en is null
 ) x
-where v.producto_id is not null and (v.vigente or e.hay);
+where e.hay or (v.vigente and v.producto_id is not null);
 
 create view folios_estado with (security_invoker = true) as
 select f.id as folio_id, f.folio,
@@ -359,4 +410,8 @@ end $$;
 
 revoke all on all tables in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
-revoke execute on function guardar_cambio(), impedir() from public, anon, authenticated;
+revoke execute on function guardar_cambio(), impedir(), empresa_vigente(uuid), revisar_cliente(), fijar_piezas()
+  from public, anon, authenticated;
+-- Quitar el permiso a "public" solo funciona sin indicar el esquema.
+alter default privileges in schema public revoke execute on functions from anon, authenticated;
+alter default privileges revoke execute on functions from public;

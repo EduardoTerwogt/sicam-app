@@ -23,10 +23,10 @@ select results_eq(
   'VEN-1: estatus de cada folio');
 
 -- Una versión nueva no cambia lo entregado: baja el cemento, quita el flete y pide varilla de más.
-insert into versiones (id, folio_id, numero, empresa_id, empresa)
-  select md5('v3')::uuid, folio_id, 3, empresa_id, empresa from versiones where id = md5('SIC801-v2')::uuid;
-insert into version_partidas (folio_id, version_id, partida_id, orden, producto_id, descripcion, cantidad)
-  select folio_id, md5('v3')::uuid, partida_id, orden, producto_id, descripcion,
+insert into versiones (id, folio_id, numero, empresa_id)
+  select md5('v3')::uuid, folio_id, 3, empresa_id from versiones where id = md5('SIC801-v2')::uuid;
+insert into version_partidas (folio_id, version_id, partida_id, orden, producto_id, cantidad)
+  select folio_id, md5('v3')::uuid, partida_id, orden, producto_id,
     case when partida_id = md5('SIC801cemento')::uuid then 3 else 30 end
   from version_partidas where version_id = md5('SIC801-v2')::uuid
     and partida_id in (md5('SIC801cemento')::uuid, md5('SIC801varilla')::uuid);
@@ -40,11 +40,35 @@ update folios set version_vigente_id = md5('SIC801-v1')::uuid where folio = 'SIC
 select is(pg_temp.estado('SIC801cemento'), '10/5/0/5/true', 'COT-8: vuelve a una versión anterior');
 
 -- Cancelar y reactivar
-insert into cancelaciones (id, folio_id) values (md5('x')::uuid, md5('SIC801')::uuid);
-select is(pg_temp.estado('SIC801cemento'), '10/5/5/0/false', 'VEN-2: cancelar el folio solo quita lo pendiente');
+insert into cancelaciones (id, folio_id, partida_id, cantidad) values (md5('x')::uuid, md5('SIC801')::uuid, md5('SIC801cemento')::uuid, 5);
+insert into cancelaciones (folio_id, partida_id, cantidad) values (md5('SIC801')::uuid, md5('SIC801varilla')::uuid, 12);
+select is(pg_temp.estado('SIC801cemento'), '10/5/5/0/false', 'VEN-2: cancelar solo quita lo pendiente');
 select is(pg_temp.estatus('SIC801'), 'Entregado', 'VEN-2: con entregas queda entregado');
+update folios set version_vigente_id = md5('SIC801-v2')::uuid where folio = 'SIC801';
+select is(pg_temp.estado('SIC801cemento'), '12/5/5/2/true', 'VEN-2: lo agregado después de cancelar queda pendiente');
 update cancelaciones set reactivada_en = now() where id = md5('x')::uuid;
-select is(pg_temp.estatus('SIC801'), 'En parte', 'VEN-2: reactivar lo regresa');
+select is(pg_temp.estado('SIC801cemento'), '12/5/0/7/true', 'VEN-2: reactivar lo regresa');
+insert into cancelaciones (folio_id, partida_id, cantidad) values (md5('SIC803')::uuid, md5('SIC803disco')::uuid, 50);
+select is(pg_temp.estado('SIC803disco'), '2/2/0/0/false', 'VEN-2: no se cancela lo ya entregado');
+
+-- Entregado sin cantidad: ponerle 10 describe lo entregado; subir a 20 deja 10 pendientes.
+create function pg_temp.version_disco(v int, producto uuid, piezas numeric) returns void language sql as $$
+  insert into public.versiones (id, folio_id, numero, empresa_id)
+    values (md5('d' || v)::uuid, md5('SIC805')::uuid, v, md5('demo')::uuid);
+  insert into public.version_partidas (folio_id, version_id, partida_id, orden, producto_id, nota, cantidad)
+    values (md5('SIC805')::uuid, md5('d' || v)::uuid, md5('nueva')::uuid, 1, producto, case when producto is null then 'NOTA' end, piezas);
+  update public.folios set version_vigente_id = md5('d' || v)::uuid where folio = 'SIC805';
+$$;
+insert into partidas (id, folio_id) values (md5('nueva')::uuid, md5('SIC805')::uuid);
+select pg_temp.version_disco(2, md5('disco')::uuid, null);
+insert into entrega_partidas values (md5('SIC805')::uuid, md5('entrega805')::uuid, md5('nueva')::uuid, null);
+select is(pg_temp.estado('nueva'), '-/0/0/-/false', 'ENT-2: sin cantidad queda completo');
+select pg_temp.version_disco(3, md5('disco')::uuid, 10);
+select is(pg_temp.estado('nueva'), '10/10/0/0/false', 'CIE-1: la cantidad puesta después es lo entregado');
+select pg_temp.version_disco(4, md5('disco')::uuid, 20);
+select is(pg_temp.estado('nueva'), '20/10/0/10/true', 'COT-7: subir la cantidad no cambia lo entregado');
+select pg_temp.version_disco(5, null, null);
+select is(pg_temp.estatus('SIC805'), 'Entregado', 'COT-7: volverla nota no esconde lo entregado');
 
 -- Folios
 select throws_ok($$insert into folios (numero, version_vigente_id) values (801, gen_random_uuid())$$,
@@ -61,8 +85,13 @@ select results_eq($$select c.nombre from obra_contactos oc join contactos c on c
   array['ING. PRUEBA', 'LIC. FICTICIA'], 'COT-2: una obra tiene varios contactos');
 select is((select count(*) from obra_contactos where contacto_id = md5('prueba')::uuid), 2::bigint,
   'COT-2: un contacto está en varias obras');
-select throws_ok($$insert into obra_contactos values (md5('demo')::uuid, md5('bodega')::uuid, md5('prueba')::uuid)$$,
-  '23503', null, 'COT-2: no mezcla contactos de otra empresa');
+select throws_ok($$insert into obra_contactos values (md5('bodega')::uuid, md5('prueba')::uuid)$$,
+  '23514', null, 'COT-2: no mezcla contactos de otra empresa');
+select throws_ok($$update versiones set contacto_id = md5('arq')::uuid where id = md5('SIC804-v1')::uuid$$,
+  '23514', null, 'COT-2: una versión tampoco los mezcla');
+update empresas set unida_a = md5('ejemplo')::uuid where id = md5('demo')::uuid;
+select lives_ok($$insert into obra_contactos values (md5('bodega')::uuid, md5('prueba')::uuid)$$,
+  'VEN-6: al unir empresas comparten obras y contactos');
 select throws_ok($$insert into empresas (nombre) values (' grupo demo ')$$, '23505', null, 'COT-3: no repite una empresa');
 
 -- Entregas: reenviar no duplica, ni se ligan a otro folio
@@ -91,6 +120,10 @@ select is_empty($$select tablename from pg_tables where schemaname = 'public' an
   'Todas las tablas tienen seguridad por renglón');
 select is_empty($$select table_name, grantee from information_schema.role_table_grants
   where table_schema = 'public' and grantee in ('anon', 'authenticated')$$, 'La API no da acceso a nada');
+create function public.nueva() returns int language sql as 'select 1';
+select ok(not has_function_privilege('anon', 'public.nueva()', 'execute')
+  and not has_function_privilege('authenticated', 'public.nueva()', 'execute'),
+  'Una función nueva nace sin acceso desde la API');
 select is_empty($$select table_name, column_name from information_schema.columns where table_schema = 'public'
   and column_name ~ 'unitario|precio|descuento|importe|total'
   and table_name not in ('precios_producto', 'version_precios', 'partida_precios', 'costos')$$,

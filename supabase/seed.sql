@@ -18,11 +18,11 @@ insert into contactos (id, empresa_id, nombre, correo, telefono) values
   (md5('sr')::uuid, md5('modelo')::uuid, 'SR. MUESTRA', null, '5500000002');
 
 -- ING. PRUEBA está en dos obras; EDIFICIO MUESTRA tiene dos contactos; SR. MUESTRA no tiene obra.
-insert into obra_contactos (empresa_id, obra_id, contacto_id) values
-  (md5('ejemplo')::uuid, md5('muestra')::uuid, md5('prueba')::uuid),
-  (md5('ejemplo')::uuid, md5('muestra')::uuid, md5('ficticia')::uuid),
-  (md5('ejemplo')::uuid, md5('oficinas')::uuid, md5('prueba')::uuid),
-  (md5('demo')::uuid, md5('bodega')::uuid, md5('arq')::uuid);
+insert into obra_contactos (obra_id, contacto_id) values
+  (md5('muestra')::uuid, md5('prueba')::uuid),
+  (md5('muestra')::uuid, md5('ficticia')::uuid),
+  (md5('oficinas')::uuid, md5('prueba')::uuid),
+  (md5('bodega')::uuid, md5('arq')::uuid);
 
 insert into productos (id, descripcion, categoria) values
   (md5('cemento')::uuid, 'CEMENTO GRIS 50 KG', null),
@@ -49,14 +49,13 @@ insert into proveedores (id, nombre, ubicacion) values
 -- SIC801 en parte, con dos versiones · SIC802 pendiente · SIC803 entregado, falta precio
 -- SIC804 cancelado · SIC805 renta entregada
 begin;
-insert into folios (id, numero, version_vigente_id, creado_en)
-select md5('SIC' || n)::uuid, n, md5('SIC' || n || '-v' || vigente)::uuid, now() - dias * interval '1 day'
-from (values (801, 2, 5), (802, 1, 28), (803, 1, 3), (804, 1, 40), (805, 1, 9)) f (n, vigente, dias);
+insert into folios (id, numero, version_vigente_id)
+select md5('SIC' || n)::uuid, n, md5('SIC' || n || '-v' || vigente)::uuid
+from (values (801, 2), (802, 1), (803, 1), (804, 1), (805, 1)) f (n, vigente);
 
-insert into versiones (id, folio_id, numero, empresa_id, obra_id, contacto_id,
-  empresa, obra, contacto, correo, telefono, creado_en)
-select md5('SIC' || n || '-v' || v)::uuid, md5('SIC' || n)::uuid, v, e.id, o.id, c.id,
-  e.nombre, o.nombre, c.nombre, c.correo, c.telefono, now() - dias * interval '1 day'
+insert into versiones (id, folio_id, numero, empresa_id, obra_id, contacto_id, creado_en)
+select md5('SIC' || n || '-v' || v)::uuid, md5('SIC' || n)::uuid, v,
+  md5(empresa)::uuid, md5(obra)::uuid, md5(contacto)::uuid, now() - dias * interval '1 day'
 from (values
   (801, 1, 'ejemplo', 'muestra', 'prueba', 5),
   (801, 2, 'ejemplo', 'muestra', 'prueba', 4),
@@ -64,10 +63,7 @@ from (values
   (803, 1, 'modelo', null, 'sr', 3),
   (804, 1, 'ejemplo', 'oficinas', 'prueba', 40),
   (805, 1, 'demo', 'bodega', 'arq', 9)
-) x (n, v, empresa, obra, contacto, dias)
-join empresas e on e.id = md5(x.empresa)::uuid
-left join obras o on o.id = md5(x.obra)::uuid
-join contactos c on c.id = md5(x.contacto)::uuid;
+) x (n, v, empresa, obra, contacto, dias);
 
 -- Una partida por folio y producto; las notas no llevan producto, cantidad ni precio.
 create temp table captura (n int, v int, orden int, clave text, cantidad numeric, unitario numeric, nota text);
@@ -88,9 +84,9 @@ insert into captura values
 insert into partidas (id, folio_id)
 select distinct md5('SIC' || n || clave)::uuid, md5('SIC' || n)::uuid from captura;
 
-insert into version_partidas (folio_id, version_id, partida_id, orden, producto_id, descripcion, cantidad)
+insert into version_partidas (folio_id, version_id, partida_id, orden, producto_id, nota, cantidad)
 select md5('SIC' || n)::uuid, md5('SIC' || n || '-v' || v)::uuid, md5('SIC' || n || clave)::uuid,
-  orden, p.id, coalesce(p.descripcion, nota), cantidad
+  orden, p.id, nota, cantidad
 from captura left join productos p on p.id = md5(clave)::uuid;
 
 insert into version_precios (version_id, con_iva, descuento_tipo, descuento)
@@ -117,13 +113,15 @@ insert into entrega_partidas (folio_id, entrega_id, partida_id, cantidad) values
   (md5('SIC805')::uuid, md5('entrega805')::uuid, md5('SIC805rotomartillo')::uuid, 1),
   (md5('SIC805')::uuid, md5('entrega805')::uuid, md5('SIC805revolvedora')::uuid, 2);
 
+insert into cobros (folio_id, forma, fecha) values (md5('SIC805')::uuid, 'Efectivo', null);
+
 insert into cancelaciones (folio_id, partida_id, cantidad) values
   (md5('SIC801')::uuid, md5('SIC801varilla')::uuid, 8),
-  (md5('SIC804')::uuid, null, null);
+  (md5('SIC804')::uuid, md5('SIC804pala')::uuid, 1);
 
-insert into costos (id, partida_id, proveedor_id, unitario_sin_iva, comprado_el, registrado_en) values
-  (md5('costo1')::uuid, md5('SIC801cemento')::uuid, md5('proveedor1')::uuid, 150, current_date - 3, now() - interval '3 days'),
-  (md5('costo2')::uuid, md5('SIC803disco')::uuid, md5('proveedor2')::uuid, 80, current_date - 2, now() - interval '2 days');
+insert into costos (id, partida_id, proveedor_id, unitario_sin_iva, registrado_en) values
+  (md5('costo1')::uuid, md5('SIC801cemento')::uuid, md5('proveedor1')::uuid, 150, now() - interval '3 days'),
+  (md5('costo2')::uuid, md5('SIC803disco')::uuid, md5('proveedor2')::uuid, 80, now() - interval '2 days');
 
 insert into maquinaria_estatus (id, partida_id, estatus, registrado_en) values
   (md5('estatus1')::uuid, md5('SIC805revolvedora')::uuid, 'En obra', now() - interval '9 days');
