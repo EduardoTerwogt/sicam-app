@@ -12,7 +12,8 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- Cero es idéntico; más alto, menos parecido; vacío, no se parece. Basta la mitad de las
--- palabras, para que lo nuevo muestre lo que ya existe. Los números no admiten errores.
+-- palabras buscadas o de las del nombre, para que lo nuevo muestre lo que ya existe: "EJEMPLO
+-- SA DE CV" encuentra "EJEMPLO". Los números no admiten errores.
 -- ponytail: revisa todo el catálogo; con 2,000 productos tarda 0.2 s. Si crece mucho, guardar
 -- "palabras" en una columna.
 create function diferencia(buscadas text[], nombre text) returns numeric
@@ -22,20 +23,26 @@ begin
   if buscadas = '{}' then return 0; end if;
   suyas := public.palabras(nombre); -- Una vez, no por cada palabra buscada.
   return (
-    select case when count(d) * 2 >= count(*)
+    select case when count(d) * 2 >= least(count(*), cardinality(suyas))
       then coalesce(sum(d), 0) + 10 * (count(*) - count(d)) end
     from unnest(buscadas) b cross join lateral (
       select min(case
         when p = b then 0
         when starts_with(p, b) then 0.5
-        when length(b) < 4 or b ~ '^[0-9]' then null
+        when length(b) < 3 or b ~ '^[0-9]' then null
         when strpos(p, b) > 0 then 0.7
-        when errores <= case when length(b) = 4 then 1 else 2 end then errores
+        when errores <= case when length(b) < 5 then 1 else 2 end then errores
       end) as d
       from unnest(suyas) p cross join lateral (
         -- También contra el principio, porque se busca mientras se escribe.
-        select least(extensions.levenshtein_less_equal(b, p, 2),
-          extensions.levenshtein_less_equal(b, left(p, length(b)), 2)) as errores
+        select case
+          -- Dos letras volteadas son un solo error.
+          when length(b) = length(p) and translate(b, p, '') = '' and translate(p, b, '') = ''
+            then least(extensions.levenshtein_less_equal(b, p, 2), 3) - 1
+          when length(b) = 3 then extensions.levenshtein_less_equal(b, p, 2)
+          else least(extensions.levenshtein_less_equal(b, p, 2),
+            extensions.levenshtein_less_equal(b, left(p, length(b)), 2))
+        end as errores
       ) e
     ) x
   );

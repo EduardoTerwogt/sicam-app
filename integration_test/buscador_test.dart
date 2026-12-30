@@ -9,10 +9,10 @@ void main() {
   prueba('COT-1 COT-3 busca con errores, elige un parecido o lo agrega', (
     tester,
   ) async {
-    // Empresa: otro orden y una letra mal.
+    // Empresa: otro orden y con letras mal.
     var elegido = await _abrir(tester, Catalogo.empresas);
     await esperar(tester, find.text('Recientes'));
-    await tester.enterText(find.byType(TextField), 'ejenplo constructora');
+    await tester.enterText(find.byType(TextField), 'ejenplo construtora');
     await esperar(tester, find.text('Parecidos'));
     expect(find.text('EDIFICIO MUESTRA · ING. PRUEBA'), findsOneWidget);
     await tester.tap(find.text('CONSTRUCTORA EJEMPLO'));
@@ -22,8 +22,8 @@ void main() {
     // Producto: igual, y trae su último precio.
     elegido = await _abrir(tester, Catalogo.productos);
     await esperar(tester, find.text('Lo que más cotizas'));
-    await tester.enterText(find.byType(TextField), 'gris 50kg cemebto');
-    await esperar(tester, find.text('Agregar “GRIS 50KG CEMEBTO”'));
+    await tester.enterText(find.byType(TextField), 'griz cemebto');
+    await esperar(tester, find.text('Agregar “GRIZ CEMEBTO”'));
     expect(find.text(r'$200.00'), findsOneWidget);
     await tester.tap(find.text('CEMENTO GRIS 50 KG'));
     final cemento = await elegido;

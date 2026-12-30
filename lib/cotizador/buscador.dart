@@ -51,7 +51,10 @@ class _BuscadorState extends State<Buscador> {
 
   /// Lo que se buscó para obtener [_filas]; vacío (null) si aún no hay respuesta.
   String? _buscado;
-  bool _error = false;
+  String? _error;
+
+  /// Cada búsqueda tiene su turno: una respuesta de otro turno llegó tarde.
+  int _turno = 0;
 
   @override
   void initState() {
@@ -68,6 +71,7 @@ class _BuscadorState extends State<Buscador> {
   void _alEscribir(String valor) {
     final texto = valor.trim();
     if (texto == _texto) return;
+    _turno++;
     setState(() => _texto = texto);
     _pausa?.cancel();
     _pausa = Timer(const Duration(milliseconds: 200), _buscar);
@@ -75,7 +79,8 @@ class _BuscadorState extends State<Buscador> {
 
   Future<void> _buscar() async {
     final texto = _texto;
-    setState(() => _error = false);
+    final turno = ++_turno;
+    setState(() => _error = null);
     try {
       final filas = await Supabase.instance.client
           .rpc<List<dynamic>>(
@@ -83,14 +88,20 @@ class _BuscadorState extends State<Buscador> {
             params: {'texto': texto},
           )
           .timeout(const Duration(seconds: 10));
-      // Si ya se escribió otra cosa, esta respuesta llegó tarde.
-      if (!mounted || texto != _texto) return;
+      if (!mounted || turno != _turno) return;
       setState(() {
         _filas = filas.cast();
         _buscado = texto;
       });
-    } catch (_) {
-      if (mounted && texto == _texto) setState(() => _error = true);
+    } catch (error) {
+      debugPrint('Buscador: $error');
+      if (!mounted || turno != _turno) return;
+      setState(
+        () => _error = switch (error) {
+          PostgrestException(:final code) => 'No se pudo buscar. Error $code.',
+          _ => 'No se pudo buscar. Revisa tu conexión.',
+        },
+      );
     }
   }
 
@@ -123,12 +134,12 @@ class _BuscadorState extends State<Buscador> {
           ),
           SizedBox(
             height: 14,
-            child: alDia || _error
+            child: alDia || _error != null
                 ? null
                 : const Center(child: LinearProgressIndicator(minHeight: 2)),
           ),
-          if (_error) ...[
-            const Text('No se pudo buscar. Revisa tu conexión.'),
+          if (_error case final error?) ...[
+            Text(error),
             const SizedBox(height: 14),
             TextButton(onPressed: _buscar, child: const Text('Reintentar')),
           ] else if (_buscado case final buscado?) ...[

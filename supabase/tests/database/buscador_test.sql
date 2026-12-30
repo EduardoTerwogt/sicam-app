@@ -23,6 +23,9 @@ select is((pg_temp.productos('cemebto gris'))[1], 'CEMENTO GRIS 50 KG', 'COT-1: 
 select is((pg_temp.productos('gris 50kg cmento'))[1], 'CEMENTO GRIS 50 KG', 'COT-1: otro orden, una letra de menos y sin espacio');
 select is((pg_temp.productos('pela'))[1], 'PALA CUADRADA', 'COT-1: una letra mal en una palabra corta');
 select is((pg_temp.productos('disoc'))[1], 'DISCO DE CORTE 14 IN', 'COT-1: letras volteadas');
+select is((pg_temp.productos('plaa'))[1], 'PALA CUADRADA', 'COT-1: letras volteadas en una palabra corta');
+insert into productos (descripcion) values ('CODO PVC 90');
+select is(pg_temp.productos('pcv'), array['CODO PVC 90'], 'COT-1: letras volteadas en tres letras');
 select is((pg_temp.productos('Cemént'))[1], 'CEMENTO GRIS 50 KG', 'COT-1: a medio escribir y con acento');
 select matches((pg_temp.productos('angulo'))[1], '^ÁNGULO', 'COT-1: encuentra sin escribir el acento');
 select is((pg_temp.productos('martillo'))[1], 'ROTOMARTILLO|7 DIAS', 'COT-1: una parte de la palabra');
@@ -30,6 +33,8 @@ select is(pg_temp.productos('3/9'), '{}', 'COT-1: las medidas no admiten errores
 select is(pg_temp.empresas('ejenplo constructora'), array['CONSTRUCTORA EJEMPLO'], 'COT-1: empresa en otro orden y con error');
 
 select is((pg_temp.productos('cemento gris marca nueva'))[1], 'CEMENTO GRIS 50 KG', 'COT-3: lo nuevo muestra los parecidos');
+select is((pg_temp.empresas('constructora ejemplo sa de cv'))[1], 'CONSTRUCTORA EJEMPLO',
+  'COT-3: agregar palabras al nombre no esconde el que ya existe');
 select is(pg_temp.productos('zzzzzz'), '{}', 'COT-3: sin parecidos no inventa');
 select is(pg_temp.productos('"'), '{}', 'COT-3: un signo no trae todo');
 select is((select igual from buscar_productos('  cemento  grís 50 kg ') limit 1), true, 'COT-3: reconoce el que ya existe');
