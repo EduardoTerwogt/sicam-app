@@ -5,7 +5,7 @@ import 'dart:ui';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:material_ui/material_ui.dart' show FilledButton, IconButton;
+import 'package:material_ui/material_ui.dart' show FilledButton, IconButton, Text;
 import 'package:sicam/campo.dart';
 import 'package:sicam/main.dart' as app;
 
@@ -49,8 +49,11 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
 
 final _entrar = find.widgetWithText(FilledButton, 'Entrar');
 final _salir = find.byTooltip('Salir');
+// "Inicio" también tiene botones: se busca "Entrar" por su texto.
 final _entradaOSalida = find.byWidgetPredicate(
-  (w) => w is FilledButton || w is IconButton && w.tooltip == 'Salir',
+  (w) =>
+      w is Text && w.data == 'Entrar' ||
+      w is IconButton && w.tooltip == 'Salir',
 );
 
 /// Los usuarios inventados de seed.sql: vendedor, operador y desactivado.
