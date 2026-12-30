@@ -182,11 +182,17 @@ class _CampoVivoState extends State<CampoVivo> {
     }
   }
 
-  void _alTerminar(VoidCallback elegirResaltada) {
+  Future<void> _alTerminar(VoidCallback elegirResaltada) async {
+    final texto = _controller.text;
     // Con el campo vacío, Enter lo salta; solo elige si antes se bajó con las flechas.
-    if (_controller.text.isNotEmpty || _resaltada > 0) {
-      if (_opcionesDe != _controller.text) {
-        return _foco.requestFocus(); // Aún no llega la respuesta.
+    if (texto.isNotEmpty || _resaltada > 0) {
+      if (_opcionesDe != texto) {
+        // Se escribió más rápido que la respuesta: se espera para no elegir otra cosa.
+        _foco.requestFocus();
+        await _opciones(texto);
+        if (!mounted || _controller.text != texto || _opcionesDe != texto) {
+          return;
+        }
       }
       elegirResaltada();
     }
