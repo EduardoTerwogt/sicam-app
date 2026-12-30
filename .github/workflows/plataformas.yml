@@ -60,7 +60,7 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          target: google_apis
+          target: aosp_atd # Imagen para pruebas, sin apps de Google: con ellas el emulador se saturaba y perdía la conexión.
           script: >-
             flutter drive -d emulator-5554
             --driver test_driver/integration_test.dart
