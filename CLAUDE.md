@@ -13,7 +13,9 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 
 ## Orden
 
-Réplica de lo que hoy funciona (etapas 1 a 3), mejoras acordadas (4), prueba completa (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android y iPhone, con los pagos (8). El equipo sigue con las apps actuales hasta el lanzamiento.
+Réplica de lo que hoy funciona (etapas 1 a 3), revisión de la réplica (4), mejoras (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android y iPhone, con los pagos (8). El equipo sigue con las apps actuales hasta el lanzamiento.
+
+Se para en el ticket #30: Lalo revisa la réplica completa y nada de la etapa 5 empieza sin su sí. Los tickets de la 5 son borradores en espera.
 
 Cada etapa es un hito y cada título empieza con su lugar: `3.5` es el quinto ticket de la etapa 3. El número con `#` no indica orden. Un ticket nuevo lleva hito y lugar.
 
@@ -60,9 +62,9 @@ Requiere Docker y Node. Todo vive en `supabase/`: `migrations/` es la estructura
 - **Crear desde cero:** `npx supabase@2.122.1 db reset`
 - **Probar:** `npx supabase@2.122.1 test db`
 
-## Features nuevos
+## Mejoras y funciones nuevas
 
-Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando él aprueba la anterior.
+Lalo las describe. Después: historias de usuario, PRD, pantallas, TRD si cambia, y tickets al final. Cada paso empieza cuando él aprueba el anterior.
 
 ## Pruebas como una persona
 
@@ -75,7 +77,7 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 
 - **Mientras se construye:** solo las del ticket y las de lo que toca.
 - **Antes de integrar:** todas, una vez y en Linux, cuando el PR deja de ser borrador. Si solo cambia documentación, ninguna.
-- **Al cerrar una etapa y en el ticket #30:** todas, en Android, Mac y Windows. Lo hace quien cierra el último ticket de la etapa.
+- **Al cerrar una etapa:** todas, en Android, Mac y Windows. Lo hace quien cierra el último ticket de la etapa.
 
 ### Cómo se mantienen al día
 
@@ -98,5 +100,5 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
   - **En la computadora:** `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar. En los hilos en la nube no corre: ahí, todo borrado fuera de una migración necesita antes el sí de Lalo.
   - **Lo que no detectan:** cambios que sobrescriben datos en masa y SQL armado por partes. Claude pide el sí de Lalo por su cuenta. GitHub tampoco impide integrar en rojo: no se hace.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
-- Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
+- Publicar en producción o pagar algo requiere el sí de Lalo.
 - `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` acorta todo: chat, tickets, PR y documentos, sin perder criterios, negaciones ni detalles. A Lalo se le escribe breve, en frases completas.
