@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
+import 'estilo.dart';
 
 /// Lo primero que ve el vendedor. Los demás accesos se suman con sus tickets.
 class Inicio extends StatefulWidget {
@@ -44,7 +45,7 @@ class _InicioState extends State<Inicio> {
             ),
           ),
           TextButton(
-            style: TextButton.styleFrom(backgroundColor: Colors.transparent),
+            style: botonSinFondo,
             onPressed: () => _abrir(const Folios()),
             child: const Text('Ver todos'),
           ),

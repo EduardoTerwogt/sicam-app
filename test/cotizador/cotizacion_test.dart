@@ -22,7 +22,7 @@ const Cliente _ejemplo = (
 
 Cotizacion _con(Cliente cliente) => Cotizacion()
   ..elegirEmpresa('e1', 'EJEMPLO')
-  ..recibirCliente(cliente, proponer: true);
+  ..recibirCliente(cliente);
 
 List<String> _nombres(Cotizacion c) => [for (final k in c.contactos) k.nombre];
 
@@ -39,14 +39,16 @@ void main() {
     final c = Cotizacion()
       ..elegirEmpresa('e1', 'EJEMPLO')
       ..escribirContacto('NUEVO')
-      ..recibirCliente(_ejemplo, proponer: true);
+      ..recibirCliente(_ejemplo);
     expect((c.obra, c.contacto), ('', 'NUEVO'));
   });
 
   test('COT-2: cada obra muestra solo sus contactos', () {
     final c = _con(_ejemplo);
     expect(_nombres(c), ['ING. PRUEBA', 'LIC. FICTICIA']);
-    c.escribirObra('oficinas ');
+    c
+      ..escribirObra('oficinas ')
+      ..confirmar();
     expect(_nombres(c), ['ING. PRUEBA']);
     // La anterior no es de esta obra, que solo tiene a uno.
     expect(
@@ -58,13 +60,71 @@ void main() {
   });
 
   test('COT-2: el teléfono sigue al contacto, salvo el escrito a mano', () {
-    final c = _con(_ejemplo)..escribirContacto('LIC. FICTICIA JR');
+    final c = _con(_ejemplo)
+      ..escribirContacto('LIC. FICTICIA JR')
+      ..confirmar();
     expect(c.telefono, '');
-    c.telefono = '99';
-    c.escribirContacto('OTRO');
-    expect(c.telefono, '99');
-    c.escribirContacto('SIN OBRA');
+    c
+      ..telefono = '99'
+      ..escribirContacto('OTRO')
+      ..confirmar();
+    expect(c.telefono, '99', reason: 'se corrigió el nombre de alguien nuevo');
+    c
+      ..escribirContacto('SIN OBRA')
+      ..confirmar();
     expect(c.telefono, '3');
+  });
+
+  test(
+    'COT-2: pasar por el nombre de otra obra al escribir no cambia nada',
+    () {
+      final c = _con(_ejemplo)..escribirObra('OFICINAS');
+      c
+        ..escribirObra('OFICINAS NUEVAS')
+        ..confirmar();
+      expect((c.contacto, c.telefono), ('LIC. FICTICIA', '2'));
+    },
+  );
+
+  test('COT-2: pasar por el nombre de otro contacto conserva lo escrito', () {
+    final c = Cotizacion()
+      ..elegirEmpresa('e1', 'EJEMPLO')
+      ..recibirCliente((
+        ivaUsual: null,
+        obras: const [],
+        contactos: _ejemplo.contactos,
+        ultimaObra: null,
+        ultimoContacto: null,
+      ))
+      ..telefono = '99'
+      ..escribirContacto('SIN OBRA');
+    c
+      ..escribirContacto('SIN OBRA DOS')
+      ..confirmar();
+    expect(c.telefono, '99');
+  });
+
+  test('COT-2: el IVA cambiado a mano gana al usual que llega después', () {
+    final c = Cotizacion()
+      ..elegirEmpresa('e1', 'EJEMPLO')
+      ..cambiarIva(true)
+      ..recibirCliente(_ejemplo);
+    expect(c.conIva, isTrue);
+  });
+
+  test('COT-2: lo usual también llega a un borrador guardado antes', () {
+    final c = Cotizacion()..elegirEmpresa('e1', 'EJEMPLO');
+    final otra = Cotizacion.deBorrador(
+      jsonDecode(jsonEncode(c.borrador())) as Map<String, dynamic>,
+    )..recibirCliente(_ejemplo);
+    expect((otra.contacto, otra.conIva), ('LIC. FICTICIA', false));
+  });
+
+  test('COT-2: volver a escribir el nombre deja elegida a la empresa', () {
+    final c = _con(_ejemplo)..escribirEmpresa('EJEMPLOX');
+    expect(c.empresaId, isNull);
+    c.escribirEmpresa('EJEMPLO');
+    expect((c.empresaId, c.faltaEmpresa), ('e1', null));
   });
 
   test('COT-2: al cambiar de empresa no quedan datos de la anterior', () {
@@ -104,10 +164,11 @@ void main() {
         Renglon(productoId: 'p1', nombre: 'CEMENTO', cantidad: 2, precio: 200),
       )
       ..agregar(Renglon(nombre: 'SIN PRECIO', cantidad: 1))
-      ..agregar(Renglon(nombre: 'UNA NOTA', esNota: true));
+      ..agregar(Renglon(nombre: 'UNA NOTA', esNota: true))
+      ..porAgregar = 'PAL';
     final otra = Cotizacion.deBorrador(
       jsonDecode(jsonEncode(c.borrador())) as Map<String, dynamic>,
-    )..recibirCliente(_ejemplo, proponer: false);
+    )..recibirCliente(_ejemplo);
     expect(otra.borrador(), c.borrador());
     expect(otra.totales, c.totales);
     expect(otra.totales.total, 360);
