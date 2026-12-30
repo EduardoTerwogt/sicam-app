@@ -25,6 +25,8 @@ class Campo extends StatelessWidget {
     this.teclado,
     this.formatos,
     this.alCambiar,
+    this.alTocar,
+    this.icono,
   });
 
   final String nombre;
@@ -50,6 +52,10 @@ class Campo extends StatelessWidget {
   final List<TextInputFormatter>? formatos;
   final ValueChanged<String>? alCambiar;
 
+  /// Con esto no se escribe aquí: al tocarlo se abre otra pantalla.
+  final VoidCallback? alTocar;
+  final IconData? icono;
+
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: Column(
@@ -73,7 +79,12 @@ class Campo extends StatelessWidget {
           controller: controller,
           focusNode: foco,
           forceErrorText: error,
-          decoration: InputDecoration(hintText: sugerencia),
+          readOnly: alTocar != null,
+          onTap: alTocar,
+          decoration: InputDecoration(
+            hintText: sugerencia,
+            suffixIcon: icono == null ? null : Icon(icono, color: textoSuave),
+          ),
           keyboardType: teclado,
           inputFormatters: formatos,
           onChanged: alCambiar,
