@@ -48,8 +48,13 @@ update folios set version_vigente_id = md5('SIC801-v2')::uuid where folio = 'SIC
 select is(pg_temp.estado('SIC801cemento'), '12/5/5/2/true', 'VEN-2: lo agregado después de cancelar queda pendiente');
 update cancelaciones set reactivada_en = now() where id = md5('x')::uuid;
 select is(pg_temp.estado('SIC801cemento'), '12/5/0/7/true', 'VEN-2: reactivar lo regresa');
-insert into cancelaciones (folio_id, partida_id, cantidad) values (md5('SIC803')::uuid, md5('SIC803disco')::uuid, 50);
-select is(pg_temp.estado('SIC803disco'), '2/2/0/0/false', 'VEN-2: no se cancela lo ya entregado');
+select throws_ok($$insert into cancelaciones (folio_id, partida_id, cantidad)
+  values (md5('SIC803')::uuid, md5('SIC803disco')::uuid, 1)$$, '23514', null, 'VEN-2: no se cancela lo ya entregado');
+insert into cancelaciones (folio_id, partida_id) values (md5('SIC802')::uuid, md5('SIC802pala')::uuid);
+select is(pg_temp.estado('SIC802pala'), '4/0/4/0/false', 'VEN-2: cancelar sin cantidad toma lo que falta');
+insert into entregas (id, folio_id, entregada_en) values (md5('tarde')::uuid, md5('SIC802')::uuid, now());
+insert into entrega_partidas values (md5('SIC802')::uuid, md5('tarde')::uuid, md5('SIC802pala')::uuid, 4);
+select is(pg_temp.estado('SIC802pala'), '4/4/0/0/false', 'ENT-7: lo entregado sin señal gana a la cancelación');
 
 -- Entregado sin cantidad: ponerle 10 describe lo entregado; subir a 20 deja 10 pendientes.
 create function pg_temp.version_disco(v int, producto uuid, piezas numeric) returns void language sql as $$
@@ -62,11 +67,21 @@ $$;
 insert into partidas (id, folio_id) values (md5('nueva')::uuid, md5('SIC805')::uuid);
 select pg_temp.version_disco(2, md5('disco')::uuid, null);
 insert into entrega_partidas values (md5('SIC805')::uuid, md5('entrega805')::uuid, md5('nueva')::uuid, null);
+insert into entregas (id, folio_id, entregada_en) values (md5('repetida')::uuid, md5('SIC805')::uuid, now());
+insert into entrega_partidas values (md5('SIC805')::uuid, md5('repetida')::uuid, md5('nueva')::uuid, null);
 select is(pg_temp.estado('nueva'), '-/0/0/-/false', 'ENT-2: sin cantidad queda completo');
 select pg_temp.version_disco(3, md5('disco')::uuid, 10);
 select is(pg_temp.estado('nueva'), '10/10/0/0/false', 'CIE-1: la cantidad puesta después es lo entregado');
 select pg_temp.version_disco(4, md5('disco')::uuid, 20);
 select is(pg_temp.estado('nueva'), '20/10/0/10/true', 'COT-7: subir la cantidad no cambia lo entregado');
+update folios set version_vigente_id = md5('d2')::uuid where folio = 'SIC805';
+update folios set version_vigente_id = md5('d4')::uuid where folio = 'SIC805';
+select is(pg_temp.estado('nueva'), '20/10/0/10/true', 'COT-8: ir y volver entre versiones no cambia lo entregado');
+insert into entregas (id, folio_id, entregada_en) values (md5('quitada')::uuid, md5('SIC801')::uuid, now());
+update folios set version_vigente_id = md5('SIC801-v1')::uuid where folio = 'SIC801';
+insert into entrega_partidas values (md5('SIC801')::uuid, md5('quitada')::uuid, md5('SIC801flete')::uuid, null);
+select is((select cantidad from entrega_partidas where entrega_id = md5('quitada')::uuid), null,
+  'ENT-7: lo entregado de una partida quitada no se pierde');
 select pg_temp.version_disco(5, null, null);
 select is(pg_temp.estatus('SIC805'), 'Entregado', 'COT-7: volverla nota no esconde lo entregado');
 
@@ -87,11 +102,16 @@ select is((select count(*) from obra_contactos where contacto_id = md5('prueba')
   'COT-2: un contacto está en varias obras');
 select throws_ok($$insert into obra_contactos values (md5('bodega')::uuid, md5('prueba')::uuid)$$,
   '23514', null, 'COT-2: no mezcla contactos de otra empresa');
-select throws_ok($$update versiones set contacto_id = md5('arq')::uuid where id = md5('SIC804-v1')::uuid$$,
+select throws_ok($$insert into versiones (folio_id, numero, empresa_id, contacto_id)
+  values (md5('SIC804')::uuid, 2, md5('ejemplo')::uuid, md5('arq')::uuid)$$,
   '23514', null, 'COT-2: una versión tampoco los mezcla');
 update empresas set unida_a = md5('ejemplo')::uuid where id = md5('demo')::uuid;
 select lives_ok($$insert into obra_contactos values (md5('bodega')::uuid, md5('prueba')::uuid)$$,
   'VEN-6: al unir empresas comparten obras y contactos');
+select throws_ok($$update empresas set unida_a = md5('demo')::uuid where id = md5('ejemplo')::uuid$$,
+  '23514', null, 'VEN-6: dos empresas no se unen en círculo');
+select throws_like($$update obras set empresa_id = md5('modelo')::uuid where id = md5('muestra')::uuid$$,
+  '%ni se reescriben', 'VEN-6: una obra no cambia de empresa');
 select throws_ok($$insert into empresas (nombre) values (' grupo demo ')$$, '23505', null, 'COT-3: no repite una empresa');
 
 -- Entregas: reenviar no duplica, ni se ligan a otro folio
@@ -106,6 +126,7 @@ update partida_precios set unitario = 210
 select is((select antes ->> 'unitario' from cambios where tabla = 'partida_precios'), '200',
   'Un cambio guarda el dato anterior');
 select throws_like($$delete from folios$$, '%nunca se borran%', 'Los datos no se borran');
+select throws_like($$update version_partidas set cantidad = 1$$, '%ni se reescriben', 'COT-7: una versión guardada no se cambia');
 select throws_like($$update costos set unitario_sin_iva = 1$$, '%ni se reescriben', 'CIE-3: un costo se agrega, no se cambia');
 select is_empty($$select tablename from pg_tables t where schemaname = 'public' and not exists (
   select from pg_trigger where tgrelid = format('public.%I', tablename)::regclass and tgname = 'sin_borrar')$$,
@@ -120,6 +141,9 @@ select is_empty($$select tablename from pg_tables where schemaname = 'public' an
   'Todas las tablas tienen seguridad por renglón');
 select is_empty($$select table_name, grantee from information_schema.role_table_grants
   where table_schema = 'public' and grantee in ('anon', 'authenticated')$$, 'La API no da acceso a nada');
+select is_empty($$select table_name from information_schema.role_table_grants
+  where table_schema = 'public' and grantee = 'service_role' and privilege_type in ('DELETE', 'TRUNCATE')$$,
+  'El servidor no puede borrar ni vaciar tablas');
 create function public.nueva() returns int language sql as 'select 1';
 select ok(not has_function_privilege('anon', 'public.nueva()', 'execute')
   and not has_function_privilege('authenticated', 'public.nueva()', 'execute'),

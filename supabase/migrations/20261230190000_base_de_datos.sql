@@ -164,12 +164,13 @@ create table entregas (
   unique (folio_id, id)
 );
 
--- Sin cantidad solo si la partida no la tenía al entregarse: se entregó completa.
+-- Sin cantidad solo si la partida no la tenía al entregarse: se entregó completa. Cero es una
+-- entrega repetida, cuando ya no faltaba nada.
 create table entrega_partidas (
   folio_id uuid not null,
   entrega_id uuid not null,
   partida_id uuid not null,
-  cantidad numeric check (cantidad > 0),
+  cantidad numeric check (cantidad >= 0),
   primary key (entrega_id, partida_id),
   foreign key (folio_id, entrega_id) references entregas (folio_id, id),
   foreign key (folio_id, partida_id) references partidas (folio_id, id)
@@ -183,7 +184,7 @@ create table cancelaciones (
   id uuid primary key default gen_random_uuid(),
   folio_id uuid not null references folios,
   partida_id uuid not null,
-  cantidad numeric check (cantidad > 0),
+  cantidad numeric check (cantidad >= 0),
   creado_en timestamptz not null default now(),
   creado_por uuid default auth.uid() references auth.users,
   reactivada_en timestamptz,
@@ -259,7 +260,7 @@ create table bitacora (
   resuelto_en timestamptz
 );
 
--- Cómo estaba cada dato antes de cambiarlo.
+-- Cómo estaba cada dato antes de cambiarlo. Incluye precios: el operador nunca la lee.
 create table cambios (
   id bigint generated always as identity primary key,
   tabla text not null,
@@ -310,36 +311,23 @@ begin
   end if;
   return new;
 end $$;
-create trigger revisar_cliente before insert or update on versiones
+create trigger revisar_cliente before insert on versiones
   for each row execute function revisar_cliente();
 create trigger revisar_cliente before insert or update on obra_contactos
   for each row execute function revisar_cliente();
 
--- Lo entregado o cancelado "completo" se fija en piezas en cuanto la partida tiene cantidad,
--- para que una versión posterior no lo cambie.
-create function fijar_piezas() returns trigger
+-- Un repetido se une a uno que sigue vigente; así nunca se forma un círculo.
+create function revisar_union() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare vigente boolean;
 begin
-  if tg_table_name = 'version_partidas' then
-    update public.entrega_partidas set cantidad = new.cantidad
-      where partida_id = new.partida_id and cantidad is null;
-    update public.cancelaciones set cantidad = new.cantidad
-      where partida_id = new.partida_id and cantidad is null;
-  else
-    new.cantidad := (
-      select vp.cantidad from public.folios f
-      join public.version_partidas vp on vp.version_id = f.version_vigente_id
-      where f.id = new.folio_id and vp.partida_id = new.partida_id
-    );
+  execute format('select unida_a is null from public.%I where id = $1', tg_table_name)
+    into vigente using new.unida_a;
+  if not vigente then
+    raise exception 'Solo se puede unir a un registro vigente' using errcode = '23514';
   end if;
   return new;
 end $$;
-create trigger fijar_piezas after insert or update on version_partidas
-  for each row when (new.cantidad is not null) execute function fijar_piezas();
-create trigger fijar_piezas before insert on entrega_partidas
-  for each row when (new.cantidad is null) execute function fijar_piezas();
-create trigger fijar_piezas before insert on cancelaciones
-  for each row when (new.cantidad is null) execute function fijar_piezas();
 
 -- Falta = pedido - entregado - cancelado, sobre la versión vigente. Lo entregado de una
 -- partida que ya no está en esa versión se conserva, con pedido en cero.
@@ -390,14 +378,72 @@ select f.id as folio_id, f.folio,
 from folios f left join partidas_estado p on p.folio_id = f.id
 group by f.id;
 
+-- Lo entregado o cancelado sin cantidad se fija en piezas en cuanto la versión vigente la
+-- tiene, para que otra posterior no lo cambie. Las partidas de una versión se guardan antes
+-- de hacerla vigente.
+create function fijar_piezas() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.entrega_partidas e set cantidad = case when n.orden = 1 then n.piezas else 0 end
+  from (
+    select ep.entrega_id, ep.partida_id, row_number() over (partition by ep.partida_id) as orden,
+      pe.entregado - (select coalesce(sum(cantidad), 0) from public.entrega_partidas
+        where partida_id = ep.partida_id) as piezas
+    from public.entrega_partidas ep join public.partidas_estado pe using (partida_id)
+    where ep.folio_id = new.id and ep.cantidad is null and pe.pedido > 0
+  ) n where e.entrega_id = n.entrega_id and e.partida_id = n.partida_id;
+
+  update public.cancelaciones c set cantidad = case when n.orden = 1 then n.piezas else 0 end
+  from (
+    select ca.id, row_number() over (partition by ca.partida_id) as orden,
+      pe.cancelado - (select coalesce(sum(cantidad), 0) from public.cancelaciones
+        where partida_id = ca.partida_id and reactivada_en is null) as piezas
+    from public.cancelaciones ca join public.partidas_estado pe using (partida_id)
+    where ca.folio_id = new.id and ca.cantidad is null and ca.reactivada_en is null
+      and pe.pedido > 0
+  ) n where c.id = n.id;
+  return null;
+end $$;
+create trigger fijar_piezas after update of version_vigente_id on folios
+  for each row execute function fijar_piezas();
+
+-- Al llegar sin cantidad toma lo que falta. No se cancela más de lo que falta; una entrega
+-- de más sí se guarda, porque ya ocurrió.
+create function completar_piezas() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare falta_ahora numeric := (
+  select falta from public.partidas_estado where partida_id = new.partida_id and pedido > 0
+);
+begin
+  if tg_table_name = 'cancelaciones' and new.cantidad > coalesce(falta_ahora, 0) then
+    raise exception 'No se puede cancelar más de lo que falta' using errcode = '23514';
+  end if;
+  new.cantidad := coalesce(new.cantidad, falta_ahora);
+  return new;
+end $$;
+create trigger completar_piezas before insert on entrega_partidas
+  for each row execute function completar_piezas();
+create trigger completar_piezas before insert on cancelaciones
+  for each row execute function completar_piezas();
+
+-- Una obra o un contacto no cambia de empresa.
+create trigger misma_empresa before update of empresa_id on obras
+  for each row when (old.empresa_id <> new.empresa_id) execute function impedir();
+create trigger misma_empresa before update of empresa_id on contactos
+  for each row when (old.empresa_id <> new.empresa_id) execute function impedir();
+
 do $$
 declare t text;
 begin
+  foreach t in array array['empresas', 'obras', 'contactos', 'productos'] loop
+    execute format('create trigger revisar_union before insert or update of unida_a on public.%I
+      for each row when (new.unida_a is not null) execute function public.revisar_union()', t);
+  end loop;
   for t in select tablename from pg_tables where schemaname = 'public' loop
     execute format('alter table public.%I enable row level security', t);
     execute format('create trigger sin_borrar before delete on public.%I
       for each statement execute function public.impedir()', t);
-    if t in ('costos', 'maquinaria_estatus', 'cambios') then
+    if t in ('versiones', 'version_partidas', 'costos', 'maquinaria_estatus', 'cambios') then
       execute format('create trigger sin_cambiar before update on public.%I
         for each statement execute function public.impedir()', t);
     elsif t <> 'bitacora' then
@@ -408,9 +454,13 @@ begin
   end loop;
 end $$;
 
-revoke all on all tables in schema public from anon, authenticated;
-alter default privileges in schema public revoke all on tables from anon, authenticated;
-revoke execute on function guardar_cambio(), impedir(), empresa_vigente(uuid), revisar_cliente(), fijar_piezas()
+-- El servidor lee, agrega y cambia; nada más.
+revoke all on all tables in schema public from anon, authenticated, service_role;
+grant select, insert, update on all tables in schema public to service_role;
+alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges in schema public grant select, insert, update on tables to service_role;
+revoke execute on function guardar_cambio(), impedir(), empresa_vigente(uuid), revisar_cliente(),
+  revisar_union(), fijar_piezas(), completar_piezas()
   from public, anon, authenticated;
 -- Quitar el permiso a "public" solo funciona sin indicar el esquema.
 alter default privileges in schema public revoke execute on functions from anon, authenticated;
