@@ -32,6 +32,19 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 
 Lo que aparezca fuera del ticket se vuelve otro ticket.
 
+## Correr y probar
+
+Requiere Flutter 3.50.4 (la versión se fija en `pubspec.yaml`), con Android Studio, Xcode o Visual Studio según el sistema.
+
+- **Preparar:** `flutter pub get`
+- **Abrir:** `flutter run -d macos`, `-d windows` o `-d <id>`; `flutter devices` lista los equipos y emuladores.
+- **Antes de subir:** `dart format .`, `flutter analyze` y `flutter test`.
+- **Probar que abre:** `flutter test integration_test -d <equipo>`
+
+En GitHub, "Revisión" corre en cada PR. "Plataformas" abre la app en Android, Mac y Windows y compila la de iPhone, solo si cambian dependencias o carpetas de plataforma; también se lanza a mano.
+
+El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`.
+
 ## Features nuevos
 
 Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando él aprueba la anterior.
