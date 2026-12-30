@@ -2,3 +2,6 @@ project_id = "sicam-app"
 
 [functions.cotizacion-pdf]
 verify_jwt = true
+
+[functions.medir-pdf]
+verify_jwt = false
