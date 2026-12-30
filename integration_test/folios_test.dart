@@ -86,7 +86,6 @@ void main() {
     expect(find.text('SIC801'), findsNothing);
 
     await tocar(tester, find.text('Todos'));
-    await tester.enterText(find.byType(TextField), 'sic80');
     await esperar(tester, find.text('SIC803'));
     // Una ventana baja, para que la lista no quepa.
     await tester.binding.setSurfaceSize(const Size(1280, 340));
