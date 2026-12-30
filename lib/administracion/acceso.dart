@@ -100,7 +100,8 @@ class _AccesoState extends State<Acceso> {
           await _sesion.signOut();
         }
       }
-    } catch (error) {
+    } catch (error, pila) {
+      debugPrint('$error\n$pila');
       aviso ??= _motivo(error);
     }
     if (!mounted) return;
