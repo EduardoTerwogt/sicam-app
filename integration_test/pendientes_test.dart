@@ -1,15 +1,33 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/main.dart' as app;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
 
-/// Cierra la app y la abre otra vez, leyendo la sesión guardada en el equipo.
+String _vencer(String llave) {
+  final [inicio, datos, firma] = llave.split('.');
+  final contenido = jsonDecode(
+    utf8.decode(base64Url.decode(base64Url.normalize(datos))),
+  ) as Map<String, dynamic>;
+  contenido['exp'] = 1700000000;
+  final vencida = base64Url.encode(utf8.encode(jsonEncode(contenido)));
+  return '$inicio.${vencida.replaceAll('=', '')}.$firma';
+}
+
+/// Cierra la app y la abre al otro día: la sesión se lee del equipo y ya venció.
 Future<void> _reabrir(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
   await Supabase.instance.dispose();
+  final equipo = await SharedPreferences.getInstance();
+  final clave = equipo.getKeys().singleWhere((c) => c.endsWith('auth-token'));
+  final sesion = jsonDecode(equipo.getString(clave)!) as Map<String, dynamic>;
+  sesion['access_token'] = _vencer(sesion['access_token'] as String);
+  await equipo.setString(clave, jsonEncode(sesion));
   app.main();
   await tester.pump();
 }
@@ -26,7 +44,7 @@ void main() {
     sinSenal = true;
     await _reabrir(tester);
     await esperar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
-    await esperar(tester, find.textContaining('Sin señal · Actualizado'));
+    await esperar(tester, find.textContaining('Sin señal · Datos de'));
     expect(find.text('En parte'), findsOneWidget);
     // Entregado y cancelado no están pendientes.
     expect(find.textContaining('SIC803'), findsNothing);
@@ -45,8 +63,10 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Lo que quedó en el equipo: historial, proveedores y maquinaria, sin precios.
-    final (guardado, _) = (await baseLocal.leerCopia())!;
+    // Lo que quedó en el archivo: historial, proveedores y maquinaria, sin precios.
+    final archivo = BaseLocal();
+    addTearDown(archivo.close);
+    final (guardado, _) = (await archivo.leerCopia())!;
     expect(guardado, contains('SR. RECIBE'));
     expect(guardado, contains('PROVEEDOR DE PRUEBA'));
     expect(guardado, contains('MAQUINARIA'));

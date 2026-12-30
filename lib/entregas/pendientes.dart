@@ -38,9 +38,11 @@ class _PendientesState extends State<Pendientes> {
               ?.where((f) => f.pendientes.isNotEmpty)
               .toList();
           if (folios == null) return _sinCopia();
-          final elegido = ancha
-              ? _buscar(folios, _elegido) ?? folios.firstOrNull
-              : null;
+          final elegido = !ancha
+              ? null
+              : _elegido == null
+              ? folios.firstOrNull
+              : _buscar(folios, _elegido);
           final lista = RefreshIndicator(
             onRefresh: _copia.actualizar,
             child: ListView(
@@ -55,12 +57,17 @@ class _PendientesState extends State<Pendientes> {
               ],
             ),
           );
-          if (elegido == null) return lista;
+          if (!ancha || folios.isEmpty) return lista;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: lista),
-              SizedBox(width: 400, child: _Detalle(elegido)),
+              SizedBox(
+                width: 400,
+                child: elegido == null
+                    ? const _TodoEntregado()
+                    : _Detalle(elegido, key: ValueKey(elegido.folio)),
+              ),
             ],
           );
         },
@@ -165,7 +172,7 @@ class _Aviso extends StatelessWidget {
             const Icon(Icons.cloud_off, size: 18, color: textoSuave),
             Expanded(
               child: Text(
-                '$aviso · Actualizado ${_hora(copia.recibida!)}',
+                '$aviso · Datos de ${_hora(copia.recibida!)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -204,7 +211,7 @@ class _TodoEntregado extends StatelessWidget {
 }
 
 class _Detalle extends StatelessWidget {
-  const _Detalle(this.folio);
+  const _Detalle(this.folio, {super.key});
 
   final Folio folio;
 

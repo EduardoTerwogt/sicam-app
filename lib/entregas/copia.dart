@@ -32,7 +32,7 @@ class BaseLocal extends GeneratedDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (_) => customStatement(
       // Un solo renglón: lo último que mandó el servidor.
-      'create table copia (id integer primary key check (id = 1), '
+      'create table if not exists copia (id integer primary key check (id = 1), '
       'datos text not null, recibida_en integer not null)',
     ),
   );
@@ -112,12 +112,13 @@ Future<Map<String, dynamic>?> _pedirAlServidor(String? huella) => Supabase
 class Copia extends ChangeNotifier {
   Copia({BaseLocal? base, this.pedir = _pedirAlServidor})
     : _base = base ?? baseLocal {
-    _vida = AppLifecycleListener(onShow: actualizar, onHide: _pausar);
+    _vida = AppLifecycleListener(onShow: _volver, onHide: _pausar);
     _abrir();
   }
 
   static const _siFalla = Duration(seconds: 10);
   static const _siLlega = Duration(minutes: 5);
+  static const _actualizando = 'Actualizando';
 
   final BaseLocal _base;
 
@@ -135,12 +136,13 @@ class Copia extends ChangeNotifier {
   List<Folio>? folios;
   DateTime? recibida;
 
-  /// Por qué lo que se ve puede no ser lo último.
+  /// Por qué lo que se ve puede no ser lo último. Nulo si el servidor ya lo confirmó.
   String? aviso;
 
   Future<void> _abrir() async {
     try {
       if (await _base.leerCopia() case (final datos, final cuando)?) {
+        aviso = _actualizando;
         _mostrar(jsonDecode(datos) as Map<String, dynamic>, cuando);
       }
     } catch (error, pila) {
@@ -151,10 +153,8 @@ class Copia extends ChangeNotifier {
   }
 
   /// Si ya se está actualizando, espera a esa misma vez.
-  Future<void> actualizar() {
-    _oculta = false;
-    return _enCurso ??= _actualizar().whenComplete(() => _enCurso = null);
-  }
+  Future<void> actualizar() =>
+      _enCurso ??= _actualizar().whenComplete(() => _enCurso = null);
 
   Future<void> _actualizar() async {
     _siguiente?.cancel();
@@ -162,6 +162,7 @@ class Copia extends ChangeNotifier {
     String? falla;
     try {
       final datos = await pedir(_huella);
+      if (_cerrada) return; // Otra ya guarda lo suyo.
       llego = true;
       final ahora = DateTime.now();
       if (datos != null) _mostrar(datos, ahora);
@@ -192,6 +193,17 @@ class Copia extends ChangeNotifier {
     _huella = datos['huella'] as String;
     recibida = cuando;
     if (!_cerrada) notifyListeners();
+  }
+
+  void _volver() {
+    _oculta = false;
+    // Pudo pasar horas cerrada: no es lo último hasta que el servidor conteste.
+    if (recibida case final cuando?
+        when DateTime.now().difference(cuando) > _siLlega) {
+      aviso ??= _actualizando;
+      notifyListeners();
+    }
+    actualizar();
   }
 
   void _pausar() {

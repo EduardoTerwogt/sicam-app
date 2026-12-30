@@ -122,4 +122,41 @@ void main() {
     expect(copia.folios, isNull);
     expect(copia.aviso, 'Sin señal');
   });
+
+  test('ENT-7: lo guardado no parece reciente mientras no contesta', () async {
+    await abrir((_) async => _datos('SIC802'));
+    final respuesta = Completer<Map<String, dynamic>?>();
+    final copia = Copia(base: base, pedir: (_) => respuesta.future);
+    addTearDown(copia.dispose);
+    await pumpEventQueue();
+    expect(_pendientes(copia).single.folio, 'SIC802');
+    expect(copia.aviso, 'Actualizando');
+    respuesta.complete(null);
+    await copia.actualizar();
+    expect(copia.aviso, isNull);
+  });
+
+  test('ENT-7: si no se pudo guardar lo dice, y vuelve a pedir todo', () async {
+    final huellas = <String?>[];
+    final copia = await abrir((huella) async {
+      huellas.add(huella);
+      await base.customStatement('drop table if exists copia');
+      return _datos('SIC802');
+    });
+    expect(copia.aviso, 'No se pudo guardar en este equipo');
+    expect(_pendientes(copia).single.folio, 'SIC802');
+    await copia.actualizar();
+    expect(huellas, everyElement(isNull));
+  });
+
+  test('ENT-7: una copia ya cerrada no escribe sobre la nueva', () async {
+    final tarde = Completer<Map<String, dynamic>?>();
+    final cerrada = Copia(base: base, pedir: (_) => tarde.future);
+    await pumpEventQueue();
+    cerrada.dispose();
+    await abrir((_) async => _datos('SIC803'));
+    tarde.complete(_datos('SIC802'));
+    await pumpEventQueue();
+    expect((await base.leerCopia())!.$1, contains('SIC803'));
+  });
 }

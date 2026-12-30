@@ -68,6 +68,7 @@ class _AccesoState extends State<Acceso> {
   final _usuario = TextEditingController();
   final _contrasena = TextEditingController();
   StreamSubscription<AuthState>? _cambios;
+  Timer? _otraVez;
   bool _cargando = false;
   String? _permiso;
   String? _aviso;
@@ -83,6 +84,7 @@ class _AccesoState extends State<Acceso> {
   @override
   void dispose() {
     _cambios?.cancel();
+    _otraVez?.cancel();
     _usuario.dispose();
     _contrasena.dispose();
     super.dispose();
@@ -132,6 +134,11 @@ class _AccesoState extends State<Acceso> {
       permiso = await _pedirPermiso();
     } catch (error, pila) {
       debugPrint('Confirmar permiso: $error\n$pila');
+      // Hasta que la base conteste.
+      _otraVez?.cancel();
+      if (mounted && _permiso != null) {
+        _otraVez = Timer(const Duration(seconds: 30), _confirmar);
+      }
       return;
     }
     // Quizá ya salió, o entró alguien más.
@@ -181,6 +188,7 @@ class _AccesoState extends State<Acceso> {
 
   /// Si cambia, cierra lo que se haya abierto con el anterior.
   void _ponerPermiso(String? permiso) {
+    _otraVez?.cancel();
     if (permiso != _permiso) {
       Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
     }
@@ -195,7 +203,7 @@ class _AccesoState extends State<Acceso> {
         _permiso == null) {
       _intentar(() async {});
     }
-    // Pasa al volver la señal y cada hora.
+    // Cada hora.
     if (cambio.event == AuthChangeEvent.tokenRefreshed && _permiso != null) {
       _confirmar();
     }
