@@ -92,6 +92,9 @@ final estilo = ThemeData(
   ),
 );
 
+/// Para acciones discretas, como "Editar".
+final botonSinFondo = TextButton.styleFrom(backgroundColor: Colors.transparent);
+
 class Logo extends StatelessWidget {
   const Logo(this.lado, {super.key});
 
