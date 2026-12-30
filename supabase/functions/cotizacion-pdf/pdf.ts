@@ -66,7 +66,9 @@ function renglones(texto: string, fuente: PDFFont, ancho: number): string[] {
   return salida;
 }
 
-export async function crearPdf(c: Cotizacion): Promise<Uint8Array> {
+export async function crearPdf(
+  c: Cotizacion,
+): Promise<Uint8Array<ArrayBuffer>> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const normal = await doc.embedFont(NORMAL, { subset: true });
@@ -265,5 +267,5 @@ export async function crearPdf(c: Cotizacion): Promise<Uint8Array> {
       })
     );
   }
-  return doc.save();
+  return await doc.save() as Uint8Array<ArrayBuffer>;
 }
