@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -430,7 +431,7 @@ class _CotizarState extends State<Cotizar> {
 
   Widget _enPasos() => Column(
     children: [
-      _Pasos(actual: _paso, alTocar: _irA),
+      Pasos(_pasos, actual: _paso, alTocar: _irA),
       Expanded(
         child: ListView(
           key: ValueKey(_paso), // Cada paso empieza arriba.
@@ -539,9 +540,16 @@ Renglon _renglonDe(Elegido elegido, {double? cantidad}) => Renglon(
   precio: elegido.precio,
 );
 
-class _Pasos extends StatelessWidget {
-  const _Pasos({required this.actual, required this.alTocar});
+/// En qué paso va una captura. Tocar uno lleva a él.
+class Pasos extends StatelessWidget {
+  const Pasos(
+    this.nombres, {
+    super.key,
+    required this.actual,
+    required this.alTocar,
+  });
 
+  final List<String> nombres;
   final int actual;
   final ValueChanged<int> alTocar;
 
@@ -553,7 +561,7 @@ class _Pasos extends StatelessWidget {
     ),
     child: Row(
       children: [
-        for (final (i, nombre) in _pasos.indexed)
+        for (final (i, nombre) in nombres.indexed)
           Expanded(
             child: Semantics(
               selected: i == actual,
@@ -770,11 +778,6 @@ class _TarjetaRenglon extends StatelessWidget {
   final VoidCallback alTocar;
   final VoidCallback alQuitar;
 
-  void _sumar(double piezas) => cotizacion.cambiar(() {
-    final nueva = (renglon.cantidad ?? 0) + piezas;
-    if (nueva > 0) renglon.cantidad = nueva;
-  });
-
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
@@ -819,37 +822,10 @@ class _TarjetaRenglon extends StatelessWidget {
               child: Row(
                 spacing: 10,
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: grisClaro,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Menos',
-                          icon: const Icon(Icons.remove, size: 18),
-                          onPressed: () => _sumar(-1),
-                        ),
-                        SizedBox(
-                          width: 48,
-                          child: CampoNumero(
-                            'Cantidad',
-                            valor: renglon.cantidad,
-                            alineado: TextAlign.center,
-                            decoracion: _sinBorde(),
-                            alCambiar: (valor) => cotizacion.cambiar(
-                              () => renglon.cantidad = valor,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Más',
-                          icon: const Icon(Icons.add, size: 18),
-                          onPressed: () => _sumar(1),
-                        ),
-                      ],
-                    ),
+                  Piezas(
+                    renglon.cantidad,
+                    alCambiar: (valor) =>
+                        cotizacion.cambiar(() => renglon.cantidad = valor),
                   ),
                   Expanded(
                     child: CampoNumero(
@@ -879,6 +855,59 @@ class _TarjetaRenglon extends StatelessWidget {
           ],
         ],
       ),
+    ),
+  );
+}
+
+/// Cuántas piezas: se escriben o se cambian de una en una.
+class Piezas extends StatelessWidget {
+  const Piezas(
+    this.valor, {
+    super.key,
+    required this.alCambiar,
+    this.maximo = 999999999,
+  });
+
+  final double? valor;
+  final ValueChanged<double?> alCambiar;
+  final double maximo;
+
+  void _sumar(double piezas) {
+    final nueva = (valor ?? 0) + piezas;
+    if (nueva > 0) alCambiar(min(nueva, maximo));
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: grisClaro,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Menos',
+          icon: const Icon(Icons.remove, size: 18),
+          onPressed: () => _sumar(-1),
+        ),
+        SizedBox(
+          width: 48,
+          child: CampoNumero(
+            'Cantidad',
+            valor: valor,
+            maximo: maximo,
+            alineado: TextAlign.center,
+            decoracion: _sinBorde(),
+            alCambiar: alCambiar,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Más',
+          icon: const Icon(Icons.add, size: 18),
+          onPressed: () => _sumar(1),
+        ),
+      ],
     ),
   );
 }

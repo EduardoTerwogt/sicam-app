@@ -26,16 +26,26 @@ class BaseLocal extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (_) => customStatement(
-      // Un solo renglón: lo último que mandó el servidor.
+    onCreate: (_) => _crearTablas(),
+    onUpgrade: (_, _, _) => _crearTablas(),
+  );
+
+  Future<void> _crearTablas() async {
+    // Un solo renglón: lo último que mandó el servidor.
+    await customStatement(
       'create table if not exists copia (id integer primary key check (id = 1), '
       'datos text not null, recibida_en integer not null)',
-    ),
-  );
+    );
+    // Lo que se está capturando: un renglón con lo escrito y uno por foto.
+    await customStatement(
+      'create table if not exists borradores (de text not null, parte text not null, '
+      'contenido blob not null, primary key (de, parte))',
+    );
+  }
 
   Future<(String, DateTime)?> leerCopia() async {
     final fila = await customSelect('select datos, recibida_en from copia')
@@ -58,6 +68,24 @@ class BaseLocal extends GeneratedDatabase {
             hora,
           ]);
   }
+
+  Future<Map<String, Uint8List>> leerBorrador(String de) async => {
+    for (final fila in await customSelect(
+      'select parte, contenido from borradores where de = ?',
+      variables: [Variable(de)],
+    ).get())
+      fila.read<String>('parte'): fila.read<Uint8List>('contenido'),
+  };
+
+  Future<void> guardarBorrador(String de, String parte, Uint8List contenido) =>
+      customStatement('insert or replace into borradores values (?, ?, ?)', [
+        de,
+        parte,
+        contenido,
+      ]);
+
+  Future<void> quitarBorrador(String de) =>
+      customStatement('delete from borradores where de = ?', [de]);
 }
 
 /// Una sola abierta por equipo.
@@ -66,10 +94,12 @@ final baseLocal = BaseLocal();
 /// Un producto de un folio y lo que falta de él.
 class Partida {
   Partida(Map<String, dynamic> datos)
-    : descripcion = datos['descripcion'] as String,
+    : id = datos['id'] as String,
+      descripcion = datos['descripcion'] as String,
       falta = datos['falta'] as num?,
       pendiente = datos['pendiente'] as bool;
 
+  final String id;
   final String descripcion;
 
   /// Nulo si se pidió sin cantidad.
@@ -88,7 +118,11 @@ class Folio {
       partidas = [
         for (final p in datos['partidas'] as List)
           Partida(p as Map<String, dynamic>),
-      ];
+      ],
+      entregas = {
+        for (final e in datos['entregas'] as List)
+          ((e as Map)['id'] as String).replaceAll('-', ''),
+      };
 
   final String folio;
   final String estatus;
@@ -97,6 +131,9 @@ class Folio {
   final String? contacto;
   final String? telefono;
   final List<Partida> partidas;
+
+  /// Las claves de las que ya tiene el servidor.
+  final Set<String> entregas;
 
   List<Partida> get pendientes => partidas.where((p) => p.pendiente).toList();
 }
@@ -111,7 +148,7 @@ Future<Map<String, dynamic>?> _pedirAlServidor(String? huella) => Supabase
 /// lo del servidor al abrir, al volver a la app y al volver la señal.
 class Copia extends ChangeNotifier {
   Copia({BaseLocal? base, this.pedir = _pedirAlServidor})
-    : _base = base ?? baseLocal {
+    : base = base ?? baseLocal {
     _vida = AppLifecycleListener(onShow: _volver, onHide: _pausar);
     _abrir();
   }
@@ -120,7 +157,7 @@ class Copia extends ChangeNotifier {
   static const _siLlega = Duration(minutes: 5);
   static const _actualizando = 'Actualizando';
 
-  final BaseLocal _base;
+  final BaseLocal base;
 
   /// Recibe la huella de lo que ya se tiene; regresa nulo si no ha cambiado.
   final Future<Map<String, dynamic>?> Function(String? huella) pedir;
@@ -141,7 +178,7 @@ class Copia extends ChangeNotifier {
 
   Future<void> _abrir() async {
     try {
-      if (await _base.leerCopia() case (final datos, final cuando)?) {
+      if (await base.leerCopia() case (final datos, final cuando)?) {
         aviso = _actualizando;
         _mostrar(jsonDecode(datos) as Map<String, dynamic>, cuando);
       }
@@ -168,7 +205,7 @@ class Copia extends ChangeNotifier {
       if (datos != null) _mostrar(datos, ahora);
       recibida = ahora;
       falla = 'No se pudo guardar en este equipo';
-      await _base.guardarCopia(datos == null ? null : jsonEncode(datos), ahora);
+      await base.guardarCopia(datos == null ? null : jsonEncode(datos), ahora);
       falla = null;
     } catch (error, pila) {
       debugPrint('Actualizar la copia: $error\n$pila');

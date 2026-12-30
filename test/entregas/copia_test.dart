@@ -17,9 +17,15 @@ Map<String, dynamic> _datos(String folio) => {
       'contacto': null,
       'telefono': null,
       'partidas': [
-        {'descripcion': 'PALA', 'falta': 4, 'pendiente': true},
-        {'descripcion': 'FLETE', 'falta': null, 'pendiente': false},
+        {'id': 'pala', 'descripcion': 'PALA', 'falta': 4, 'pendiente': true},
+        {
+          'id': 'flete',
+          'descripcion': 'FLETE',
+          'falta': null,
+          'pendiente': false,
+        },
       ],
+      'entregas': <Object>[],
     },
     {
       'folio': 'SIC001',
@@ -29,8 +35,9 @@ Map<String, dynamic> _datos(String folio) => {
       'contacto': null,
       'telefono': null,
       'partidas': [
-        {'descripcion': 'PALA', 'falta': 0, 'pendiente': false},
+        {'id': 'pala', 'descripcion': 'PALA', 'falta': 0, 'pendiente': false},
       ],
+      'entregas': <Object>[],
     },
   ],
 };

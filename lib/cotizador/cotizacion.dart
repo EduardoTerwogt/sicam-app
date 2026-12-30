@@ -57,6 +57,12 @@ class Renglon {
       Partida(cantidad: cantidad, precio: precio, costoSinIva: costo);
 }
 
+/// Una clave única, creada en el equipo.
+String nuevaClave() => [
+  for (var i = 0; i < 16; i++)
+    Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+].join();
+
 /// Lo capturado de una cotización. Avisa a la pantalla con cada cambio.
 class Cotizacion extends ChangeNotifier {
   Cotizacion();
@@ -104,10 +110,7 @@ class Cotizacion extends ChangeNotifier {
   }
 
   /// Identifica el envío: repetirlo con la misma clave no crea otro folio.
-  String clave = [
-    for (var i = 0; i < 16; i++)
-      Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ].join();
+  String clave = nuevaClave();
 
   String _empresa = '';
 
