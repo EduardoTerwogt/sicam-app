@@ -1,13 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
-import 'package:sicam/main.dart' as app;
+
+import 'apoyo.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-
-  testWidgets('la app abre en el equipo', (tester) async {
-    app.main();
-    await tester.pumpAndSettle();
+  prueba('#45 la app abre y se conecta a la base', (tester) async {
     expect(find.text('SICAM'), findsOneWidget);
+    await esperar(tester, find.text('Conectado'));
   });
 }

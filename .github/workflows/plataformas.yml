@@ -1,8 +1,8 @@
 name: Plataformas
 
-# Abre la app en cada sistema. Mac y Windows gastan más minutos gratuitos de
-# GitHub, por eso solo corre cuando cambia algo que puede romper la compilación
-# y el PR ya no es borrador.
+# Todas las pruebas en cada sistema. Mac y Windows gastan más minutos gratuitos de
+# GitHub: se lanza a mano al cerrar cada etapa, y solo corre por su cuenta cuando
+# cambia algo que puede romper la compilación y el PR ya no es borrador.
 on:
   workflow_dispatch:
   pull_request:
@@ -14,8 +14,6 @@ on:
       - ios/**
       - macos/**
       - windows/**
-      - integration_test/**
-      - test_driver/**
       - .github/workflows/plataformas.yml
 
 permissions:
@@ -46,10 +44,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
           df -h / "$ANDROID_HOME"
       # Se compila antes de encender el emulador: juntos no caben en la memoria del equipo.
-      # A diferencia de Mac y Windows, Android solo corre este archivo de integration_test.
-      - name: Compilar la prueba
+      - name: Compilar las pruebas
         run: |
-          flutter build apk --debug --target-platform android-x64 --target integration_test/abre_test.dart
+          ./probar.sh compilar-android
           android/gradlew --stop
       - name: Permitir aceleración del emulador
         run: |
@@ -62,11 +59,13 @@ jobs:
           arch: x86_64
           target: aosp_atd # Imagen para pruebas, sin apps de Google: con ellas el emulador se saturaba y perdía la conexión.
           script: >-
-            flutter drive -d emulator-5554
-            --driver test_driver/integration_test.dart
-            --target integration_test/abre_test.dart
-            --use-application-binary build/app/outputs/flutter-apk/app-debug.apk
-            || { adb logcat -d '*:W' | tail -n 300; exit 1; }
+            timeout 8m ./probar.sh emulator-5554
+            || { adb forward --list; adb reverse --list; adb logcat -d '*:W' | tail -n 300; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: capturas-android
+          path: build/capturas
 
   apple:
     name: Mac y iPhone
@@ -80,7 +79,12 @@ jobs:
         with:
           flutter-version-file: pubspec.yaml
           cache: true
-      - run: flutter test integration_test -d macos
+      - run: ./probar.sh macos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: capturas-mac
+          path: build/capturas
       - run: flutter build ios --simulator --debug
 
   windows:
@@ -95,4 +99,14 @@ jobs:
         with:
           flutter-version-file: pubspec.yaml
           cache: true
-      - run: flutter test integration_test -d windows
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          additional-packages: npm
+      - run: ./probar.sh windows
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: capturas-windows
+          path: build/capturas

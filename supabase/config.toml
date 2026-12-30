@@ -1,4 +1,7 @@
 project_id = "sicam-app"
 
+[api]
+port = 54321 # Fijo, para compilar la app de prueba antes de encender la base.
+
 [functions.cotizacion-pdf]
 verify_jwt = true

@@ -2,6 +2,7 @@ name: Servidor
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: [supabase/**, .github/workflows/servidor.yml]
 
 permissions:
@@ -14,6 +15,7 @@ concurrency:
 jobs:
   funciones:
     name: Funciones de Supabase
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -31,6 +33,7 @@ jobs:
 
   base:
     name: Base de datos
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
