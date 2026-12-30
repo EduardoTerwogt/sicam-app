@@ -26,12 +26,10 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 
 1. Lee el ticket y las historias que cita. Si algo contradice el PRD o el TRD, pregunta antes de programar.
 2. Trabaja en una rama y abre un PR en borrador con `Closes #N`: eso mueve el ticket a "In progress".
-3. Programa con la habilidad `ponytail`: lo más simple que funcione, sin recortar validaciones, seguridad ni pruebas. Prueba lo que pide "Listo cuando" y deja la evidencia en el PR.
-4. Pasa `/simplify` y pide una revisión a una sesión que no haya escrito el código (`/code-review`).
-5. Con la revisión automática en verde, los hallazgos resueltos y la evidencia completa, integra tú el PR. Lalo dio permiso permanente: no se lo pidas. Al integrarse, el ticket se cierra solo.
+3. Prueba primero lo que pide "Listo cuando" y deja la evidencia en el PR.
+4. Pide una revisión a una sesión que no haya escrito el código (`/code-review`).
+5. Se integra con la revisión automática en verde y los hallazgos resueltos. Al integrarse, el ticket se cierra solo.
 6. Si paras a la mitad, sube la rama y deja en el ticket una nota: qué quedó, qué falta y qué sigue.
-
-Responde en el chat con la habilidad `caveman`: breve y sin relleno. Documentos, tickets, PR y mensajes a Lalo van en frases completas. Si una habilidad no está en tu cuenta, sigue lo que dice aquí.
 
 Lo que aparezca fuera del ticket se vuelve otro ticket.
 
@@ -47,3 +45,4 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - Los datos nunca se borran; los archivos, solo cuando ya se comprobó su copia en Drive.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
 - Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
+- `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` es solo para el chat: documentos, tickets, PR y mensajes a Lalo van en frases completas.
