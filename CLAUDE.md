@@ -1,15 +1,21 @@
 # SICAM
 
-App única de cotizaciones y entregas para Android, Mac y Windows; iPhone es el segundo paso.
+App única de cotizaciones y entregas para Android, Mac y Windows; iPhone se publica al final.
 
 ## Dónde está cada cosa
 
 - **Qué hace la app:** [PRD](https://app.notion.com/p/446439543d00816c8de4e2d44d58bb23)
 - **Cómo se construye:** [TRD](https://app.notion.com/p/446439543d0081d898c2e35a28f10dca)
 - **Cómo se ve:** [guía de pantallas](https://app.notion.com/p/446439543d0081c1b61dfb79d7583820)
-- **Qué sigue y cómo va:** los tickets de este repositorio, por hito, y el Project [SICAM](https://github.com/users/EduardoTerwogt/projects/3)
+- **Qué sigue y cómo va:** los tickets de este repositorio, por etapa, y el Project [SICAM](https://github.com/users/EduardoTerwogt/projects/3)
 
 El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap.
+
+## Orden
+
+Réplica de lo que hoy funciona (etapas 1 a 3), mejoras acordadas (4), prueba completa (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android y iPhone, con los pagos (8). El equipo sigue con las apps actuales hasta el lanzamiento.
+
+Cada etapa es un hito y cada título empieza con su lugar: `3.5` es el quinto ticket de la etapa 3. El número con `#` no indica orden. Un ticket nuevo lleva hito y lugar.
 
 ## Quién hace qué
 
@@ -19,7 +25,7 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 ## Retomar el trabajo
 
 1. Si hay un PR abierto, sigue ese ticket: lee su última nota.
-2. Si no, toma el ticket abierto de menor número cuyo "Depende de" esté cerrado y que no tenga la etiqueta `futuro`.
+2. Si no, toma el ticket abierto con el lugar más bajo cuyo "Depende de" esté cerrado y que no tenga la etiqueta `futuro`.
 3. Los de `necesita a Lalo` requieren algo suyo: pídeselo y avanza con otro.
 
 ## Cada ticket
@@ -42,7 +48,7 @@ Requiere la versión de Flutter fijada en `pubspec.yaml`, con Android Studio, Xc
 - **Antes de subir:** `dart format .`, `flutter analyze` y `flutter test`.
 - **Probar como una persona:** `./probar.sh` crea una base temporal, corre todo `integration_test/` en Linux y la borra. `./probar.sh macos` usa otro equipo y `./probar.sh linux <archivo>`, solo esas pruebas. Si algo falla, la captura queda en `build/capturas/`; en GitHub, al final de la corrida.
 
-En GitHub nada corre en borradores ni si solo cambia documentación. "Revisión" corre todas las pruebas en Linux. "Plataformas" las corre en Android, Mac y Windows y compila la de iPhone: a mano al cerrar cada etapa, o sola si cambian dependencias o carpetas de plataforma.
+En GitHub nada corre en borradores ni si solo cambia documentación, salvo "Freno", que corre cuando cambian las migraciones. "Revisión" corre todas las pruebas en Linux. "Plataformas" las corre en Android, Mac y Windows y compila la de iPhone: a mano al cerrar cada etapa, o sola si cambian dependencias o carpetas de plataforma.
 
 El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`.
 
@@ -87,7 +93,10 @@ Entrevista a Lalo, PRD, TRD y tickets, en ese orden. Cada etapa empieza cuando �
 - Un error se arregla desde su causa, no con un parche.
 - Una prueba no se cambia solo para que pase; se cambia si cambió lo que la app debe hacer.
 - Todo cambio a la base de datos es una migración numerada en `supabase/migrations/`. La que ya se aplicó no se edita: se agrega otra.
-- `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar datos en la base. No se quita ni se rodea.
+- Los dos frenos de borrado no se quitan ni se rodean:
+  - **En GitHub:** "Freno" pone en rojo el PR cuyas migraciones borran datos. Claude le explica a Lalo qué se borraría y le da el enlace y el texto exacto que muestra la revisión; Lalo lo escribe él mismo como comentario en el PR. Después Claude repite la revisión. Claude nunca escribe ese comentario, tampoco desde el navegador o la terminal de Lalo.
+  - **En la computadora:** `.claude/hooks/freno_borrado.py` pide confirmación antes de borrar. En los hilos en la nube no corre: ahí, todo borrado fuera de una migración necesita antes el sí de Lalo.
+  - **Lo que no detectan:** cambios que sobrescriben datos en masa y SQL armado por partes. Claude pide el sí de Lalo por su cuenta. GitHub tampoco impide integrar en rojo: no se hace.
 - Ningún documento pasa de 2 páginas; lo ideal es menos. Al cambiar algo, se corrige en todos lados y no quedan restos.
 - Publicar en producción o pagar algo requiere el sí de Lalo. Al terminar el ticket #30 se le muestra la app completa antes de seguir.
-- `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` es solo para el chat: documentos, tickets, PR y mensajes a Lalo van en frases completas.
+- `ponytail` no recorta validaciones, seguridad ni pruebas. `caveman` acorta todo: chat, tickets, PR y documentos, sin perder criterios, negaciones ni detalles. A Lalo se le escribe breve, en frases completas.

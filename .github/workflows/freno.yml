@@ -1,0 +1,25 @@
+name: Freno
+
+# Corre también en borradores: tarda segundos y así el sí de Lalo se pide a tiempo.
+on:
+  pull_request:
+    paths: [supabase/migrations/**, .claude/hooks/**, .github/workflows/freno.yml]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  borrado:
+    name: Borrado de datos
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - run: python3 .claude/hooks/prueba_freno.py
+      - run: python3 .claude/hooks/freno_pr.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
