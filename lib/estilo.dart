@@ -19,8 +19,17 @@ OutlineInputBorder _borde(Color color) => OutlineInputBorder(
   borderSide: BorderSide(color: color),
 );
 
+// Un botón no hereda la letra del tema.
+const _textoBoton = TextStyle(
+  fontFamily: 'Roboto',
+  fontSize: 15,
+  fontWeight: FontWeight.w500,
+);
+
 final estilo = ThemeData(
   fontFamily: 'Roboto',
+  // En escritorio los botones también miden 48.
+  visualDensity: VisualDensity.standard,
   scaffoldBackgroundColor: fondo,
   colorScheme: ColorScheme.fromSeed(
     seedColor: verde,
@@ -57,7 +66,7 @@ final estilo = ThemeData(
     style: FilledButton.styleFrom(
       minimumSize: const Size(0, 48),
       shape: _esquinas,
-      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+      textStyle: _textoBoton,
     ),
   ),
   // Gris claro para lo secundario.
@@ -66,7 +75,7 @@ final estilo = ThemeData(
       minimumSize: const Size(0, 48),
       backgroundColor: grisClaro,
       shape: _esquinas,
-      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+      textStyle: _textoBoton,
     ),
   ),
   inputDecorationTheme: InputDecorationTheme(
@@ -80,3 +89,18 @@ final estilo = ThemeData(
     focusedErrorBorder: _borde(rojo),
   ),
 );
+
+class Logo extends StatelessWidget {
+  const Logo(this.lado, {super.key});
+
+  final double lado;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/logo_sicam.png',
+    width: lado,
+    height: lado,
+    cacheWidth: 448, // El original mide 5235 y ocuparía 52 MB de memoria.
+    semanticLabel: 'SICAM',
+  );
+}

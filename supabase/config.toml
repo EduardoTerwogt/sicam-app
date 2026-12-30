@@ -3,5 +3,8 @@ project_id = "sicam-app"
 [api]
 port = 54321 # Fijo, para compilar la app de prueba antes de encender la base.
 
+[auth]
+enable_signup = false # Sin registro público: los usuarios se dan de alta.
+
 [functions.cotizacion-pdf]
 verify_jwt = true

@@ -58,6 +58,7 @@ Requiere Docker y Node. Todo vive en `supabase/`: `migrations/` es la estructura
 
 - **Encender:** `npx supabase@2.122.1 start`, y para abrir la app, `npx supabase@2.122.1 status -o env > build/base.env`
 - **Crear desde cero:** `npx supabase@2.122.1 db reset`
+- **Entrar:** con los usuarios inventados de `seed.sql`: `vendedor`, `operador` y `desactivado`.
 - **Probar:** `npx supabase@2.122.1 test db`
 
 ## Features nuevos

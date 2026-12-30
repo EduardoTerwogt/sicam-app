@@ -1,6 +1,23 @@
 -- Datos inventados para construir y probar. Solo se cargan en la base local.
 -- md5('texto')::uuid da un id fijo y legible: md5('SIC801')::uuid es siempre el mismo.
 
+-- Entran como vendedor, operador o desactivado, con la contraseña "inventada".
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change, email_change_token_new)
+select '00000000-0000-0000-0000-000000000000', md5(usuario)::uuid, 'authenticated', 'authenticated',
+  usuario || '@sicam.internal', extensions.crypt('inventada', extensions.gen_salt('bf')), now(),
+  '{"provider": "email", "providers": ["email"]}', '{}', now(), now(), '', '', '', ''
+from unnest(array['vendedor', 'operador', 'desactivado']) usuario;
+
+insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+select id, id, jsonb_build_object('sub', id, 'email', email), 'email', now(), now() from auth.users;
+
+insert into usuarios (id, nombre, permiso, activo) values
+  (md5('vendedor')::uuid, 'VENDEDOR DEMO', 'total', true),
+  (md5('operador')::uuid, 'OPERADOR DEMO', 'operador', true),
+  (md5('desactivado')::uuid, 'DESACTIVADO DEMO', 'total', false);
+
 insert into empresas (id, nombre, iva_usual) values
   (md5('ejemplo')::uuid, 'CONSTRUCTORA EJEMPLO', true),
   (md5('demo')::uuid, 'GRUPO DEMO', false),

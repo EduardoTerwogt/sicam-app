@@ -2,7 +2,7 @@
 # Usa la app como una persona, con una base temporal que se borra al terminar.
 #   ./probar.sh                             todas las pruebas, en Linux
 #   ./probar.sh macos                       en otro equipo: linux, macos, windows o el id de Android
-#   ./probar.sh linux integration_test/abre_test.dart    solo algunas
+#   ./probar.sh linux integration_test/acceso_test.dart    solo algunas
 #   ./probar.sh compilar-android            deja lista la app de Android, sin abrirla
 set -euo pipefail
 cd "$(dirname "$0")"
