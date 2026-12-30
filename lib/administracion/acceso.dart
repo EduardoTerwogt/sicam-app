@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,7 +14,7 @@ const _espera = Duration(seconds: 15);
 /// Se entra con un usuario, no con un correo: Supabase lo guarda con esta terminación.
 const _terminacion = '@sicam.internal';
 
-Future<void> _conectar() async {
+Future<void> _conectarALaBase() async {
   const url = String.fromEnvironment('API_URL');
   if (url.isEmpty) throw StateError('Falta API_URL al compilar');
   await Supabase.initialize(
@@ -25,6 +27,7 @@ Future<void> _conectar() async {
 String motivo(Object error) => switch (error) {
   AuthRetryableFetchException() ||
   TimeoutException() ||
+  ClientException() ||
   IOException() => 'Sin conexión',
   AuthException(code: 'invalid_credentials') =>
     'Usuario o contraseña incorrectos',
@@ -43,9 +46,14 @@ Future<void> salir() async {
 
 /// Pide entrar y abre la app con el permiso que da la base: `total` u `operador`.
 class Acceso extends StatefulWidget {
-  const Acceso({super.key, required this.abrir});
+  const Acceso({
+    super.key,
+    required this.abrir,
+    this.conectar = _conectarALaBase,
+  });
 
   final Widget Function(String permiso) abrir;
+  final Future<void> Function() conectar;
 
   @override
   State<Acceso> createState() => _AccesoState();
@@ -78,7 +86,7 @@ class _AccesoState extends State<Acceso> {
 
   // ponytail: sin señal no abre; guardar el permiso en el celular llega con #18.
   Future<void> _reanudar() => _intentar(() async {
-    await _conectar();
+    await widget.conectar();
     _cambios ??= _sesion.onAuthStateChange.listen(
       _alCambiar,
       onError: (_) {}, // Sin señal, la sesión se renueva después.
@@ -87,12 +95,18 @@ class _AccesoState extends State<Acceso> {
 
   Future<void> _entrar() async {
     if (_cargando || !_formulario.currentState!.validate()) return;
-    await _intentar(
-      () => _sesion.signInWithPassword(
-        email: '${_usuario.text.trim().toLowerCase()}$_terminacion',
-        password: _contrasena.text,
-      ),
-    );
+    await _intentar(() async {
+      try {
+        await _sesion.signInWithPassword(
+          email: '${_usuario.text.trim().toLowerCase()}$_terminacion',
+          password: _contrasena.text,
+        );
+      } on AuthException {
+        // Que no quede abierta la de un intento anterior que llegó tarde.
+        if (_sesion.currentSession != null) await salir();
+        rethrow;
+      }
+    });
   }
 
   Future<void> _intentar(Future<void> Function() paso) async {
@@ -117,7 +131,10 @@ class _AccesoState extends State<Acceso> {
       _aviso ??= motivo(error);
     }
     if (!mounted) return;
-    if (permiso != null) _contrasena.clear();
+    if (permiso != null) {
+      TextInput.finishAutofillContext(); // Ofrece guardar la contraseña antes de limpiarla.
+      _contrasena.clear();
+    }
     setState(() {
       _cargando = false;
       _permiso = permiso;
@@ -125,7 +142,12 @@ class _AccesoState extends State<Acceso> {
   }
 
   void _alCambiar(AuthState cambio) {
-    if (cambio.event != AuthChangeEvent.signedOut || !mounted) return;
+    if (!mounted) return;
+    // Con mala señal, la entrada puede llegar cuando ya se avisó "Sin conexión".
+    if (cambio.event == AuthChangeEvent.signedIn && !_cargando) {
+      _intentar(() async {});
+    }
+    if (cambio.event != AuthChangeEvent.signedOut) return;
     setState(() {
       _permiso = null;
       if (cambio.signOutReason != SignOutReason.userInitiated) {
@@ -160,6 +182,8 @@ class _AccesoState extends State<Acceso> {
                       onPressed: _reanudar,
                       child: const Text('Reintentar'),
                     ),
+                    if (conectado)
+                      const TextButton(onPressed: salir, child: Text('Salir')),
                   ],
                 ],
               ),
@@ -176,6 +200,7 @@ class _AccesoState extends State<Acceso> {
       child: Form(
         key: _formulario,
         child: AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
