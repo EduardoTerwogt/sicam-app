@@ -1,0 +1,386 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../campo.dart';
+import '../estilo.dart';
+import 'buscador.dart';
+
+/// Algo que se puede elegir en la lista de un [CampoVivo]. [texto] queda escrito.
+class Opcion {
+  Opcion(
+    this.texto, {
+    this.etiqueta,
+    this.detalle = '',
+    this.icono,
+    required this.alElegir,
+  });
+
+  final String texto;
+
+  /// Lo que se lee en la lista, si no es [texto].
+  final String? etiqueta;
+  final String detalle;
+  final IconData? icono;
+  final VoidCallback alElegir;
+}
+
+/// Para obras y contactos: filtra al escribir. Si no es ninguna, lo primero es dejar lo
+/// escrito: así, terminar de escribir nunca lo cambia por otro.
+List<Opcion> opcionesDeLista(
+  Iterable<String> nombres,
+  String texto,
+  ValueChanged<String> alElegir,
+) {
+  final buscado = texto.trim().toUpperCase();
+  bool igual(String nombre) => nombre.trim().toUpperCase() == buscado;
+  final exacto = nombres.any(igual);
+  final visibles = exacto
+      ? [...nombres.where(igual), ...nombres.where((n) => !igual(n))]
+      : nombres.where((n) => n.toUpperCase().contains(buscado));
+  return [
+    if (visibles.isNotEmpty && buscado.isNotEmpty && !exacto)
+      Opcion(texto, etiqueta: 'Usar “$texto”', alElegir: () => alElegir(texto)),
+    for (final nombre in visibles)
+      Opcion(nombre, alElegir: () => alElegir(nombre)),
+  ];
+}
+
+/// Para empresas y productos: lo mismo que ofrece el [Buscador], sin salir de la tabla.
+Future<List<Opcion>> opcionesDeCatalogo(
+  Catalogo catalogo,
+  String escrito,
+  ValueChanged<Elegido> alElegir,
+) async {
+  final texto = escrito.trim();
+  final filas = await buscarEn(catalogo, texto);
+  Opcion opcion(
+    Elegido elegido, {
+    String? etiqueta,
+    String detalle = '',
+    IconData? icono,
+  }) => Opcion(
+    elegido.nombre,
+    etiqueta: etiqueta,
+    detalle: detalle,
+    icono: icono,
+    alElegir: () => alElegir(elegido),
+  );
+  return [
+    for (final fila in filas)
+      opcion(elegidoDe(fila), detalle: catalogo.detalle(fila)),
+    if (texto.isNotEmpty && !filas.any((fila) => fila['igual'] as bool))
+      opcion(
+        (id: null, nombre: texto, precio: null, esNota: false),
+        etiqueta: catalogo.nuevo(texto),
+        icono: Icons.add,
+      ),
+    if (texto.isNotEmpty && catalogo == Catalogo.productos)
+      opcion(
+        (id: null, nombre: texto, precio: null, esNota: true),
+        etiqueta: 'Usar como nota',
+        icono: Icons.edit_outlined,
+      ),
+  ];
+}
+
+/// Un [Campo] cuyo valor también cambia solo, por ejemplo al elegir la empresa. Con
+/// [opciones] muestra una lista mientras se escribe.
+class CampoVivo extends StatefulWidget {
+  const CampoVivo(
+    this.nombre, {
+    super.key,
+    required this.valor,
+    required this.alCambiar,
+    this.opciones,
+    this.enLaBase = false,
+    this.obligatorio = false,
+    this.error,
+    this.sugerencia,
+    this.teclado,
+    this.enMayusculas = false,
+    this.foco,
+    this.alTocar,
+    this.icono,
+  });
+
+  final String nombre;
+  final String valor;
+  final ValueChanged<String> alCambiar;
+
+  final FutureOr<List<Opcion>> Function(String texto)? opciones;
+
+  /// Las opciones se preguntan a la base: espera a que se deje de escribir.
+  final bool enLaBase;
+  final bool obligatorio;
+  final String? error;
+  final String? sugerencia;
+  final TextInputType? teclado;
+  final bool enMayusculas;
+  final FocusNode? foco;
+  final VoidCallback? alTocar;
+  final IconData? icono;
+
+  @override
+  State<CampoVivo> createState() => _CampoVivoState();
+}
+
+class _CampoVivoState extends State<CampoVivo> {
+  late final _controller = TextEditingController(text: widget.valor);
+  final _propio = FocusNode();
+  FocusNode get _foco => widget.foco ?? _propio;
+
+  /// El texto al que corresponden las opciones que se ven.
+  String? _opcionesDe;
+  int _resaltada = 0;
+  String? _errorAlBuscar;
+  String? _pedido;
+  Future<List<Opcion>>? _respuesta;
+
+  @override
+  void didUpdateWidget(CampoVivo anterior) {
+    super.didUpdateWidget(anterior);
+    if (widget.valor != _controller.text) _controller.text = widget.valor;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _propio.dispose();
+    super.dispose();
+  }
+
+  /// Se pregunta una vez por texto, aunque el cursor se mueva.
+  Future<List<Opcion>> _opciones(String texto) {
+    if (texto != _pedido || _respuesta == null) {
+      _pedido = texto;
+      _respuesta = _buscar(texto);
+    }
+    return _respuesta!;
+  }
+
+  Future<List<Opcion>> _buscar(String texto) async {
+    bool vigente() => mounted && texto == _controller.text;
+    try {
+      if (widget.enLaBase) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (!vigente()) return const [];
+      }
+      final opciones = await widget.opciones!(texto);
+      if (!vigente()) return const [];
+      _opcionesDe = texto;
+      if (_errorAlBuscar != null) setState(() => _errorAlBuscar = null);
+      return opciones;
+    } catch (error) {
+      debugPrint('${widget.nombre}: $error');
+      if (vigente()) {
+        _respuesta = null;
+        setState(() => _errorAlBuscar = avisoDeBusqueda(error));
+      }
+      return const [];
+    }
+  }
+
+  void _alTerminar(VoidCallback elegirResaltada) {
+    // Con el campo vacío, Enter lo salta; solo elige si antes se bajó con las flechas.
+    if (_controller.text.isNotEmpty || _resaltada > 0) {
+      if (_opcionesDe != _controller.text) {
+        return _foco.requestFocus(); // Aún no llega la respuesta.
+      }
+      elegirResaltada();
+    }
+    _foco.nextFocus();
+  }
+
+  Widget _campo([VoidCallback? elegirResaltada]) => Campo(
+    widget.nombre,
+    controller: _controller,
+    foco: _foco,
+    obligatorio: widget.obligatorio,
+    error: _errorAlBuscar ?? widget.error,
+    sugerencia: widget.sugerencia,
+    teclado: widget.teclado,
+    formatos: [
+      LengthLimitingTextInputFormatter(200),
+      if (widget.enMayusculas) mayusculas,
+    ],
+    alCambiar: widget.alCambiar,
+    alTocar: widget.alTocar,
+    icono: widget.icono,
+    alTerminar: elegirResaltada == null
+        ? null
+        : () => _alTerminar(elegirResaltada),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.opciones == null) return _campo();
+    return RawAutocomplete<Opcion>(
+      textEditingController: _controller,
+      focusNode: _foco,
+      displayStringForOption: (opcion) => opcion.texto,
+      optionsBuilder: (valor) => _opciones(valor.text),
+      onSelected: (opcion) => opcion.alElegir(),
+      fieldViewBuilder: (_, _, _, elegirResaltada) => _campo(elegirResaltada),
+      optionsViewBuilder: (context, elegir, opciones) {
+        _resaltada = AutocompleteHighlightedOption.of(context);
+        return Material(
+          elevation: 3,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          color: Colors.white,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 300),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(6),
+              children: [
+                for (final (i, opcion) in opciones.indexed)
+                  _FilaOpcion(
+                    opcion,
+                    resaltada: i == _resaltada,
+                    mostrar: i > 0,
+                    alTocar: () => elegir(opcion),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _FilaOpcion extends StatelessWidget {
+  const _FilaOpcion(
+    this.opcion, {
+    required this.resaltada,
+    required this.mostrar,
+    required this.alTocar,
+  });
+
+  final Opcion opcion;
+  final bool resaltada;
+
+  /// Al bajar con las flechas, la lista se mueve para que se vea.
+  final bool mostrar;
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    if (resaltada && mostrar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        // Solo la lista: Scrollable.ensureVisible movería también la página.
+        Scrollable.of(context).position
+            .ensureVisible(context.findRenderObject()!, alignment: 0.5);
+      });
+    }
+    return ListTile(
+      minTileHeight: 48,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      selected: resaltada,
+      selectedTileColor: grisClaro,
+      selectedColor: texto,
+      leading: opcion.icono == null
+          ? null
+          : Icon(opcion.icono, size: 20, color: verde),
+      title: Text(opcion.etiqueta ?? opcion.texto),
+      trailing: opcion.detalle.isEmpty
+          ? null
+          : Text(opcion.detalle, style: Theme.of(context).textTheme.bodySmall),
+      onTap: alTocar,
+    );
+  }
+}
+
+/// Lee lo escrito en un [CampoNumero]; vacío si no hay número.
+double? leerNumero(String escrito) => escrito.isEmpty || escrito == '.'
+    ? null
+    : double.parse('0$escrito${escrito.contains('.') ? '0' : ''}');
+
+String escribirNumero(double? valor) => switch (valor) {
+  null => '',
+  _ when valor == valor.roundToDouble() => valor.toStringAsFixed(0),
+  _ => '$valor',
+};
+
+/// Cantidades y dinero. Acepta "1,250.50" y no deja escribir otra cosa que un número.
+class CampoNumero extends StatefulWidget {
+  const CampoNumero(
+    this.etiqueta, {
+    super.key,
+    required this.valor,
+    required this.alCambiar,
+    this.maximo = 999999999,
+    this.decoracion = const InputDecoration(),
+    this.alineado = TextAlign.right,
+    this.foco,
+    this.alTerminar,
+  });
+
+  final String etiqueta;
+  final double? valor;
+  final ValueChanged<double?> alCambiar;
+  final double maximo;
+  final InputDecoration decoracion;
+  final TextAlign alineado;
+  final FocusNode? foco;
+  final VoidCallback? alTerminar;
+
+  @override
+  State<CampoNumero> createState() => _CampoNumeroState();
+}
+
+class _CampoNumeroState extends State<CampoNumero> {
+  static final _numero = RegExp(r'^\d*\.?\d{0,6}$');
+  late final _controller = TextEditingController(
+    text: escribirNumero(widget.valor),
+  );
+
+  @override
+  void didUpdateWidget(CampoNumero anterior) {
+    super.didUpdateWidget(anterior);
+    if (widget.valor != leerNumero(_controller.text)) {
+      _controller.text = escribirNumero(widget.valor);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  TextEditingValue _limpiar(TextEditingValue antes, TextEditingValue ahora) {
+    final texto = ahora.text.replaceAll(RegExp(r'[,$\s]'), '');
+    if (!_numero.hasMatch(texto) || (leerNumero(texto) ?? 0) > widget.maximo) {
+      return antes;
+    }
+    return texto == ahora.text
+        ? ahora
+        : TextEditingValue(
+            text: texto,
+            selection: TextSelection.collapsed(offset: texto.length),
+          );
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.etiqueta,
+    child: TextField(
+      controller: _controller,
+      focusNode: widget.foco,
+      textAlign: widget.alineado,
+      decoration: widget.decoracion,
+      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: TextInputAction.next,
+      inputFormatters: [TextInputFormatter.withFunction(_limpiar)],
+      onChanged: (escrito) => widget.alCambiar(leerNumero(escrito)),
+      onEditingComplete: widget.alTerminar,
+    ),
+  );
+}
