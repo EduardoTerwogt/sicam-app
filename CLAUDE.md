@@ -1,15 +1,21 @@
 # SICAM
 
-App única de cotizaciones y entregas para Android, Mac y Windows; iPhone es el segundo paso.
+App única de cotizaciones y entregas para Android, Mac y Windows; iPhone se publica al final.
 
 ## Dónde está cada cosa
 
 - **Qué hace la app:** [PRD](https://app.notion.com/p/446439543d00816c8de4e2d44d58bb23)
 - **Cómo se construye:** [TRD](https://app.notion.com/p/446439543d0081d898c2e35a28f10dca)
 - **Cómo se ve:** [guía de pantallas](https://app.notion.com/p/446439543d0081c1b61dfb79d7583820)
-- **Qué sigue y cómo va:** los tickets de este repositorio, por hito, y el Project [SICAM](https://github.com/users/EduardoTerwogt/projects/3)
+- **Qué sigue y cómo va:** los tickets de este repositorio, por etapa, y el Project [SICAM](https://github.com/users/EduardoTerwogt/projects/3)
 
 El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap.
+
+## Orden
+
+Reconstruir lo de hoy (etapas 1 a 4), prueba completa (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android y iPhone, con los pagos (8). El equipo sigue con las apps actuales hasta el lanzamiento.
+
+Cada etapa es un hito y cada título empieza con su lugar: `3.5` es el quinto ticket de la etapa 3. El número con `#` no indica orden. Un ticket nuevo lleva hito y lugar.
 
 ## Quién hace qué
 
@@ -19,7 +25,7 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 ## Retomar el trabajo
 
 1. Si hay un PR abierto, sigue ese ticket: lee su última nota.
-2. Si no, toma el ticket abierto de menor número cuyo "Depende de" esté cerrado y que no tenga la etiqueta `futuro`.
+2. Si no, toma el ticket abierto con el lugar más bajo cuyo "Depende de" esté cerrado y que no tenga la etiqueta `futuro`.
 3. Los de `necesita a Lalo` requieren algo suyo: pídeselo y avanza con otro.
 
 ## Cada ticket
