@@ -1,0 +1,23 @@
+name: sicam
+description: "Cotizaciones y entregas de SICAM."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+  flutter: 3.50.4 # La misma versión en todas las computadoras y en GitHub Actions.
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
