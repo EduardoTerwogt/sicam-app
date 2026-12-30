@@ -52,8 +52,26 @@ select lives_ok(format('select buscar_productos(%L)', repeat('a', 5000)), 'Un te
 update empresas set unida_a = md5('ejemplo')::uuid where id = md5('demo')::uuid;
 select ok('GRUPO DEMO' <> all (pg_temp.empresas('grupo demo')), 'VEN-6: lo unido ya no aparece');
 
+create function pg_temp.entrar(usuario text) returns void language sql as $$
+  select set_config('request.jwt.claims',
+    json_build_object('sub', md5(usuario)::uuid, 'role', 'authenticated')::text, true),
+    set_config('role', 'authenticated', true)
+$$;
+grant usage on schema extensions to authenticated;
+select pg_temp.entrar('operador');
+create temp table visto on commit drop as select * from buscar_productos('cemento gris') limit 1;
+reset role;
+select is((select unitario from visto), null, 'ADM-1: el operador no recibe el precio');
+select is((select nombre from visto), 'CEMENTO GRIS 50 KG', 'ADM-1: aunque sí encuentra el producto');
+select pg_temp.entrar('desactivado');
+create temp table nadie on commit drop as select * from buscar_productos('');
+reset role;
+select is_empty('select * from nadie', 'ADM-1: un desactivado no encuentra nada');
+
+select pg_temp.entrar('vendedor');
 select performs_ok($$select * from buscar_productos('tornilo galvanisado 1/2 in reforsado')$$, 1000,
   'COT-1: menos de un segundo con 2,000 productos');
+reset role;
 select ok(not has_function_privilege('anon', 'public.buscar_productos(text)', 'execute')
   and not has_function_privilege('anon', 'public.buscar_empresas(text)', 'execute'), 'Sin entrar no se busca');
 

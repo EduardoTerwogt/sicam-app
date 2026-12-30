@@ -1,5 +1,5 @@
 -- Buscador (#9): ignora acentos, orden y errores pequeños. Corre con los permisos de quien
--- pregunta, que llegan con el #6.
+-- pregunta: el operador no recibe precios.
 create extension if not exists unaccent with schema extensions;
 create extension if not exists fuzzystrmatch with schema extensions;
 

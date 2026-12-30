@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/buscador.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
 
@@ -9,6 +8,9 @@ void main() {
   prueba('COT-1 COT-3 busca con errores, elige un parecido o lo agrega', (
     tester,
   ) async {
+    await entrar(tester, 'vendedor');
+    await esperar(tester, find.text('Inicio'));
+
     // Empresa: otro orden y con letras mal.
     var elegido = await _abrir(tester, Catalogo.empresas);
     await esperar(tester, find.text('Recientes'));
@@ -46,13 +48,6 @@ void main() {
 
 /// ponytail: se abre directo porque la pantalla que lleva aquí es la del #10.
 Future<Future<Elegido?>> _abrir(WidgetTester tester, Catalogo catalogo) async {
-  await esperar(tester, find.text('Conectado'));
-  // ponytail: hasta que exista el inicio de sesión (#6), entra con la clave de la base temporal.
-  Supabase.instance.client.headers = {
-    'apikey': const String.fromEnvironment('SECRET_KEY'),
-    'Authorization':
-        'Bearer ${const String.fromEnvironment('SERVICE_ROLE_KEY')}',
-  };
   final elegido = tester
       .state<NavigatorState>(find.byType(Navigator))
       .push<Elegido>(MaterialPageRoute(builder: (_) => Buscador(catalogo)));
