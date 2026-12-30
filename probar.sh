@@ -32,6 +32,7 @@ elif [[ $EUID == 0 ]]; then
   sh -c "$crear_usuario"
 fi
 
+fallo=0 # Si algo falla, la cámara se prueba igual.
 abrir=()
 if [[ $equipo == linux ]]; then
   if ! pkg-config --exists gtk+-3.0 || ! command -v xvfb-run >/dev/null || ! command -v ninja >/dev/null; then
@@ -91,12 +92,13 @@ case $equipo in
     if [[ ${CI:-} ]]; then programa+=(--use-application-binary "$apk"); fi
     ;;
 esac
-${abrir[@]+"${abrir[@]}"} flutter drive -d "$equipo" --driver test_driver/integration_test.dart "${programa[@]}"
+${abrir[@]+"${abrir[@]}"} flutter drive -d "$equipo" --driver test_driver/integration_test.dart "${programa[@]}" || fallo=1
 case $equipo in
   linux | macos | windows) ;;
   *)
-    if [[ $# -gt 1 ]]; then exit; fi
+    if [[ $# -gt 1 ]]; then exit $fallo; fi
     if [[ ! ${CI:-} ]]; then compilar_camara; fi
     probar_camara
     ;;
 esac
+exit $fallo
