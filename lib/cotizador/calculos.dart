@@ -8,10 +8,10 @@ import 'dart:math';
 
 const tasaIva = 0.16;
 
-/// Redondea a centavos; medio centavo sube. Los 14 dígitos quitan el error de
-/// los decimales binarios: 1.005 da 1.01, como en las hojas, y no 1.00.
+/// Redondea a centavos; medio centavo sube. Los 6 decimales quitan el error
+/// de los decimales binarios: 1.005 da 1.01, como en las hojas, y no 1.00.
 double aCentavos(double valor) =>
-    double.parse((valor * 100).toStringAsPrecision(14)).round() / 100;
+    double.parse((valor * 100).toStringAsFixed(6)).round() / 100;
 
 class Partida {
   const Partida({

@@ -41,6 +41,10 @@ void main() {
       calcularTotales(partidas, conIva: false, descuento: cienPesos).total,
       300.30,
     );
+    expect(
+      calcularTotales(partidas, conIva: false, descuento: diezPorCiento).total,
+      360.27,
+    );
   });
 
   test('COT-4: redondea a centavos solo al final', () {
@@ -50,6 +54,9 @@ void main() {
     expect(aCentavos(1.005), 1.01);
     expect(aCentavos(1.0049), 1.00);
     expect(aCentavos(-1.005), -1.01);
+    // Una resta deja más error: aquí 6.744999999999948.
+    const mediaPieza = Partida(cantidad: 1.9, precio: 147.39, costoSinIva: 124);
+    expect(aCentavos(mediaPieza.utilidad!), 6.75);
   });
 
   test('COT-5: notas y productos sin precio no suman ni salen en cero', () {
