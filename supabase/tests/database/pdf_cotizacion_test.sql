@@ -60,8 +60,8 @@ insert into storage.objects (bucket_id, name) values ('archivos', 'SIC801/cotiza
 select anotar_cotizacion('SIC801/cotizacion-v2.pdf'), anotar_cotizacion('SIC801/cotizacion-v2.pdf');
 select is((select count(*) from archivos where tipo = 'cotizacion')::int, 1, 'COT-6: anotarlo dos veces no lo repite');
 select ok(datos_cotizacion('SIC801') @> '{"guardado": true}', 'COT-6: después se entrega el guardado');
-select throws_ok($$insert into storage.objects (bucket_id, name) values ('archivos', 'SIC801/otro.pdf')$$,
-  '42501', null, 'COT-6: solo se guardan cotizaciones');
+select throws_ok($$insert into storage.objects (bucket_id, name) values ('archivos', 'SIC900/cotizacion-v1.pdf')$$,
+  '42501', null, 'COT-6: solo se guarda la cotización de un folio que existe');
 with cambio as (update storage.objects set name = 'SIC801/cotizacion-v9.pdf' returning 1)
   select is((select count(*) from cambio)::int, 0, 'COT-6: un archivo guardado no se cambia');
 

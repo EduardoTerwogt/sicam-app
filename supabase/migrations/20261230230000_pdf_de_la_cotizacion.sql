@@ -1,22 +1,25 @@
 -- PDF de la cotización (#12): lo crea la función cotizacion-pdf con el permiso de quien lo pide.
 -- Se crea una vez por versión y se guarda, porque los datos del cliente pueden cambiar después.
 
-insert into storage.buckets (id, name) values ('archivos', 'archivos');
-
--- Nadie cambia ni borra un archivo. Cada ticket que guarda otro tipo agrega su permiso.
-create policy leer_archivos on storage.objects for select to authenticated
-  using (bucket_id = 'archivos' and (select public.permiso()) = 'total');
-create policy guardar_cotizacion on storage.objects for insert to authenticated
-  with check (bucket_id = 'archivos' and (select public.permiso()) = 'total'
-    and name ~ '^SIC\d+/cotizacion-v\d+\.pdf$');
-
-create unique index on archivos (version_id) where tipo = 'cotizacion';
+insert into storage.buckets (id, name, allowed_mime_types)
+  values ('archivos', 'archivos', array['application/pdf']);
 
 -- Dónde se guarda el PDF.
 create function ruta_cotizacion(folio text, version integer) returns text
 language sql immutable set search_path = '' as $$
   select folio || '/cotizacion-v' || version || '.pdf'
 $$;
+
+-- Nadie cambia ni borra un archivo. Cada ticket que guarda otro tipo agrega su permiso.
+create policy leer_archivos on storage.objects for select to authenticated
+  using (bucket_id = 'archivos' and (select public.permiso()) = 'total');
+create policy guardar_cotizacion on storage.objects for insert to authenticated
+  with check (bucket_id = 'archivos' and (select public.permiso()) = 'total'
+    and exists (select from public.folios f join public.versiones v on v.folio_id = f.id
+      where f.folio = split_part(objects.name, '/', 1)
+        and public.ruta_cotizacion(f.folio, v.numero) = objects.name));
+
+create unique index on archivos (version_id) where tipo = 'cotizacion';
 
 -- Los mismos totales que lib/cotizador/calculos.dart. "iva" vacío es que no se cobra.
 create view version_totales with (security_invoker = true) as
