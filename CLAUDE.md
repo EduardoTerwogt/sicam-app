@@ -41,7 +41,7 @@ Requiere Flutter 3.50.4 (la versión se fija en `pubspec.yaml`), con Android Stu
 - **Antes de subir:** `dart format .`, `flutter analyze` y `flutter test`.
 - **Probar que abre:** `flutter test integration_test -d <equipo>`
 
-En GitHub, "Revisión" corre en cada PR. "Plataformas" abre la app en Android, Mac y Windows y compila la de iPhone, solo si cambian dependencias o carpetas de plataforma; también se lanza a mano.
+En GitHub, "Revisión" corre en cada PR. "Plataformas" abre la app en Android, Mac y Windows y compila la de iPhone, solo si el PR no es borrador y cambia dependencias, carpetas de plataforma o esas pruebas; también se lanza a mano.
 
 El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`.
 

@@ -1,10 +1,12 @@
 name: Plataformas
 
 # Abre la app en cada sistema. Mac y Windows gastan más minutos gratuitos de
-# GitHub, por eso solo corre cuando cambia algo que puede romper la compilación.
+# GitHub, por eso solo corre cuando cambia algo que puede romper la compilación
+# y el PR ya no es borrador.
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - pubspec.yaml
       - pubspec.lock
@@ -26,6 +28,7 @@ concurrency:
 jobs:
   android:
     name: Android
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -66,6 +69,7 @@ jobs:
 
   apple:
     name: Mac y iPhone
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -79,6 +83,7 @@ jobs:
 
   windows:
     name: Windows
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
