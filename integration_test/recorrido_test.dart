@@ -31,10 +31,7 @@ void main() {
         final numero = find.byWidgetPredicate(
           (w) => w is CampoNumero && w.etiqueta == etiqueta,
         );
-        await tester.enterText(
-          find.descendant(of: numero.last, matching: find.byType(EditableText)),
-          dato,
-        );
+        await tester.enterText(numero.last, dato);
         await tester.pumpAndSettle();
       }
     }
@@ -115,6 +112,7 @@ void main() {
     await esperar(tester, find.text('FERRETERÍA FICTICIA'));
     await tocar(tester, find.text('FERRETERÍA FICTICIA'));
     await tocar(tester, find.text('Guardar'));
+    await esperar(tester, find.text('Costo guardado'));
     await esperarQueSeVaya(tester, find.text('Costo guardado'));
     expect(find.textContaining('DISCO DE CORTE'), findsNothing);
     await volver(tester);
@@ -126,6 +124,8 @@ void main() {
     await esperar(tester, enLista);
     await tocar(tester, enLista);
     await esperar(tester, find.text('7 de 10 entregadas'));
+    expect(find.text('2 de 2 entregadas'), findsOneWidget);
+    expect(find.text('1 de 1 entregadas'), findsOneWidget);
     await tocar(tester, find.text('Cancelar'));
     await esperar(tester, find.text('Cancelar todo lo que falta'));
     await tocar(tester, find.text('Cancelar todo lo que falta'));
