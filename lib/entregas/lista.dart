@@ -70,10 +70,10 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               ?.where((f) => widget.cuales(f) && _encontrado(f))
               .toList();
           if (folios == null) return SinCopia(_copia);
+          // El primero se queda elegido: si llega otro, no cambia lo que se está viendo.
+          if (ancha) _elegido ??= folios.firstOrNull?.folio;
           final elegido = !ancha
               ? null
-              : _elegido == null
-              ? folios.firstOrNull
               : _buscar(folios, _elegido) ??
                     // Lo elegido no está en esta búsqueda.
                     (widget.conBusqueda ? folios.firstOrNull : null);

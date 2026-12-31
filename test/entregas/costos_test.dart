@@ -23,28 +23,7 @@ void main() {
           {'id': 'p', 'nombre': 'FERRETERÍA', 'ubicacion': null},
         ],
         'folios': [
-          {
-            'id': 'f',
-            'folio': 'SIC001',
-            'estatus': 'Entregado',
-            'empresa': 'DEMO',
-            'obra': null,
-            'contacto': null,
-            'telefono': null,
-            'partidas': [
-              {
-                'id': 'pala',
-                'descripcion': 'PALA',
-                'pedido': 2,
-                'entregado': 2,
-                'falta': 0,
-                'con_entrega': true,
-                'pendiente': false,
-                'con_costo': false,
-              },
-            ],
-            'entregas': <Object>[],
-          },
+          _folio('SIC001', {'PALA': false}),
         ],
       },
     );
@@ -79,4 +58,127 @@ void main() {
     copia.dispose();
     await base.close();
   });
+
+  testWidgets(
+    'CIE-3: si llega otro folio o producto, no cambia lo que se captura',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(1280, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var folios = [
+        _folio('SIC001', {'pala': false, 'pico': false}),
+      ];
+      var huella = 0;
+      final base = BaseLocal(NativeDatabase.memory());
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (_) async => {
+          'huella': '${huella++}',
+          'proveedores': <Object>[],
+          'folios': folios,
+        },
+      );
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '10');
+      await tester.pumpAndSettle();
+
+      folios = [
+        _folio('SIC002', {'cable': false}),
+        _folio('SIC001', {'cono': false, 'pala': false, 'pico': false}),
+      ];
+      await copia.actualizar();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SIC002'), findsOneWidget);
+      expect(find.text('SIC001 · 2 piezas'), findsOneWidget);
+      expect(find.text(r'$23.20'), findsOneWidget);
+
+      // Otra persona lo registró: no pasa a otro producto sin avisar.
+      folios = [
+        _folio('SIC001', {'cono': false, 'pala': true, 'pico': false}),
+      ];
+      await copia.actualizar();
+      await tester.pumpAndSettle();
+      expect(find.text('Guardar'), findsNothing);
+      expect(
+        find.text('Ese costo ya se registró. Elige otro producto.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      copia.dispose();
+      await base.close();
+    },
+  );
+
+  testWidgets('CIE-3: salir sin guardar la corrección lo dice y deja seguir', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final base = BaseLocal(NativeDatabase.memory());
+    final copia = Copia(
+      usuario: 'yo',
+      base: base,
+      pedir: (_) async => {
+        'huella': 'x',
+        'proveedores': <Object>[],
+        'folios': [
+          _folio('SIC001', {'pala': false, 'pico': false}),
+        ],
+      },
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('SIC001'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pala'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.enterText(find.byType(Campo), 'FERRE');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Corregir'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '20');
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('El costo no se corrigió'), findsOneWidget);
+    await tester.tap(find.text('Corregir'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$46.40'), findsOneWidget); // lo escrito sigue ahí
+    await tester.pumpWidget(const SizedBox());
+    copia.dispose();
+    await base.close();
+  });
 }
+
+/// Un folio entregado; cada producto dice si ya tiene costo.
+Map<String, Object?> _folio(String folio, Map<String, bool> productos) => {
+  'id': folio,
+  'folio': folio,
+  'estatus': 'Entregado',
+  'empresa': 'DEMO',
+  'obra': null,
+  'contacto': null,
+  'telefono': null,
+  'partidas': [
+    for (final MapEntry(key: id, value: conCosto) in productos.entries)
+      {
+        'id': id,
+        'descripcion': id,
+        'pedido': 2,
+        'entregado': 2,
+        'falta': 0,
+        'con_entrega': true,
+        'pendiente': false,
+        'con_costo': conCosto,
+      },
+  ],
+  'entregas': <Object>[],
+};

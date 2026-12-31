@@ -84,9 +84,11 @@ class _DetalleState extends State<_Detalle> {
   Widget build(BuildContext context) {
     final Folio(:sinCosto, :empresa) = widget.folio;
     final ancha = widget.ancha;
+    // El primero se queda elegido: si llega otro, no cambia lo que se está capturando.
+    if (ancha) _elegido ??= sinCosto.first.id;
     final elegido = !ancha
         ? null
-        : sinCosto.where((p) => p.id == _elegido).firstOrNull ?? sinCosto.first;
+        : sinCosto.where((p) => p.id == _elegido).firstOrNull;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -135,7 +137,14 @@ class _DetalleState extends State<_Detalle> {
             widget.copia,
             widget.folio,
             elegido,
+            // Sigue el próximo.
+            alGuardar: () {
+              if (mounted) setState(() => _elegido = null);
+            },
           ),
+        ] else if (ancha) ...[
+          const SizedBox(height: 14),
+          const Text('Ese costo ya se registró. Elige otro producto.'),
         ],
       ],
     );
@@ -163,7 +172,12 @@ void _abrirCaptura(
               folio,
               producto,
               anterior: anterior,
-              alGuardar: () => Navigator.pop(context),
+              // Si justo estaba saliendo, no cierra también el folio.
+              alGuardar: () {
+                if (context.mounted && ModalRoute.of(context)!.isCurrent) {
+                  Navigator.pop(context);
+                }
+              },
             ),
           ],
         ),
@@ -181,7 +195,7 @@ class _Captura extends StatefulWidget {
     this.producto, {
     super.key,
     this.anterior,
-    this.alGuardar,
+    required this.alGuardar,
   });
 
   final Copia copia;
@@ -190,7 +204,7 @@ class _Captura extends StatefulWidget {
 
   /// El que se corrige.
   final _Costo? anterior;
-  final VoidCallback? alGuardar;
+  final VoidCallback alGuardar;
 
   @override
   State<_Captura> createState() => _CapturaState();
@@ -231,6 +245,8 @@ class _CapturaState extends State<_Captura> {
 
   Future<void> _cambiar(_Costo costo) async {
     setState(() => _costo = costo);
+    // El producto ya no está en la lista: un borrador suyo no se podría volver a abrir.
+    if (widget.anterior != null) return;
     try {
       await widget.copia.base.guardarBorrador(
         _borrador,
@@ -285,15 +301,22 @@ class _CapturaState extends State<_Captura> {
       setState(() => _guardando = false);
       return _avisar('No se pudo guardar en este equipo. Intenta de nuevo.');
     }
-    // Si justo estaba saliendo, no cierra también el folio.
-    if (mounted && ModalRoute.of(context)!.isCurrent) widget.alGuardar?.call();
+    widget.alGuardar();
+    _ofrecerCorregir(avisos, navegador, 'Costo guardado');
+  }
+
+  void _ofrecerCorregir(
+    ScaffoldMessengerState avisos,
+    NavigatorState navegador,
+    String aviso,
+  ) {
     final _Captura(:copia, :folio, :producto) = widget;
-    final guardado = _costo;
+    final escrito = _costo;
     avisos
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
-          content: const Text('Costo guardado'),
+          content: Text(aviso),
           behavior: SnackBarBehavior.floating,
           persist: false,
           action: SnackBarAction(
@@ -303,7 +326,7 @@ class _CapturaState extends State<_Captura> {
               copia,
               folio,
               producto,
-              anterior: guardado,
+              anterior: escrito,
             ),
           ),
         ),
@@ -316,77 +339,90 @@ class _CapturaState extends State<_Captura> {
     final faltaCosto = _revisado && (unitario ?? 0) <= 0;
     final faltaProveedor = _revisado && proveedor.trim().isEmpty;
     final conIva = (unitario ?? 0) * (1 + tasaIva);
-    return AbsorbPointer(
-      absorbing: _guardando,
-      child: Tarjeta([
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.producto.descripcion,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            Text(
-              '${widget.folio.folio} · ${_piezas(widget.producto)}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 5,
-          children: [
-            Text.rich(
-              const TextSpan(text: 'Unitario sin IVA', children: [asterisco]),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            CampoNumero(
-              'Unitario sin IVA',
-              valor: unitario,
-              alineado: TextAlign.left,
-              decoracion: InputDecoration(
-                prefixText: r'$ ',
-                errorText: faltaCosto ? 'Escribe el costo' : null,
-              ),
-              alCambiar: (valor) =>
-                  _cambiar((unitario: valor, proveedor: _costo.proveedor)),
-            ),
-          ],
-        ),
-        CampoVivo(
-          'Proveedor',
-          valor: proveedor,
-          obligatorio: true,
-          enMayusculas: true,
-          error: faltaProveedor ? 'Escribe el proveedor' : null,
-          opciones: (texto) =>
-              opcionesDeLista(widget.copia.proveedores, texto, _ponerProveedor),
-          alCambiar: _ponerProveedor,
-        ),
-        Dato('IVA por pieza', pesos((unitario ?? 0) * tasaIva)),
-        Dato('Unitario con IVA', pesos(conIva)),
-        if (_entregadas(widget.producto) case final piezas?) ...[
-          const Divider(height: 1, color: linea),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return PopScope(
+      onPopInvokedWithResult: (salio, _) {
+        if (!salio || _guardando || widget.anterior == null) return;
+        _ofrecerCorregir(
+          ScaffoldMessenger.of(context),
+          Navigator.of(context),
+          'El costo no se corrigió',
+        );
+      },
+      child: AbsorbPointer(
+        absorbing: _guardando,
+        child: Tarjeta([
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Total costo',
-                style: TextStyle(fontWeight: FontWeight.w500),
+              Text(
+                widget.producto.descripcion,
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
-              Flexible(
-                child: FittedBox(
-                  child: Text(pesos(conIva * piezas), style: estiloTotal),
-                ),
+              Text(
+                '${widget.folio.folio} · ${_piezas(widget.producto)}',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
-        ],
-        FilledButton(
-          onPressed: _guardando ? null : _guardar,
-          child: const Text('Guardar'),
-        ),
-      ]),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 5,
+            children: [
+              Text.rich(
+                const TextSpan(text: 'Unitario sin IVA', children: [asterisco]),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              CampoNumero(
+                'Unitario sin IVA',
+                valor: unitario,
+                alineado: TextAlign.left,
+                decoracion: InputDecoration(
+                  prefixText: r'$ ',
+                  errorText: faltaCosto ? 'Escribe el costo' : null,
+                ),
+                alCambiar: (valor) =>
+                    _cambiar((unitario: valor, proveedor: _costo.proveedor)),
+              ),
+            ],
+          ),
+          CampoVivo(
+            'Proveedor',
+            valor: proveedor,
+            obligatorio: true,
+            enMayusculas: true,
+            error: faltaProveedor ? 'Escribe el proveedor' : null,
+            opciones: (texto) => opcionesDeLista(
+              widget.copia.proveedores,
+              texto,
+              _ponerProveedor,
+            ),
+            alCambiar: _ponerProveedor,
+          ),
+          Dato('IVA por pieza', pesos((unitario ?? 0) * tasaIva)),
+          Dato('Unitario con IVA', pesos(conIva)),
+          if (_entregadas(widget.producto) case final piezas?) ...[
+            const Divider(height: 1, color: linea),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Total costo',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
+                Flexible(
+                  child: FittedBox(
+                    child: Text(pesos(conIva * piezas), style: estiloTotal),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          FilledButton(
+            onPressed: _guardando ? null : _guardar,
+            child: const Text('Guardar'),
+          ),
+        ]),
+      ),
     );
   }
 
