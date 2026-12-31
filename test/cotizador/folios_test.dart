@@ -97,14 +97,34 @@ void main() {
 
   testWidgets('CIE-2: dice si el final se está creando', (tester) async {
     final datos = _folio()..['archivos'] = <dynamic>[];
+    // Llegó tarde una entrega de algo sin precio: el nuevo final lo espera.
+    await _ver(tester, {...datos, 'final': 'Creando…'});
+    expect(find.text('Falta un precio'), findsOneWidget);
+    final [pala, ...] = datos['productos'] as List;
+    (pala as Map)['falta_precio'] = false;
     await _ver(tester, {...datos, 'final': 'Creando…'});
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
     await _ver(tester, datos);
     expect(find.text('SIC900 Final.pdf'), findsNothing);
-    await _ver(tester, {..._folio(), 'final': 'Creando…'});
+    // Llegó otra entrega: el anterior ya no se ofrece, y después solo el último.
+    await _ver(tester, {
+      ..._folio(),
+      'productos': datos['productos'],
+      'final': 'Creando…',
+    });
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
-    expect(find.text('Creando…'), findsNothing);
+    expect(find.text('Creando…'), findsOneWidget);
+    final dos = _folio();
+    (dos['archivos'] as List).add({
+      'tipo': 'final',
+      'ruta': 'd',
+      'fecha': '31-dic-2026',
+      'entrega': null,
+    });
+    await _ver(tester, dos);
+    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('31-dic-2026'), findsOneWidget);
   });
 
   testWidgets('VEN-1: la utilidad resta costo con IVA y descuento', (
@@ -137,6 +157,15 @@ void main() {
       find.text('5 entregadas · Ya no está en la cotización'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('VEN-2: solo se cancela si falta entregar algo', (tester) async {
+    final datos = _folio();
+    await _ver(tester, datos);
+    expect(find.text('Cancelar'), findsOneWidget);
+    (datos['productos'] as List).removeLast();
+    await _ver(tester, {...datos});
+    expect(find.text('Cancelar'), findsNothing);
   });
 
   for (final ancho in [1280.0, 800.0]) {

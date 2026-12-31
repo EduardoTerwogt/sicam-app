@@ -69,6 +69,9 @@ void main() {
   ) async {
     await _abrirFolios(tester, escritorio);
     await tocar(tester, find.text('Cancelados'));
+    // Otras pruebas dejan folios cancelados: se abre el de ejemplo.
+    await esperar(tester, find.text('SIC804'));
+    await tocar(tester, find.text('SIC804'));
     await esperar(tester, find.text('SIC804 Cotización.pdf'));
     expect(find.text('SIC801'), findsNothing);
 
