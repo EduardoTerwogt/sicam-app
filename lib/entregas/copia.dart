@@ -312,6 +312,7 @@ class Copia extends ChangeNotifier {
   }
 
   Future<void> _actualizar() async {
+    if (_cerrada) return; // Ya salió: no se pide sin sesión.
     _siguiente?.cancel();
     var llego = false;
     String? falla;

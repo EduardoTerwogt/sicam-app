@@ -26,7 +26,7 @@ void main() {
     final folio = await folioPorEntregar(tester);
 
     sinSenal = true;
-    await abrirFolio(tester, folio);
+    await tocar(tester, find.textContaining(folio));
     await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
@@ -75,7 +75,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     fingirCamara();
     final folio = await folioPorEntregar(tester);
-    await abrirFolio(tester, folio);
+    await tocar(tester, find.textContaining(folio));
     await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
