@@ -47,7 +47,11 @@ Future<void> subirArchivo(String ruta, Uint8List contenido) async {
           ruta,
           contenido,
           fileOptions: FileOptions(
-            contentType: ruta.endsWith('.png') ? 'image/png' : 'image/jpeg',
+            contentType: switch (ruta.split('.').last) {
+              'png' => 'image/png',
+              'pdf' => 'application/pdf',
+              _ => 'image/jpeg',
+            },
           ),
         )
         .timeout(const Duration(minutes: 1));

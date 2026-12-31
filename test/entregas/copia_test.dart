@@ -497,6 +497,8 @@ void main() {
         expect(folio.partidas.first.entregado, 3);
         expect(folio.partidas.first.estatus, 'En parte');
 
+        await pumpEventQueue(); // Lo intenta sin señal.
+
         hayRed = true;
         await copia.enviar();
         expect(llegaron, contains('a'));

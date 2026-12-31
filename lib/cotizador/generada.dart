@@ -52,59 +52,33 @@ class Generada extends StatelessWidget {
   final double total;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Cotización')),
-    body: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            spacing: 8,
-            children: [
-              const Icon(Icons.check_circle_outline, size: 72, color: verde),
-              Text(
-                '$folio lista',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text(
-                empresa,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: textoSuave),
-              ),
-              Text(
-                pesos(total),
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w500,
-                  color: verde,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ArchivoPdf(
-                nombre: '$folio Cotización.pdf',
-                detalle: 'Versión 1',
-                pedir: () => pdfDeCotizacion(folio),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => ListoParaEnviar(
+    barra: 'Cotización',
+    titulo: '$folio lista',
+    datos: [
+      Text(
+        empresa,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: textoSuave),
+      ),
+      Text(
+        pesos(total),
+        style: const TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w500,
+          color: verde,
         ),
       ),
+    ],
+    archivo: ArchivoPdf(
+      nombre: '$folio Cotización.pdf',
+      detalle: 'Versión 1',
+      pedir: () => pdfDeCotizacion(folio),
     ),
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.all(16),
-      child: Center(
-        heightFactor: 1,
-        child: TextButton(
-          onPressed: () => Navigator.pushReplacement(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => const Cotizar(generar: generar),
-            ),
-          ),
-          child: const Text('Otra cotización'),
-        ),
-      ),
+    seguir: 'Otra cotización',
+    alSeguir: () => Navigator.pushReplacement(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const Cotizar(generar: generar)),
     ),
   );
 }

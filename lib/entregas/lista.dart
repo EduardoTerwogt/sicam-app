@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../estilo.dart';
 import '../etiqueta.dart';
+import 'comprobante.dart' show rutaDeEntrega;
 import 'copia.dart';
+import 'entrega.dart' show dosCifras;
 import 'por_enviar.dart';
 
 /// Los folios guardados en el equipo que cumplen [cuales], también sin señal. Al tocar uno se
@@ -157,6 +159,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   void _abrir(Folio folio) => Navigator.push(
     context,
     MaterialPageRoute<void>(
+      settings: rutaDeEntrega,
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(folio.folio)),
         body: ListenableBuilder(
@@ -229,9 +232,8 @@ class AvisoDeSenal extends StatelessWidget {
 }
 
 String _hora(DateTime cuando) {
-  String dos(int n) => '$n'.padLeft(2, '0');
-  final hora = '${dos(cuando.hour)}:${dos(cuando.minute)}';
+  final hora = '${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';
   return DateUtils.isSameDay(cuando, DateTime.now())
       ? hora
-      : '${dos(cuando.day)}/${dos(cuando.month)} $hora';
+      : '${dosCifras(cuando.day)}/${dosCifras(cuando.month)} $hora';
 }
