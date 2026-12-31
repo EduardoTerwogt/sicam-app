@@ -27,6 +27,7 @@ void main() {
       await entrar(tester, 'vendedor');
       final enLista = find.textContaining(folio);
       await esperar(tester, enLista);
+      expect(find.text('Falta precio'), findsOneWidget);
       await tocar(tester, enLista);
       await esperar(tester, find.text('Falta precio'));
       expect(find.text('$folio Final.pdf'), findsNothing);
@@ -60,7 +61,8 @@ void main() {
         ],
       );
       await volver(tester);
-      await esperar(tester, find.text(r'$2,700.00')); // También en la lista.
+      // En la lista tampoco.
+      await esperarQueSeVaya(tester, find.text('Falta precio'));
       await salir(tester);
 
       // Ni sabiendo dónde está, el operador puede abrirlo.
