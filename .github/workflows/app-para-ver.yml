@@ -53,7 +53,7 @@ jobs:
       - name: Compilar para el simulador de iPhone
         if: inputs.equipo == 'simulador-iphone'
         run: |
-          flutter build ios --simulator --debug --dart-define=API_URL="$URL" --dart-define=PUBLISHABLE_KEY="$CLAVE"
+          flutter build ios --simulator --debug --dart-define=FOTOS_DE_GALERIA=true --dart-define=API_URL="$URL" --dart-define=PUBLISHABLE_KEY="$CLAVE"
           ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app app.zip
       - run: shasum -a 256 app.zip
       # En un borrador de Releases, que solo ve quien puede escribir en el repositorio. Se queda la última.

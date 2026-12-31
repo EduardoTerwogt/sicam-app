@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
 import '../archivos.dart';
+import '../recientes.dart';
 import 'envio.dart';
 import 'renta.dart';
 
@@ -302,8 +303,8 @@ Future<Map<String, dynamic>?> _pedirAlServidor(String? huella) => Supabase
     .timeout(const Duration(seconds: 15));
 
 /// Lo guardado en el celular para trabajar sin señal: se muestra al momento y se cambia por
-/// lo del servidor al abrir, al volver a la app y al volver la señal. En esos mismos momentos
-/// manda lo que falte enviar.
+/// lo del servidor al abrir, al guardar algo, cada 30 segundos, al volver a la app y al volver
+/// la señal. También manda lo que falte enviar.
 class Copia extends ChangeNotifier {
   Copia({
     required this.usuario,
@@ -314,11 +315,15 @@ class Copia extends ChangeNotifier {
     this.descargar = descargarArchivo,
   }) : base = base ?? baseLocal {
     _vida = AppLifecycleListener(onShow: _volver, onHide: _pausar);
+    seGuardo.addListener(actualizarDeNuevo);
     _abrir();
   }
 
   static const _siFalla = Duration(seconds: 10);
   static const _siLlega = Duration(minutes: 5);
+
+  /// Para ver lo que se hizo en otro equipo. Si nada cambió, la respuesta va vacía.
+  static const _revisar = Duration(seconds: 30);
   static const _actualizando = 'Actualizando';
 
   /// Quien está dentro: solo se manda lo suyo, para que quede a su nombre.
@@ -480,9 +485,12 @@ class Copia extends ChangeNotifier {
     // Si no quedó guardado, la próxima vez se pide todo.
     if (llego && falla != null) _huella = null;
     if (_cerrada) return;
-    aviso = falla;
-    notifyListeners();
-    if (!_oculta) _siguiente = Timer(llego ? _siLlega : _siFalla, actualizar);
+    // Lo que llegó ya se mostró: si nada cambió, no se redibuja.
+    if (aviso != falla) {
+      aviso = falla;
+      notifyListeners();
+    }
+    if (!_oculta) _siguiente = Timer(llego ? _revisar : _siFalla, actualizar);
   }
 
   Future<void> _guardar(
@@ -746,6 +754,7 @@ class Copia extends ChangeNotifier {
   @override
   void dispose() {
     _cerrada = true;
+    seGuardo.removeListener(actualizarDeNuevo);
     _siguiente?.cancel();
     _siguienteEnvio?.cancel();
     _vida.dispose();

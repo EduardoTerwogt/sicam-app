@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -22,11 +21,11 @@ const _pasos = ['Productos', 'Recibe', 'Fotos', 'Resumen'];
 /// En el escritorio las entregas solo se consultan.
 bool get puedeEntregar => ImagePicker().supportsImageSource(ImageSource.camera);
 
-/// El iPhone simulado no tiene cámara: ahí se elige una foto de su galería. En un celular
-/// siempre es la cámara.
-@visibleForTesting
-ImageSource fuenteDeFotos(Map<String, String> entorno) =>
-    entorno.containsKey('SIMULATOR_UDID') ? .gallery : .camera;
+/// Siempre la cámara, salvo en la app que se compila para el iPhone simulado: no tiene cámara
+/// y ahí se elige una foto de su galería.
+const fuenteDeFotos = bool.fromEnvironment('FOTOS_DE_GALERIA')
+    ? ImageSource.gallery
+    : ImageSource.camera;
 
 /// Captura una entrega y la guarda en el equipo mientras tanto: si la app se cierra, sigue
 /// donde iba. Al terminar queda por enviar, haya o no señal. Regresa lo que hay que avisar.
@@ -144,7 +143,7 @@ class _RegistrarState extends State<Registrar> {
     try {
       // Reducida: cerca de 200 KB, para gastar pocos datos. En el comprobante sobra detalle.
       foto = await ImagePicker().pickImage(
-        source: fuenteDeFotos(Platform.environment),
+        source: fuenteDeFotos,
         maxWidth: 1280,
         maxHeight: 1280,
         imageQuality: 70,

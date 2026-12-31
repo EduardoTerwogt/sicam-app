@@ -228,6 +228,26 @@ Future<void> elegir(
   await tocar(tester, fila);
 }
 
+/// Un folio nuevo con 10 palas y 4 cementos, sin pasar por las pantallas.
+Future<String> folioNuevo({double? precioDePala = 180}) =>
+    guardar(nuevaClave(), {
+      'empresa': {'id': null, 'nombre': 'GRUPO DEMO'},
+      'obra': {'id': null, 'nombre': 'BODEGA 1'},
+      'contacto': {
+        'id': null,
+        'nombre': 'ARQ. MODELO',
+        'correo': '',
+        'telefono': '5500000001',
+      },
+      'con_iva': false,
+      'descuento_tipo': null,
+      'descuento': null,
+      'partidas': [
+        {'nombre': 'PALA CUADRADA', 'cantidad': 10, 'unitario': precioDePala},
+        {'nombre': 'CEMENTO GRIS 50 KG', 'cantidad': 4, 'unitario': 200},
+      ],
+    });
+
 /// Genera un folio con 10 palas y 4 cementos, y entra como operador hasta verlo en pendientes.
 Future<String> folioPorEntregar(
   WidgetTester tester, {
@@ -235,23 +255,7 @@ Future<String> folioPorEntregar(
 }) async {
   await entrar(tester, 'vendedor');
   await esperar(tester, botonDeNueva);
-  final folio = await guardar(nuevaClave(), {
-    'empresa': {'id': null, 'nombre': 'GRUPO DEMO'},
-    'obra': {'id': null, 'nombre': 'BODEGA 1'},
-    'contacto': {
-      'id': null,
-      'nombre': 'ARQ. MODELO',
-      'correo': '',
-      'telefono': '5500000001',
-    },
-    'con_iva': false,
-    'descuento_tipo': null,
-    'descuento': null,
-    'partidas': [
-      {'nombre': 'PALA CUADRADA', 'cantidad': 10, 'unitario': precioDePala},
-      {'nombre': 'CEMENTO GRIS 50 KG', 'cantidad': 4, 'unitario': 200},
-    ],
-  });
+  final folio = await folioNuevo(precioDePala: precioDePala);
   await salir(tester);
   await entrar(tester, 'operador');
   await irA(tester, 'Entregas pendientes');

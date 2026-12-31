@@ -31,9 +31,8 @@ Folio _folio(Map<String, num?> falta) => Folio({
 });
 
 void main() {
-  test('ENT-3: las fotos son de la cámara, salvo en el iPhone simulado', () {
-    expect(fuenteDeFotos({}), ImageSource.camera);
-    expect(fuenteDeFotos({'SIMULATOR_UDID': 'x'}), ImageSource.gallery);
+  test('ENT-3: las fotos son de la cámara, si no se compila otra cosa', () {
+    expect(fuenteDeFotos, ImageSource.camera);
   });
 
   test('ENT-3: la fecha se lee como en las hojas', () {
