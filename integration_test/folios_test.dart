@@ -136,7 +136,8 @@ void main() {
 
     // En escritorio, un folio que no pudo abrir también se cierra.
     await tester.binding.setSurfaceSize(escritorio);
-    await tester.pumpAndSettle();
+    await tocar(tester, find.text('Todos'));
+    await filaDe(tester, 'SIC801');
     sinSenal = true;
     await tocarFila(tester, 'SIC801');
     await esperar(tester, find.text('Sin conexión.'));
