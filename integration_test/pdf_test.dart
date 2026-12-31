@@ -19,7 +19,7 @@ void main() {
     await esperar(tester, archivo);
     await esperar(tester, find.text('Versión 1'));
     final folio = tester.widget<Text>(archivo).data!.split(' ').first;
-    await tester.tap(archivo);
+    await tocar(tester, archivo);
     // La hoja dibujada, no solo la pantalla.
     await esperar(
       tester,
