@@ -31,9 +31,9 @@ Future<String> guardar(String clave, Map<String, dynamic> datos) async {
   }
 }
 
-@visibleForTesting
+/// Qué decirle a la persona cuando no se guardó una cotización o sus precios.
 NoGuardado noGuardado(Object error) => switch (error) {
-  // Mensajes escritos por guardar_cotizacion, ya en español.
+  // Mensajes escritos por la base, ya en español.
   PostgrestException(code: 'P0001', :final message) => NoGuardado(message),
   PostgrestException(code: 'SIC01', :final message) => NoGuardado(
     message,

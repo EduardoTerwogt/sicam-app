@@ -13,6 +13,7 @@ import 'campos.dart';
 import 'cotizacion.dart';
 import 'cotizar.dart';
 import 'generada.dart';
+import 'guardar.dart';
 
 typedef Fila = Map<String, dynamic>;
 
@@ -48,9 +49,28 @@ Future<List<Fila>> buscarFolios(
             .timeout(const Duration(seconds: 10)))
         .cast();
 
-Future<Fila> _traerFolio(String folio) => Supabase.instance.client
-    .rpc<Fila>('consultar_folio', params: {'folio_pedido': folio})
-    .timeout(const Duration(seconds: 10));
+Future<Fila> _traerFolio(String folio) async {
+  final base = Supabase.instance.client;
+  final [datos as Fila, porCrear as List] = await Future.wait<Object?>([
+    base.rpc<Fila>('consultar_folio', params: {'folio_pedido': folio}),
+    // El PDF final que el servidor todavía no logra crear.
+    base
+        .from('finales')
+        .select('intentos, folios!inner()')
+        .eq('folios.folio', folio)
+        .isFilter('listo_en', null),
+  ]).timeout(const Duration(seconds: 10));
+  return {...datos, 'final_por_crear': porCrear.firstOrNull};
+}
+
+Future<List<Fila>> _preciosPorCompletar(String folio) async =>
+    (await Supabase.instance.client
+            .rpc<List<dynamic>>(
+              'precios_por_completar',
+              params: {'folio_pedido': folio},
+            )
+            .timeout(const Duration(seconds: 10)))
+        .cast();
 
 Future<Uint8List> _descargar(String ruta) => Supabase.instance.client.storage
     .from('archivos')
@@ -62,7 +82,7 @@ class _Traer<T> extends StatefulWidget {
   const _Traer({super.key, required this.pedir, required this.mostrar});
 
   final Future<T> Function() pedir;
-  final Widget Function(T) mostrar;
+  final Widget Function(T datos, VoidCallback recargar) mostrar;
 
   @override
   State<_Traer<T>> createState() => _TraerState<T>();
@@ -70,6 +90,10 @@ class _Traer<T> extends StatefulWidget {
 
 class _TraerState<T> extends State<_Traer<T>> {
   late Future<T> _pedido = widget.pedir();
+
+  void _recargar() => setState(() {
+    _pedido = widget.pedir();
+  });
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
@@ -93,16 +117,11 @@ class _TraerState<T> extends State<_Traer<T>> {
                 'No se pudo consultar. Error $code.',
               _ => 'No se pudo consultar.',
             }),
-            TextButton(
-              onPressed: () => setState(() {
-                _pedido = widget.pedir();
-              }),
-              child: const Text('Reintentar'),
-            ),
+            TextButton(onPressed: _recargar, child: const Text('Reintentar')),
           ],
         );
       }
-      return widget.mostrar(respuesta.requireData);
+      return widget.mostrar(respuesta.requireData, _recargar);
     },
   );
 }
@@ -116,7 +135,7 @@ class UltimosFolios extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Traer(
     pedir: () => buscarFolios('', cuantos: 3),
-    mostrar: (filas) => _Lista(filas, alAbrir: alAbrir),
+    mostrar: (filas, _) => _Lista(filas, alAbrir: alAbrir),
   );
 }
 
@@ -170,7 +189,7 @@ class _FoliosState extends State<Folios> {
         final lista = _Traer(
           key: ValueKey((_texto, _filtro)),
           pedir: () => buscarFolios(_texto, filtro: _filtro),
-          mostrar: (filas) => enEscritorio
+          mostrar: (filas, _) => enEscritorio
               ? _conDetalle(filas)
               : _Desplazable(
                   _Lista(
@@ -497,9 +516,12 @@ class DetalleFolio extends StatelessWidget {
 }
 
 class Detalle extends StatelessWidget {
-  const Detalle(this.datos, {super.key});
+  const Detalle(this.datos, this.alCambiar, {super.key});
 
   final Fila datos;
+
+  /// Vuelve a pedir los datos.
+  final VoidCallback alCambiar;
 
   List<Fila> _lista(String nombre) => (datos[nombre] as List).cast();
 
@@ -514,6 +536,22 @@ class Detalle extends StatelessWidget {
       context,
       MaterialPageRoute<void>(builder: (_) => _Consulta(titulo, contenido)),
     );
+
+    Future<void> completar() async {
+      final guardo = await Navigator.push(
+        context,
+        MaterialPageRoute<bool>(
+          builder: (_) => _Consulta(
+            '$folio · Precios',
+            _Traer(
+              pedir: () => _preciosPorCompletar(folio),
+              mostrar: (faltan, _) => _Precios(folio, faltan),
+            ),
+          ),
+        ),
+      );
+      if (guardo ?? false) alCambiar();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -561,6 +599,11 @@ class Detalle extends StatelessWidget {
         Tarjeta([
           const Titulo('Productos'),
           for (final producto in _lista('productos')) _Avance(producto),
+          if (_lista('productos').any((p) => p['falta_precio'] as bool))
+            TextButton(
+              onPressed: completar,
+              child: const Text('Completar precios'),
+            ),
         ]),
         _Seccion('Versiones', [
           for (final version in versiones)
@@ -647,6 +690,23 @@ class Detalle extends StatelessWidget {
         if (guardado['tipo'] != 'cotizacion' ||
             guardado['version'] != vigente['numero'])
           guardadoEnBase(guardado),
+      if (datos['final_por_crear'] case final Map porCrear)
+        ListTile(
+          minTileHeight: 60,
+          contentPadding: const EdgeInsets.only(left: 16, right: 4),
+          leading: const Icon(Icons.description_outlined, color: textoSuave),
+          title: Text('$folio Final.pdf'),
+          subtitle: Text(
+            (porCrear['intentos'] as int) > 1
+                ? 'No se ha podido crear. Se intenta de nuevo solo.'
+                : 'Creando…',
+          ),
+          trailing: IconButton(
+            tooltip: 'Actualizar',
+            icon: const Icon(Icons.refresh),
+            onPressed: alCambiar,
+          ),
+        ),
     ];
   }
 }
@@ -760,6 +820,110 @@ class _Entrega extends StatelessWidget {
             ],
           ),
       ]),
+    ],
+  );
+}
+
+/// Los precios que faltan. Se guardan juntos los que se escriban.
+class _Precios extends StatefulWidget {
+  const _Precios(this.folio, this.faltan);
+
+  final String folio;
+  final List<Fila> faltan;
+
+  @override
+  State<_Precios> createState() => _PreciosState();
+}
+
+class _PreciosState extends State<_Precios> {
+  final Map<String, double> _precios = {};
+  bool _guardando = false;
+  String? _error;
+
+  Future<void> _guardar() async {
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    try {
+      await Supabase.instance.client
+          .rpc<void>(
+            'completar_precios',
+            params: {
+              'folio_pedido': widget.folio,
+              'precios': [
+                for (final MapEntry(key: id, value: unitario)
+                    in _precios.entries)
+                  {'id': id, 'unitario': unitario},
+              ],
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      if (mounted) Navigator.pop(context, true);
+    } catch (error, pila) {
+      debugPrint('Completar precios: $error\n$pila');
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = '${noGuardado(error)}';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 14,
+    children: [
+      Tarjeta([
+        if (widget.faltan.isEmpty) const Text('Ya no falta ningún precio'),
+        for (final {
+              'id': String id,
+              'nombre': String nombre,
+              'cantidad': num? cantidad,
+            }
+            in widget.faltan)
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(nombre),
+                    if (cantidad != null)
+                      Text(
+                        '${escribirNumero(cantidad.toDouble())} pzas',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 130,
+                child: CampoNumero(
+                  'Precio de $nombre',
+                  valor: _precios[id],
+                  alCambiar: (precio) => setState(() {
+                    precio == null
+                        ? _precios.remove(id)
+                        : _precios[id] = precio;
+                  }),
+                  decoracion: const InputDecoration(
+                    hintText: 'Precio',
+                    prefixText: r'$ ',
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ]),
+      if (_error case final error?)
+        Text(error, style: const TextStyle(color: rojo)),
+      FilledButton(
+        onPressed: _guardando || _precios.isEmpty ? null : _guardar,
+        child: Text(_guardando ? 'Guardando…' : 'Guardar precios'),
+      ),
     ],
   );
 }

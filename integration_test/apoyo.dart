@@ -139,7 +139,10 @@ Future<void> elegir(
 }
 
 /// Genera un folio con 10 palas y 4 cementos, y entra como operador hasta verlo.
-Future<String> folioPorEntregar(WidgetTester tester) async {
+Future<String> folioPorEntregar(
+  WidgetTester tester, {
+  double? precioDePala = 180,
+}) async {
   await entrar(tester, 'vendedor');
   await esperar(tester, find.text('Nueva cotización'));
   final folio = await guardar(nuevaClave(), {
@@ -155,7 +158,7 @@ Future<String> folioPorEntregar(WidgetTester tester) async {
     'descuento_tipo': null,
     'descuento': null,
     'partidas': [
-      {'nombre': 'PALA CUADRADA', 'cantidad': 10, 'unitario': 180},
+      {'nombre': 'PALA CUADRADA', 'cantidad': 10, 'unitario': precioDePala},
       {'nombre': 'CEMENTO GRIS 50 KG', 'cantidad': 4, 'unitario': 200},
     ],
   });
