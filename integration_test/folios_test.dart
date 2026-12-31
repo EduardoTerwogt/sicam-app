@@ -16,9 +16,7 @@ Future<void> _abrirFolios(WidgetTester tester, Size pantalla) async {
 }
 
 Future<void> _verHoja(WidgetTester tester, Finder archivo) async {
-  await tester.ensureVisible(archivo);
-  await tester.pumpAndSettle();
-  await tester.tap(archivo);
+  await tocar(tester, archivo);
   await esperar(
     tester,
     find.descendant(of: find.byType(PdfPreview), matching: find.byType(Image)),
