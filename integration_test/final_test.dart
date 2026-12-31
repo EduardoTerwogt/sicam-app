@@ -14,10 +14,12 @@ void main() {
 
       // El operador entrega todo; a la pala le falta precio.
       final folio = await folioPorEntregar(tester, precioDePala: null);
-      await abrirFolio(tester, folio);
+      await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));
       await tocar(tester, find.text('Entregar todo'));
       await terminarEntrega(tester, () async {});
+      // Sale del comprobante.
+      await volver(tester);
       await esperar(tester, find.text('Todo entregado'));
       await volver(tester);
       await esperarQueSeEnvie(tester);

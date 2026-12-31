@@ -31,10 +31,17 @@ class _InicioState extends State<Inicio> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => Column(
+    children: [
+      Expanded(child: _lista()),
+      // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
+      SafeArea(top: false, child: PorEnviar(widget.copia)),
+    ],
+  );
+
+  Widget _lista() => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      PorEnviar(widget.copia),
       FilledButton.icon(
         style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
         onPressed: () => _abrir(const Cotizar(generar: generar)),

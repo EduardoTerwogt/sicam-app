@@ -13,7 +13,7 @@ void main() {
       fingirCamara();
 
       final folio = await folioPorEntregar(tester);
-      await abrirFolio(tester, folio);
+      await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));
 
       // Una parte: 3 de 10 palas. No deja escribir más de lo pendiente.
@@ -25,6 +25,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Quedan 7 pendientes'), findsOneWidget);
       await terminarEntrega(tester, () async {});
+      await volver(tester);
       expect(find.text('Pendientes: 7'), findsOneWidget);
       expect(find.text('Pendientes: 4'), findsOneWidget);
 
@@ -39,7 +40,8 @@ void main() {
       await tester.tap(find.textContaining('Foto 1'));
       await esperar(tester, fotoTomada(1));
       await reabrirApp(tester);
-      await abrirFolio(tester, folio);
+      await esperar(tester, find.textContaining(folio));
+      await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));
       await esperar(tester, fotoTomada(1));
       await tester.tap(find.textContaining('Foto 2'));
@@ -48,7 +50,9 @@ void main() {
       expect(find.text('SR. ALMACÉN'), findsOneWidget);
       expect(find.text('7 PALA CUADRADA'), findsOneWidget);
       await tester.tap(find.text('Guardar entrega'));
-      await esperar(tester, find.text('Todo entregado'));
+      await esperar(tester, find.text('Más entregas'));
+      await volver(tester);
+      expect(find.text('Todo entregado'), findsOneWidget);
       await volver(tester);
       await esperarQueSeEnvie(tester);
 
@@ -60,7 +64,7 @@ void main() {
           .eq('folios.folio', folio)
           .order('entregada_en', ascending: true);
       expect(entregas.map((e) => e['recibe']), ['ARQ. MODELO', 'SR. ALMACÉN']);
-      expect(entregas.map((e) => (e['archivos'] as List).length), [3, 3]);
+      expect(entregas.map((e) => (e['archivos'] as List).length), [4, 4]);
       expect(
         entregas.map(
           (e) => {for (final p in e['entrega_partidas'] as List) p['cantidad']},

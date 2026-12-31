@@ -188,3 +188,53 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     );
   }
 }
+
+/// Lo que se acaba de guardar, con su PDF para enviarlo y un botón para seguir.
+class ListoParaEnviar extends StatelessWidget {
+  const ListoParaEnviar({
+    super.key,
+    required this.barra,
+    required this.titulo,
+    this.datos = const [],
+    required this.archivo,
+    required this.seguir,
+    required this.alSeguir,
+  });
+
+  final String barra;
+  final String titulo;
+  final List<Widget> datos;
+  final ArchivoPdf archivo;
+  final String seguir;
+  final VoidCallback alSeguir;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(barra)),
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Column(
+            spacing: 8,
+            children: [
+              const Icon(Icons.check_circle_outline, size: 72, color: verde),
+              Text(titulo, style: Theme.of(context).textTheme.titleLarge),
+              ...datos,
+              const SizedBox(height: 8),
+              archivo,
+            ],
+          ),
+        ),
+      ),
+    ),
+    bottomNavigationBar: SafeArea(
+      minimum: const EdgeInsets.all(16),
+      child: Center(
+        heightFactor: 1,
+        child: TextButton(onPressed: alSeguir, child: Text(seguir)),
+      ),
+    ),
+  );
+}

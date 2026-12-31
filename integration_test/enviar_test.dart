@@ -26,10 +26,11 @@ void main() {
     final folio = await folioPorEntregar(tester);
 
     sinSenal = true;
-    await abrirFolio(tester, folio);
+    await tocar(tester, find.textContaining(folio));
     await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
+    await volver(tester);
     expect(find.text('Todo entregado'), findsOneWidget);
     await volver(tester);
     expect(find.text('1 por enviar'), findsOneWidget);
@@ -54,7 +55,7 @@ void main() {
     await esperarQueSeEnvie(tester);
     final [entrega] = await _entregas(folio);
     expect(entrega['id'], envio.clave);
-    expect(entrega['archivos'], hasLength(3));
+    expect(entrega['archivos'], hasLength(4));
     expect(
       {for (final p in entrega['entrega_partidas'] as List) p['cantidad']},
       {10, 4},
@@ -75,11 +76,11 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     fingirCamara();
     final folio = await folioPorEntregar(tester);
-    await abrirFolio(tester, folio);
+    await tocar(tester, find.textContaining(folio));
     await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
-    await volver(tester);
+    await tocar(tester, find.text('Más entregas'));
     await esperarQueSeEnvie(tester);
 
     // Otro celular, que no tenía señal, entregó las mismas palas.

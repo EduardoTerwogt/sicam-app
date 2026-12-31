@@ -196,6 +196,8 @@ class _FoliosState extends State<Folios> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    // En una ventana baja, el teclado no dejaría lugar ni para buscar: tapa la lista.
+    resizeToAvoidBottomInset: false,
     appBar: AppBar(title: const Text('Folios')),
     body: LayoutBuilder(
       builder: (_, espacio) {
@@ -294,7 +296,10 @@ class _Desplazable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.only(bottom: 28),
+    // Lo que tape el teclado se alcanza subiendo la lista.
+    padding: EdgeInsets.only(
+      bottom: 28 + MediaQuery.viewInsetsOf(context).bottom,
+    ),
     child: contenido,
   );
 }

@@ -33,10 +33,15 @@ Future<void> subirArchivo(String ruta, Uint8List contenido) async {
           ruta,
           contenido,
           fileOptions: FileOptions(
-            contentType: ruta.endsWith('.png') ? 'image/png' : 'image/jpeg',
+            contentType: switch (ruta.split('.').last) {
+              'png' => 'image/png',
+              'pdf' => 'application/pdf',
+              _ => 'image/jpeg',
+            },
           ),
         )
-        .timeout(const Duration(minutes: 1));
+        // Un minuto y lo que tarde a 10 KB por segundo: el comprobante pesa más que una foto.
+        .timeout(Duration(seconds: 60 + contenido.length ~/ 10000));
   } on StorageException catch (error) {
     // Ya había llegado en un intento anterior.
     if (error.statusCode != '409') rethrow;

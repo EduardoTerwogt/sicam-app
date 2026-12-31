@@ -138,4 +138,18 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final ancho in [1280.0, 800.0]) {
+    testWidgets('VEN-1: el teclado no aprieta una ventana baja de $ancho', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(ancho, 340);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: Folios()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
