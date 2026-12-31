@@ -110,6 +110,15 @@ void main() {
   ) async {
     await abrirCotizacion(tester, escritorio);
 
+    // La lista de empresas se lee completa: el detalle va debajo del nombre.
+    await _escribir(tester, 'Empresa', 'grupo');
+    final detalle = find.text('BODEGA 1 · ARQ. MODELO');
+    await esperar(tester, detalle);
+    expect(
+      tester.getRect(detalle).top,
+      greaterThanOrEqualTo(tester.getRect(find.text('GRUPO DEMO')).bottom),
+    );
+
     await _escribir(tester, 'Empresa', 'grupo demo');
     await _enter(tester); // Sin esperar la lista: no se pierde ni elige otra.
     await esperar(tester, _con('BODEGA 1'));
