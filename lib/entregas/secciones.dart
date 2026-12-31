@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'copia.dart';
+import 'historial.dart';
 import 'pendientes.dart';
 
 /// Un módulo de entregas: el operador lo abre en el menú de abajo y el vendedor, en Inicio.
@@ -18,5 +19,11 @@ const List<Seccion> secciones = [
     titulo: 'Entregas pendientes',
     icono: Icons.local_shipping_outlined,
     abrir: Pendientes.new,
+  ),
+  (
+    nombre: 'Historial',
+    titulo: 'Historial de entregas',
+    icono: Icons.format_list_bulleted,
+    abrir: Historial.new,
   ),
 ];

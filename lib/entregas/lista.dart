@@ -51,7 +51,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
           final folios = _copia.folios
               ?.where((f) => widget.cuales(f) && _encontrado(f))
               .toList();
-          if (folios == null) return _sinCopia();
+          if (folios == null) return SinCopia(_copia);
           final elegido = !ancha
               ? null
               : _elegido == null
@@ -63,7 +63,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
-                _Aviso(_copia),
+                AvisoDeSenal(_copia),
                 PorEnviar(_copia),
                 if (folios.isEmpty)
                   widget.vacio
@@ -110,22 +110,6 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
         },
       );
     },
-  );
-
-  Widget _sinCopia() => Center(
-    child: _copia.aviso == null
-        ? const CircularProgressIndicator()
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 16,
-            children: [
-              Text(_copia.aviso!, style: const TextStyle(color: rojo)),
-              TextButton(
-                onPressed: _copia.actualizar,
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
   );
 
   Widget _lista(List<Folio> folios, Folio? elegido, bool ancha) => Card(
@@ -189,9 +173,33 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   );
 }
 
+/// Todavía no hay nada guardado en el equipo.
+class SinCopia extends StatelessWidget {
+  const SinCopia(this.copia, {super.key});
+
+  final Copia copia;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: copia.aviso == null
+        ? const CircularProgressIndicator()
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              Text(copia.aviso!, style: const TextStyle(color: rojo)),
+              TextButton(
+                onPressed: copia.actualizar,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+  );
+}
+
 /// Qué tan reciente es lo que se ve, solo si no se pudo actualizar.
-class _Aviso extends StatelessWidget {
-  const _Aviso(this.copia);
+class AvisoDeSenal extends StatelessWidget {
+  const AvisoDeSenal(this.copia, {super.key});
 
   final Copia copia;
 
