@@ -16,6 +16,7 @@ update versiones set creado_en = case folio_id
   when md5('SIC805')::uuid then '2027-01-01 03:00Z'
   else '2026-07-20 18:00Z' end;
 alter table versiones enable trigger user;
+select indexar(array(select id from folios)); -- En la app, la fecha de una versión nunca cambia.
 insert into archivos (folio_id, entrega_id, tipo, ruta)
   select md5('SIC801')::uuid, md5('entrega801')::uuid, tipo, tipo from unnest(array['firma', 'foto', 'comprobante']) tipo;
 

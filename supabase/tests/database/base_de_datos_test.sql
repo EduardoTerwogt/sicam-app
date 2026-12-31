@@ -136,7 +136,7 @@ select throws_like($$update costos set unitario_sin_iva = 1$$, '%ni se reescribe
 select is_empty($$select tablename from pg_tables t where schemaname = 'public' and not exists (
   select from pg_trigger where tgrelid = format('public.%I', tablename)::regclass and tgname = 'sin_borrar')$$,
   'Ninguna tabla se puede borrar');
-select is_empty($$select tablename from pg_tables t where schemaname = 'public' and tablename not in ('bitacora', 'finales') and not exists (
+select is_empty($$select tablename from pg_tables t where schemaname = 'public' and tablename not in ('bitacora', 'finales', 'folios_indice') and not exists (
   select from pg_trigger where tgrelid = format('public.%I', tablename)::regclass
     and tgname in ('guardar_cambio', 'sin_cambiar'))$$,
   'Todas guardan su historial o no se pueden cambiar');

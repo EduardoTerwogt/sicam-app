@@ -48,7 +48,8 @@ Future<List<Fila>> buscarFolios(String texto, {Filtro filtro = .todos}) async =>
             .timeout(const Duration(seconds: 10)))
         .cast();
 
-Object _claveDe(String texto, Filtro filtro) => (texto, filtro);
+Object _claveDe(String texto, Filtro filtro) =>
+    texto.isEmpty && filtro == .todos ? ultimosFolios : (texto, filtro);
 
 Future<Fila> _traerFolio(String folio) => Supabase.instance.client
     .rpc<Fila>('abrir_folio', params: {'folio_pedido': folio})
@@ -95,10 +96,24 @@ class _Traer<T extends Object> extends StatefulWidget {
 class _TraerState<T extends Object> extends State<_Traer<T>> {
   late Future<T> _pedido = _pedir();
 
-  Future<T> _pedir() => switch (widget.clave) {
-    final clave? => foliosRecientes.traer(clave, widget.pedir),
-    null => widget.pedir(),
-  };
+  Future<T> _pedir() async {
+    final clave = widget.clave;
+    if (clave == null) return widget.pedir();
+    try {
+      return await foliosRecientes.traer(clave, widget.pedir);
+    } catch (error) {
+      final visto = foliosRecientes.leer<T>(clave);
+      if (visto == null || !sinConexion(error) || !mounted) rethrow;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Sin conexión. Es lo último que se vio.'),
+          ),
+        );
+      return visto;
+    }
+  }
 
   void _recargar() => setState(() {
     _pedido = _pedir();
@@ -158,10 +173,11 @@ class UltimosFolios extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Traer(
-    clave: _claveDe('', .todos),
+    clave: ultimosFolios,
     // Los mismos que muestra Folios: al entrar ahí ya están, igual que el detalle de estos.
     pedir: () async {
       final filas = await buscarFolios('');
+      unawaited(recordarUltimos(filas));
       unawaited(_adelantar(filas.take(3)));
       return filas;
     },
@@ -204,7 +220,7 @@ class _FoliosState extends State<Folios> {
   void _alEscribir(String valor) {
     _pausa?.cancel();
     _pausa = Timer(
-      const Duration(milliseconds: 300),
+      const Duration(milliseconds: 150),
       () => setState(() => _texto = valor.trim()),
     );
   }

@@ -145,6 +145,7 @@ alter table folios_indice enable row level security;
 create policy leer on folios_indice for select to authenticated
   using ((select public.permiso()) in ('total', 'operador'));
 grant select on folios_indice to authenticated;
+create trigger sin_borrar before delete on folios_indice for each statement execute function impedir();
 
 create function indexar(cuales uuid[]) returns void
 language plpgsql security definer set search_path = '' as $$

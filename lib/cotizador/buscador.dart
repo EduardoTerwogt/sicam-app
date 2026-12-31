@@ -130,7 +130,7 @@ class _BuscadorState extends State<Buscador> {
     _turno++;
     setState(() => _texto = texto);
     _pausa?.cancel();
-    _pausa = Timer(const Duration(milliseconds: 200), _buscar);
+    _pausa = Timer(const Duration(milliseconds: 120), _buscar);
   }
 
   Future<void> _buscar() async {

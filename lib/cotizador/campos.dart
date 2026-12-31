@@ -190,7 +190,7 @@ class _CampoVivoState extends State<CampoVivo> {
     bool vigente() => mounted && texto == _controller.text;
     try {
       if (widget.enLaBase && texto.isNotEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await Future<void>.delayed(const Duration(milliseconds: 120));
         if (!vigente()) return const [];
       }
       final opciones = await widget.opciones!(texto);

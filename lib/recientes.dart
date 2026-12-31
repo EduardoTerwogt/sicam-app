@@ -1,4 +1,10 @@
-/// Lo último que contestó el servidor, para no esperarlo ni bajarlo otra vez. Vive solo en memoria.
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Lo último que contestó el servidor, para no esperarlo ni bajarlo otra vez. Vive solo en memoria,
+/// salvo la primera lista de folios.
 class Recientes {
   Recientes(this._tope);
 
@@ -24,11 +30,14 @@ class Recientes {
     final dato = await pedir();
     if (veces == _veces) {
       _datos.remove(clave); // Pasa al final: se quita primero lo más viejo.
-      _datos[clave] = (dato, DateTime.now());
+      _poner(clave, dato);
       if (_datos.length > _tope) _datos.remove(_datos.keys.first);
     }
     return dato;
   }
+
+  void _poner(Object clave, Object dato) =>
+      _datos[clave] = (dato, DateTime.now());
 
   void vaciar() {
     _veces++;
@@ -45,6 +54,46 @@ final busquedasRecientes = Recientes(200);
 /// Los PDF ya guardados, que no cambian: no se bajan dos veces.
 final archivosRecientes = Recientes(20);
 
+/// Los folios más nuevos, sin buscar nada: lo primero que ve el vendedor.
+const ultimosFolios = 'ultimos';
+
+final _equipo = SharedPreferencesGotrueAsyncStorage();
+String? get _quien => Supabase.instance.client.auth.currentUser?.id;
+
+/// Se queda en el equipo, para que la app abra con algo que ver, como las listas de entregas.
+Future<void> recordarUltimos(List<Map<String, dynamic>> folios) async {
+  final quien = _quien;
+  if (quien == null) return; // Salió mientras llegaban.
+  try {
+    await _equipo.setItem(
+      key: ultimosFolios,
+      value: jsonEncode({'de': quien, 'folios': folios}),
+    );
+    // Salió mientras se guardaban.
+    if (_quien != quien) await _equipo.removeItem(key: ultimosFolios);
+  } catch (error) {
+    debugPrint('Recordar folios: $error'); // La próxima vez se esperan.
+  }
+}
+
+Future<void> reanudarUltimos() async {
+  try {
+    final guardado = await _equipo.getItem(key: ultimosFolios);
+    if (guardado == null) return;
+    final datos = jsonDecode(guardado) as Map<String, dynamic>;
+    if (datos['de'] != _quien) {
+      await _equipo.removeItem(key: ultimosFolios);
+      return;
+    }
+    foliosRecientes._poner(
+      ultimosFolios,
+      (datos['folios'] as List).cast<Map<String, dynamic>>(),
+    );
+  } catch (error) {
+    debugPrint('Reanudar folios: $error');
+  }
+}
+
 /// Al salir, para que quien entre después no reciba nada de quien estaba.
 void olvidarRecientes() {
   for (final recientes in [
@@ -54,4 +103,5 @@ void olvidarRecientes() {
   ]) {
     recientes.vaciar();
   }
+  _equipo.removeItem(key: ultimosFolios).ignore();
 }
