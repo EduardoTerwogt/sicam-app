@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
 
-/// No se generó el folio. Al mostrarlo dice qué pasó.
+/// No se guardó. Al mostrarlo dice qué pasó.
 class NoGuardado implements Exception {
   const NoGuardado(this.mensaje, {this.yaExiste = false});
 

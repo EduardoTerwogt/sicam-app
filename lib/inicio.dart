@@ -3,11 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
+import 'entregas/copia.dart';
+import 'entregas/pendientes.dart';
+import 'entregas/por_enviar.dart';
 import 'estilo.dart';
 
 /// Lo primero que ve el vendedor. Los demás accesos se suman con sus tickets.
 class Inicio extends StatefulWidget {
-  const Inicio({super.key});
+  const Inicio(this.copia, {super.key});
+
+  final Copia copia;
 
   @override
   State<Inicio> createState() => _InicioState();
@@ -29,11 +34,23 @@ class _InicioState extends State<Inicio> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      PorEnviar(widget.copia),
       FilledButton.icon(
         style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
         onPressed: () => _abrir(const Cotizar(generar: generar)),
         icon: const Icon(Icons.add),
         label: const Text('Nueva cotización'),
+      ),
+      const SizedBox(height: 14),
+      TextButton.icon(
+        onPressed: () => _abrir(
+          Scaffold(
+            appBar: AppBar(title: const Text('Entregas pendientes')),
+            body: Pendientes(widget.copia),
+          ),
+        ),
+        icon: const Icon(Icons.local_shipping_outlined),
+        label: const Text('Entregas pendientes'),
       ),
       const SizedBox(height: 14),
       Row(

@@ -47,6 +47,10 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Para tomar las fotos de cada entrega.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Para elegir fotos de una entrega.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

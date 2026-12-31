@@ -8,6 +8,12 @@ final mayusculas = TextInputFormatter.withFunction(
   (_, nuevo) => nuevo.copyWith(text: nuevo.text.toUpperCase()),
 );
 
+/// Marca lo obligatorio.
+const asterisco = TextSpan(
+  text: ' *',
+  style: TextStyle(color: rojo),
+);
+
 /// Un dato que se escribe: su nombre arriba y, si falta, el aviso abajo.
 class Campo extends StatelessWidget {
   const Campo(
@@ -63,16 +69,7 @@ class Campo extends StatelessWidget {
       spacing: 5,
       children: [
         Text.rich(
-          TextSpan(
-            text: nombre,
-            children: [
-              if (obligatorio)
-                const TextSpan(
-                  text: ' *',
-                  style: TextStyle(color: rojo),
-                ),
-            ],
-          ),
+          TextSpan(text: nombre, children: [if (obligatorio) asterisco]),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         TextFormField(
