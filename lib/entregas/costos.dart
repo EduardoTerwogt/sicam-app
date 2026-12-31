@@ -99,35 +99,33 @@ class _DetalleState extends State<_Detalle> {
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
-            children: [
-              ...ListTile.divideTiles(
-                color: linea,
-                tiles: [
-                  for (final p in sinCosto)
-                    ListTile(
-                      title: Text(p.descripcion),
-                      subtitle: Text(
-                        _piezas(p),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      trailing: ancha
-                          ? null
-                          : const Icon(Icons.chevron_right, color: textoSuave),
-                      selected: p.id == elegido?.id,
-                      selectedTileColor: const Color(0xFFEEF5F6),
-                      selectedColor: texto,
-                      onTap: () => ancha
-                          ? setState(() => _elegido = p.id)
-                          : _abrirCaptura(
-                              Navigator.of(context),
-                              widget.copia,
-                              widget.folio,
-                              p,
-                            ),
+            children: ListTile.divideTiles(
+              color: linea,
+              tiles: [
+                for (final p in sinCosto)
+                  ListTile(
+                    title: Text(p.descripcion),
+                    subtitle: Text(
+                      _piezas(p),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                ],
-              ),
-            ],
+                    trailing: ancha
+                        ? null
+                        : const Icon(Icons.chevron_right, color: textoSuave),
+                    selected: p.id == elegido?.id,
+                    selectedTileColor: const Color(0xFFEEF5F6),
+                    selectedColor: texto,
+                    onTap: () => ancha
+                        ? setState(() => _elegido = p.id)
+                        : _abrirCaptura(
+                            Navigator.of(context),
+                            widget.copia,
+                            widget.folio,
+                            p,
+                          ),
+                  ),
+              ],
+            ).toList(),
           ),
         ),
         if (elegido != null) ...[

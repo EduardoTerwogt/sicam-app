@@ -79,7 +79,7 @@ begin
           'partidas', (select coalesce(jsonb_agg(jsonb_build_object('id', partida_id, 'cantidad', cantidad)
               order by partida_id), '[]')
             from public.entrega_partidas where entrega_id = en.id)
-        ) order by en.entregada_en, en.id), '[]') as entregas
+        ) order by en.entregada_en nulls first, en.recibida_en, en.id), '[]') as entregas
         from public.entregas en where en.folio_id = f.id
       ) n
       where fe.estatus in ('Pendiente', 'En parte', 'Entregado') and p.partidas is not null
