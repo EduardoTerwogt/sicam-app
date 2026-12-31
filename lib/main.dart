@@ -6,6 +6,7 @@ import 'entregas/por_enviar.dart';
 import 'entregas/secciones.dart';
 import 'estilo.dart';
 import 'inicio.dart';
+import 'menu.dart';
 
 void main() {
   runApp(const SicamApp());
@@ -39,18 +40,21 @@ class _PrincipalState extends State<Principal> {
   /// Una para todas las pantallas, mientras alguien esté dentro.
   final _copia = Copia(usuario: quienEntro());
 
+  final _recorrido = Recorrido();
+
   /// La que ve el operador.
   int _seccion = 0;
 
   @override
   void dispose() {
+    _recorrido.dispose();
     _copia.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => widget.permiso == 'total'
-      ? _pantalla('Inicio', Inicio(_copia))
+      ? _conMenu()
       : _pantalla(
           secciones[_seccion].titulo,
           secciones[_seccion].abrir(_copia),
@@ -64,12 +68,34 @@ class _PrincipalState extends State<Principal> {
           ),
         );
 
-  Widget _pantalla(String titulo, Widget contenido, {Widget? menu}) => Scaffold(
-    appBar: AppBar(
-      leading: const Padding(
-        padding: EdgeInsets.only(left: 16),
-        child: Logo(32),
+  /// Las pantallas se abren dentro, para que en escritorio el menú se quede.
+  Widget _conMenu() => ConMenu(
+    menu: Menu(_recorrido, _copia),
+    child: NavigatorPopHandler(
+      onPopWithResult: (_) => _recorrido.navigator!.maybePop(),
+      child: Navigator(
+        observers: [_recorrido],
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          builder: (context) => _pantalla(
+            'Inicio',
+            Inicio(_copia, _recorrido),
+            conLogo: !ConMenu.de(context),
+          ),
+        ),
       ),
+    ),
+  );
+
+  Widget _pantalla(
+    String titulo,
+    Widget contenido, {
+    Widget? menu,
+    bool conLogo = true,
+  }) => Scaffold(
+    appBar: AppBar(
+      leading: conLogo
+          ? const Padding(padding: EdgeInsets.only(left: 16), child: Logo(32))
+          : null,
       title: Text(titulo),
       actions: [
         IconButton(
