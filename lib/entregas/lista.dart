@@ -15,6 +15,7 @@ class ListaDeFolios extends StatefulWidget {
     required this.detalle,
     required this.vacio,
     this.conBusqueda = false,
+    this.resumen,
   });
 
   final Copia copia;
@@ -24,6 +25,9 @@ class ListaDeFolios extends StatefulWidget {
   /// Lo que se ve si no hay ninguno.
   final Widget vacio;
   final bool conBusqueda;
+
+  /// Lo que se lee bajo cada folio. Sin él, la obra y el estatus.
+  final String Function(Folio)? resumen;
 
   @override
   State<ListaDeFolios> createState() => _ListaDeFoliosState();
@@ -146,10 +150,11 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                   spacing: 4,
                   children: [
                     Text(
-                      f.obra ?? 'Sin obra',
+                      widget.resumen?.call(f) ?? f.obra ?? 'Sin obra',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (f.estatus != 'Pendiente') Etiqueta(f.estatus),
+                    if (widget.resumen == null && f.estatus != 'Pendiente')
+                      Etiqueta(f.estatus),
                   ],
                 ),
                 trailing: ancha

@@ -157,7 +157,8 @@ class Partida {
     : id = datos['id'] as String,
       descripcion = datos['descripcion'] as String,
       falta = datos['falta'] as num?,
-      pendiente = datos['pendiente'] as bool;
+      pendiente = datos['pendiente'] as bool,
+      conCosto = datos['con_costo'] == true;
 
   final String id;
   final String descripcion;
@@ -165,11 +166,15 @@ class Partida {
   /// Nulo si se pidió sin cantidad.
   final num? falta;
   final bool pendiente;
+  final bool conCosto;
 
   String get loPendiente => falta == null
       ? 'Pendiente'
       : 'Pendientes: ${escribirNumero(falta!.toDouble())}';
 }
+
+/// Un producto entregado al que le falta su costo. Sin piezas, si se pidió sin cantidad.
+typedef SinCosto = ({String id, String descripcion, num? piezas});
 
 class Folio {
   Folio(Map<String, dynamic> datos)
@@ -183,6 +188,10 @@ class Folio {
       partidas = [
         for (final p in datos['partidas'] as List)
           Partida(p as Map<String, dynamic>),
+      ],
+      _entregadas = [
+        for (final e in datos['entregas'] as List)
+          ...?((e as Map)['partidas'] as List?)?.cast<Map>(),
       ];
 
   final String id;
@@ -193,6 +202,27 @@ class Folio {
   final String? contacto;
   final String? telefono;
   final List<Partida> partidas;
+
+  /// Un renglón por producto de cada entrega.
+  final List<Map> _entregadas;
+
+  /// Calculado con las entregas, para contar también las que faltan de enviar.
+  late final List<SinCosto> sinCosto = [
+    for (final p in partidas)
+      if (!p.conCosto)
+        if (_entregadas
+                .where((e) => e['id'] == p.id && e['cantidad'] != 0)
+                .map((e) => e['cantidad'] as num?)
+                .toList()
+            case final piezas when piezas.isNotEmpty)
+          (
+            id: p.id,
+            descripcion: p.descripcion,
+            piezas: piezas.contains(null)
+                ? null
+                : sinResiduo(piezas.nonNulls.reduce((a, b) => a + b)),
+          ),
+  ];
 
   List<Partida> get pendientes => partidas.where((p) => p.pendiente).toList();
 }
@@ -265,6 +295,14 @@ class Copia extends ChangeNotifier {
   /// Lo pendiente y lo entregado. Nulo si todavía no hay nada guardado.
   List<Folio>? folios;
   DateTime? recibida;
+
+  /// Los del servidor y los que se acaban de escribir.
+  Set<String> get proveedores => {
+    for (final Map p in _datos?['proveedores'] as List? ?? const [])
+      p['nombre'] as String,
+    for (final envio in _recientes.values)
+      if (envio.datos['proveedor'] case final String nuevo) nuevo.trim(),
+  };
 
   /// Por qué lo que se ve puede no ser lo último. Nulo si el servidor ya lo confirmó.
   String? aviso;
@@ -492,7 +530,14 @@ class Copia extends ChangeNotifier {
   }
 
   /// Lo que no es una entrega, un caso por función.
-  void _anotar(Envio envio, Map folio) {}
+  void _anotar(Envio envio, Map folio) {
+    switch (envio.funcion) {
+      case 'guardar_costo':
+        for (final Map p in folio['partidas'] as List) {
+          if (p['id'] == envio.datos['partida']) p['con_costo'] = true;
+        }
+    }
+  }
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
     _datos = datos;
