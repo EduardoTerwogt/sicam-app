@@ -22,14 +22,23 @@ class PorEnviar extends StatelessWidget {
         if (copia.porEnviar.isNotEmpty) _faltan(context),
         if (copia.deOtros > 0)
           Padding(
-            padding: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Text(
               'De otra persona: ${copia.deOtros} por enviar. Se envía cuando entre aquí.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        for (final r in copia.repetidas)
-          _Repetida(copia, r, key: ValueKey(r.id)),
+        if (copia.repetidas.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final r in copia.repetidas)
+                  _Repetida(copia, r, key: ValueKey(r.id)),
+              ],
+            ),
+          ),
       ],
     ),
   );
@@ -38,7 +47,7 @@ class PorEnviar extends StatelessWidget {
     final faltan = copia.porEnviar.length;
     final fallo = copia.porEnviar.any((e) => e.error != null);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: TextButton.icon(
         style: TextButton.styleFrom(
           alignment: Alignment.centerLeft,
@@ -162,7 +171,7 @@ class _Repetida extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     color: ambarClaro,
-    margin: const EdgeInsets.only(bottom: 14),
+    margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     child: ListTile(
       title: Text(
         '${repetida.folio} · Se entregó de más',

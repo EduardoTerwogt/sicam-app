@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:printing/printing.dart';
 import 'package:sicam/cotizador/generada.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -13,16 +12,6 @@ Future<void> _abrirFolios(WidgetTester tester, Size pantalla) async {
   await esperar(tester, find.text('Ver todos'));
   await tocar(tester, find.text('Ver todos'));
   await esperar(tester, find.byType(TextField));
-}
-
-Future<void> _verHoja(WidgetTester tester, Finder archivo) async {
-  await tocar(tester, archivo);
-  await esperar(
-    tester,
-    find.descendant(of: find.byType(PdfPreview), matching: find.byType(Image)),
-  );
-  await tester.pageBack();
-  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -71,8 +60,8 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await _verHoja(tester, find.textContaining('Versión 2 ·'));
-    await _verHoja(tester, find.textContaining('Versión 1 ·'));
+    await verHoja(tester, find.textContaining('Versión 2 ·'));
+    await verHoja(tester, find.textContaining('Versión 1 ·'));
   });
 
   prueba('VEN-1: en escritorio filtra por estatus y ve el detalle al lado', (

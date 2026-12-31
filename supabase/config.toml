@@ -7,4 +7,5 @@ port = 54321 # Fijo, para compilar la app de prueba antes de encender la base.
 enable_signup = false # Sin registro público: los usuarios se dan de alta.
 
 [functions.cotizacion-pdf]
-verify_jwt = true
+# La base también la llama, sin sesión y con una clave de un solo folio. Quién puede qué lo decide la base.
+verify_jwt = false
