@@ -1,17 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../campo.dart';
 import '../estilo.dart';
+import '../etiqueta.dart';
 import 'buscador.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
-
-/// Desde este ancho se captura en una tabla, como en la hoja; con menos, en 4 pasos.
-const _anchoDeTabla = 1000.0;
 
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
 
@@ -355,7 +355,7 @@ class _CotizarState extends State<Cotizar> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, espacio) {
-      _enTabla = espacio.maxWidth >= _anchoDeTabla;
+      _enTabla = espacio.maxWidth >= anchoDeEscritorio;
       return _pantalla();
     },
   );
@@ -437,65 +437,34 @@ class _CotizarState extends State<Cotizar> {
     ),
   );
 
-  Widget _enPasos() => Column(
-    children: [
-      _Pasos(actual: _paso, alTocar: _irA),
-      Expanded(
-        child: ListView(
-          key: ValueKey(_paso), // Cada paso empieza arriba.
-          padding: const EdgeInsets.all(16),
-          children: switch (_paso) {
-            0 => [
-              _Datos(
-                _cotizacion,
-                revisado: _revisado,
-                alElegirEmpresa: _elegirEmpresa,
-                alTocarEmpresa: _buscarEmpresa,
-                reintentar: _sinCliente ? _pedirCliente : null,
-              ),
-            ],
-            1 => _productos(),
-            2 => [_Total(_cotizacion)],
-            _ => [_Resumen(_cotizacion, alEditar: _irA)],
-          },
-        ),
-      ),
-      Container(
-        color: Colors.white,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-        child: SafeArea(
-          top: false,
-          child: Row(
+  Widget _enPasos() => EnPasos(
+    _pasos,
+    paso: _paso,
+    alTocar: _irA,
+    antesDelBoton: _paso == 1
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_paso == 1)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      Text(
-                        pesos(_cotizacion.totales.total),
-                        style: _estiloTotal,
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: _paso == 3
-                    ? _botonGenerar()
-                    : FilledButton(
-                        onPressed: () => _irA(_paso + 1),
-                        child: const Text('Siguiente'),
-                      ),
-              ),
+              Text('Total', style: Theme.of(context).textTheme.bodySmall),
+              Text(pesos(_cotizacion.totales.total), style: estiloTotal),
             ],
-          ),
+          )
+        : null,
+    ultimoBoton: _botonGenerar(),
+    children: switch (_paso) {
+      0 => [
+        _Datos(
+          _cotizacion,
+          revisado: _revisado,
+          alElegirEmpresa: _elegirEmpresa,
+          alTocarEmpresa: _buscarEmpresa,
+          reintentar: _sinCliente ? _pedirCliente : null,
         ),
-      ),
-    ],
+      ],
+      1 => _productos(),
+      2 => [_Total(_cotizacion)],
+      _ => [Resumen(_cotizacion, alEditar: _irA)],
+    },
   );
 
   List<Widget> _productos() => [
@@ -533,8 +502,8 @@ class _CotizarState extends State<Cotizar> {
   ];
 }
 
-const _numeros = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-final _estiloTotal = _numeros.copyWith(
+const numeros = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+final estiloTotal = numeros.copyWith(
   fontSize: 20,
   fontWeight: FontWeight.w500,
   color: verde,
@@ -548,9 +517,72 @@ Renglon _renglonDe(Elegido elegido, {double? cantidad}) => Renglon(
   precio: elegido.precio,
 );
 
-class _Pasos extends StatelessWidget {
-  const _Pasos({required this.actual, required this.alTocar});
+/// Una captura en pasos, para el celular: los pasos arriba y el botón que avanza abajo.
+class EnPasos extends StatelessWidget {
+  const EnPasos(
+    this.nombres, {
+    super.key,
+    required this.paso,
+    required this.alTocar,
+    required this.ultimoBoton,
+    this.antesDelBoton,
+    required this.children,
+  });
 
+  final List<String> nombres;
+  final int paso;
+  final ValueChanged<int> alTocar;
+
+  /// En el último paso, en lugar de "Siguiente".
+  final Widget ultimoBoton;
+  final Widget? antesDelBoton;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Pasos(nombres, actual: paso, alTocar: alTocar),
+      Expanded(
+        child: ListView(
+          key: ValueKey(paso), // Cada paso empieza arriba.
+          padding: const EdgeInsets.all(16),
+          children: children,
+        ),
+      ),
+      Container(
+        color: Colors.white,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              if (antesDelBoton case final antes?) Expanded(child: antes),
+              Expanded(
+                child: paso == nombres.length - 1
+                    ? ultimoBoton
+                    : FilledButton(
+                        onPressed: () => alTocar(paso + 1),
+                        child: const Text('Siguiente'),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// En qué paso va una captura. Tocar uno lleva a él.
+class Pasos extends StatelessWidget {
+  const Pasos(
+    this.nombres, {
+    super.key,
+    required this.actual,
+    required this.alTocar,
+  });
+
+  final List<String> nombres;
   final int actual;
   final ValueChanged<int> alTocar;
 
@@ -562,7 +594,7 @@ class _Pasos extends StatelessWidget {
     ),
     child: Row(
       children: [
-        for (final (i, nombre) in _pasos.indexed)
+        for (final (i, nombre) in nombres.indexed)
           Expanded(
             child: Semantics(
               selected: i == actual,
@@ -610,8 +642,8 @@ class _Pasos extends StatelessWidget {
   );
 }
 
-class _Tarjeta extends StatelessWidget {
-  const _Tarjeta(this.children);
+class Tarjeta extends StatelessWidget {
+  const Tarjeta(this.children, {super.key});
 
   final List<Widget> children;
 
@@ -721,9 +753,9 @@ class _Datos extends StatelessWidget {
         ),
     ];
     if (!_enTabla) {
-      return _Tarjeta([empresa, ...falla, obra, contacto, telefono, correo]);
+      return Tarjeta([empresa, ...falla, obra, contacto, telefono, correo]);
     }
-    return _Tarjeta([
+    return Tarjeta([
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 14,
@@ -755,22 +787,12 @@ class _Importe extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (renglon.faltaPrecio) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: ambarClaro,
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: const Text(
-          'Falta precio',
-          style: TextStyle(fontSize: 12, color: ambar),
-        ),
-      );
+      return const Etiqueta('Falta precio');
     }
     return Text(switch (renglon.partida.importe) {
       final importe? => pesos(importe),
       null => '',
-    }, style: _numeros.copyWith(fontWeight: FontWeight.w500));
+    }, style: numeros.copyWith(fontWeight: FontWeight.w500));
   }
 }
 
@@ -788,11 +810,6 @@ class _TarjetaRenglon extends StatelessWidget {
   final int numero;
   final VoidCallback alTocar;
   final VoidCallback alQuitar;
-
-  void _sumar(double piezas) => cotizacion.cambiar(() {
-    final nueva = (renglon.cantidad ?? 0) + piezas;
-    if (nueva > 0) renglon.cantidad = nueva;
-  });
 
   @override
   Widget build(BuildContext context) => Card(
@@ -838,37 +855,10 @@ class _TarjetaRenglon extends StatelessWidget {
               child: Row(
                 spacing: 10,
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: grisClaro,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Menos',
-                          icon: const Icon(Icons.remove, size: 18),
-                          onPressed: () => _sumar(-1),
-                        ),
-                        SizedBox(
-                          width: 48,
-                          child: CampoNumero(
-                            'Cantidad',
-                            valor: renglon.cantidad,
-                            alineado: TextAlign.center,
-                            decoracion: _sinBorde(),
-                            alCambiar: (valor) => cotizacion.cambiar(
-                              () => renglon.cantidad = valor,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Más',
-                          icon: const Icon(Icons.add, size: 18),
-                          onPressed: () => _sumar(1),
-                        ),
-                      ],
-                    ),
+                  Piezas(
+                    renglon.cantidad,
+                    alCambiar: (valor) =>
+                        cotizacion.cambiar(() => renglon.cantidad = valor),
                   ),
                   Expanded(
                     child: CampoNumero(
@@ -898,6 +888,59 @@ class _TarjetaRenglon extends StatelessWidget {
           ],
         ],
       ),
+    ),
+  );
+}
+
+/// Cuántas piezas: se escriben o se cambian de una en una.
+class Piezas extends StatelessWidget {
+  const Piezas(
+    this.valor, {
+    super.key,
+    required this.alCambiar,
+    this.maximo = 999999999,
+  });
+
+  final double? valor;
+  final ValueChanged<double?> alCambiar;
+  final double maximo;
+
+  void _sumar(double piezas) {
+    final nueva = (valor ?? 0) + piezas;
+    if (nueva > 0) alCambiar(min(nueva, maximo));
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: grisClaro,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Menos',
+          icon: const Icon(Icons.remove, size: 18),
+          onPressed: () => _sumar(-1),
+        ),
+        SizedBox(
+          width: 48,
+          child: CampoNumero(
+            'Cantidad',
+            valor: valor,
+            maximo: maximo,
+            alineado: TextAlign.center,
+            decoracion: _sinBorde(),
+            alCambiar: alCambiar,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Más',
+          icon: const Icon(Icons.add, size: 18),
+          onPressed: () => _sumar(1),
+        ),
+      ],
     ),
   );
 }
@@ -1103,8 +1146,43 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
   }
 }
 
-class _Dato extends StatelessWidget {
-  const _Dato(this.nombre, this.valor);
+/// El nombre de una sección, con una acción discreta si la lleva.
+class Titulo extends StatelessWidget {
+  const Titulo(
+    this.texto, {
+    super.key,
+    this.accion,
+    this.alTocar,
+    this.obligatorio = false,
+  });
+
+  final String texto;
+  final String? accion;
+  final VoidCallback? alTocar;
+  final bool obligatorio;
+
+  @override
+  Widget build(BuildContext context) {
+    final titulo = Text.rich(
+      TextSpan(text: texto, children: [if (obligatorio) asterisco]),
+      style: const TextStyle(fontWeight: FontWeight.w500),
+    );
+    if (accion == null) return titulo;
+    return Row(
+      children: [
+        Expanded(child: titulo),
+        TextButton(
+          style: botonSinFondo,
+          onPressed: alTocar,
+          child: Text(accion!),
+        ),
+      ],
+    );
+  }
+}
+
+class Dato extends StatelessWidget {
+  const Dato(this.nombre, this.valor, {super.key});
 
   final String nombre;
   final String valor;
@@ -1116,7 +1194,7 @@ class _Dato extends StatelessWidget {
     children: [
       Text(nombre, style: Theme.of(context).textTheme.bodySmall),
       Expanded(
-        child: Text(valor, textAlign: TextAlign.right, style: _numeros),
+        child: Text(valor, textAlign: TextAlign.right, style: numeros),
       ),
     ],
   );
@@ -1135,15 +1213,15 @@ class _Sumas extends StatelessWidget {
     return Column(
       spacing: 12,
       children: [
-        _Dato('Subtotal', pesos(totales.subtotal)),
+        Dato('Subtotal', pesos(totales.subtotal)),
         if (totales.descuento > 0)
-          _Dato(
+          Dato(
             porcentaje
                 ? 'Descuento ${escribirNumero(cotizacion.valorDescuento)}%'
                 : 'Descuento',
             '−${pesos(totales.descuento)}',
           ),
-        if (totales.iva case final iva?) _Dato('IVA 16%', pesos(iva)),
+        if (totales.iva case final iva?) Dato('IVA 16%', pesos(iva)),
         const Divider(height: 1, color: linea),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1151,7 +1229,7 @@ class _Sumas extends StatelessWidget {
             const Text('Total', style: TextStyle(fontWeight: FontWeight.w500)),
             Flexible(
               child: FittedBox(
-                child: Text(pesos(totales.total), style: _estiloTotal),
+                child: Text(pesos(totales.total), style: estiloTotal),
               ),
             ),
           ],
@@ -1173,7 +1251,7 @@ class _Total extends StatelessWidget {
     return Column(
       spacing: 14,
       children: [
-        _Tarjeta([
+        Tarjeta([
           const Text(
             'Descuento',
             style: TextStyle(fontWeight: FontWeight.w500),
@@ -1220,7 +1298,7 @@ class _Total extends StatelessWidget {
               alCambiar: (valor) => c.cambiar(() => c.valorDescuento = valor),
             ),
         ]),
-        _Tarjeta([
+        Tarjeta([
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text(
@@ -1235,7 +1313,7 @@ class _Total extends StatelessWidget {
             onChanged: c.cambiarIva,
           ),
         ]),
-        _Tarjeta([_Sumas(c)]),
+        Tarjeta([_Sumas(c)]),
         if (c.sinPrecio > 0)
           Row(
             spacing: 10,
@@ -1256,27 +1334,14 @@ class _Total extends StatelessWidget {
   }
 }
 
-class _Resumen extends StatelessWidget {
-  const _Resumen(this.cotizacion, {required this.alEditar});
+/// Todo lo capturado, para revisarlo.
+class Resumen extends StatelessWidget {
+  const Resumen(this.cotizacion, {super.key, this.alEditar});
 
   final Cotizacion cotizacion;
-  final ValueChanged<int> alEditar;
 
-  Widget _titulo(int paso) => Row(
-    children: [
-      Expanded(
-        child: Text(
-          _pasos[paso],
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-      ),
-      TextButton(
-        style: botonSinFondo,
-        onPressed: () => alEditar(paso),
-        child: const Text('Editar'),
-      ),
-    ],
-  );
+  /// Sin él, solo se consulta.
+  final ValueChanged<int>? alEditar;
 
   @override
   Widget build(BuildContext context) {
@@ -1284,19 +1349,27 @@ class _Resumen extends StatelessWidget {
     return Column(
       spacing: 14,
       children: [
-        _Tarjeta([
-          _titulo(0),
+        Tarjeta([
+          Titulo(
+            _pasos[0],
+            accion: alEditar == null ? null : 'Editar',
+            alTocar: () => alEditar!(0),
+          ),
           Text(
             c.empresa,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
           ),
-          if (c.obra.isNotEmpty) _Dato('Obra', c.obra),
-          _Dato('Contacto', c.contacto),
-          _Dato('Teléfono', c.telefono),
-          if (c.correo.isNotEmpty) _Dato('Correo', c.correo),
+          if (c.obra.isNotEmpty) Dato('Obra', c.obra),
+          Dato('Contacto', c.contacto),
+          Dato('Teléfono', c.telefono),
+          if (c.correo.isNotEmpty) Dato('Correo', c.correo),
         ]),
-        _Tarjeta([
-          _titulo(1),
+        Tarjeta([
+          Titulo(
+            _pasos[1],
+            accion: alEditar == null ? null : 'Editar',
+            alTocar: () => alEditar!(1),
+          ),
           for (final renglon in c.renglones)
             Row(
               spacing: 10,
@@ -1323,7 +1396,7 @@ class _Resumen extends StatelessWidget {
               ],
             ),
         ]),
-        _Tarjeta([_Sumas(c)]),
+        Tarjeta([_Sumas(c)]),
       ],
     );
   }

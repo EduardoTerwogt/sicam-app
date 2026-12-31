@@ -8,17 +8,20 @@ import 'package:share_plus/share_plus.dart';
 import 'estilo.dart';
 
 /// Un PDF para verlo, descargarlo y compartirlo. [pedir] lo trae, y se repite si falla.
+/// [enLista], es un renglón entre otros y se pide hasta que se toca.
 class ArchivoPdf extends StatefulWidget {
   const ArchivoPdf({
     super.key,
     required this.nombre,
     required this.detalle,
     required this.pedir,
+    this.enLista = false,
   });
 
   final String nombre;
   final String detalle;
   final Future<Uint8List> Function() pedir;
+  final bool enLista;
 
   @override
   State<ArchivoPdf> createState() => _ArchivoPdfState();
@@ -26,34 +29,38 @@ class ArchivoPdf extends StatefulWidget {
 
 class _ArchivoPdfState extends State<ArchivoPdf> {
   Uint8List? _pdf;
+  bool _pidiendo = false;
   bool _fallo = false;
 
   @override
   void initState() {
     super.initState();
-    _pedir();
+    if (!widget.enLista) _pedir();
   }
 
   Future<void> _pedir() async {
+    setState(() {
+      _pidiendo = true;
+      _fallo = false;
+    });
     try {
-      final pdf = await widget.pedir();
-      if (mounted) setState(() => _pdf = pdf);
+      _pdf = await widget.pedir();
     } catch (error, pila) {
       debugPrint('PDF ${widget.nombre}: $error\n$pila');
-      if (mounted) setState(() => _fallo = true);
+      _fallo = true;
     }
+    if (mounted) setState(() => _pidiendo = false);
   }
 
-  void _reintentar() {
-    setState(() => _fallo = false);
-    _pedir();
-  }
-
-  /// Lo que hace un botón; nada mientras no haya PDF.
+  /// Lo que hace un botón; nada mientras no haya PDF, salvo pedirlo en una lista.
   VoidCallback? _al(String accion, Future<void> Function() hacer) =>
-      _pdf == null ? null : () => _intentar(accion, hacer);
+      _pidiendo || (_pdf == null && !widget.enLista)
+      ? null
+      : () => _intentar(accion, hacer);
 
   Future<void> _intentar(String accion, Future<void> Function() hacer) async {
+    if (_pdf == null) await _pedir();
+    if (_pdf == null || !mounted) return;
     try {
       await hacer();
     } catch (error, pila) {
@@ -72,7 +79,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
       ),
     );
 
-  void _ver() => Navigator.push(
+  Future<void> _ver() => Navigator.push(
     context,
     MaterialPageRoute<void>(
       builder: (_) => Scaffold(
@@ -122,57 +129,51 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
 
   @override
   Widget build(BuildContext context) {
-    final listo = _pdf != null;
+    final enLista = widget.enLista;
     final enAndroid = defaultTargetPlatform == TargetPlatform.android;
+    final renglon = ListTile(
+      minTileHeight: 60,
+      contentPadding: const EdgeInsets.only(left: 16, right: 4),
+      leading: const Icon(Icons.description_outlined, color: verde),
+      title: Text(widget.nombre),
+      subtitle: Text(
+        _pidiendo
+            ? (enLista ? 'Abriendo…' : 'Creando…')
+            : _fallo
+            ? 'No se pudo ${enLista ? 'abrir' : 'crear'} el PDF'
+            : widget.detalle,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: _fallo ? rojo : null),
+      ),
+      onTap: _al('Abrir', _ver),
+      trailing: _fallo
+          ? TextButton(onPressed: _pedir, child: const Text('Reintentar'))
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Descargar',
+                  icon: const Icon(Icons.download_outlined),
+                  onPressed: _al('Descargar', _descargar),
+                ),
+                if (enAndroid || enLista)
+                  Builder(
+                    builder: (boton) => IconButton(
+                      tooltip: 'Compartir',
+                      icon: const Icon(Icons.ios_share),
+                      onPressed: _al('Compartir', () => _compartir(boton)),
+                    ),
+                  ),
+              ],
+            ),
+    );
+    if (enLista) return renglon;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding: const EdgeInsets.only(left: 16, right: 4),
-            leading: const Icon(Icons.description_outlined, color: verde),
-            title: Text(widget.nombre),
-            subtitle: Text(
-              listo
-                  ? widget.detalle
-                  : _fallo
-                  ? 'No se pudo crear el PDF'
-                  : 'Creando…',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: _fallo ? rojo : null),
-            ),
-            onTap: listo ? _ver : null,
-            trailing: _fallo
-                ? TextButton(
-                    onPressed: _reintentar,
-                    child: const Text('Reintentar'),
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Descargar',
-                        icon: const Icon(Icons.download_outlined),
-                        onPressed: _al('Descargar', _descargar),
-                      ),
-                      if (enAndroid)
-                        Builder(
-                          builder: (boton) => IconButton(
-                            tooltip: 'Compartir',
-                            icon: const Icon(Icons.ios_share),
-                            onPressed: _al(
-                              'Compartir',
-                              () => _compartir(boton),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-          ),
-        ),
+        Card(clipBehavior: Clip.antiAlias, child: renglon),
         Builder(
           builder: (boton) => FilledButton.icon(
             onPressed: _al(
