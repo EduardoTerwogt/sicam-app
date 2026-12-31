@@ -179,8 +179,9 @@ class _RegistrarState extends State<Registrar> {
     final lugar = _entrega.tomando!;
     try {
       if (await archivo?.readAsBytes() case final foto?) {
-        _entrega.fotos[lugar] = foto;
         await _guardarParte(_entrega.parteDeFoto(lugar), foto);
+        // Al verse ya se puede tomar la que sigue.
+        _entrega.fotos[lugar] = foto;
       }
     } catch (error, pila) {
       debugPrint('Leer foto: $error\n$pila');
