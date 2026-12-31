@@ -34,7 +34,7 @@ class _InicioState extends State<Inicio> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      Repetidas(widget.copia),
+      PorEnviar(widget.copia),
       FilledButton.icon(
         style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
         onPressed: () => _abrir(const Cotizar(generar: generar)),

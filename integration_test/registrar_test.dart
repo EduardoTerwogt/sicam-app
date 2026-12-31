@@ -55,7 +55,7 @@ void main() {
       expect(find.text('7 PALA CUADRADA'), findsOneWidget);
       await tester.tap(find.text('Guardar entrega'));
       await esperar(tester, find.text('Todo entregado'));
-      await tester.pageBack();
+      await volver(tester);
       await esperarQueSeEnvie(tester);
 
       final entregas = await Supabase.instance.client

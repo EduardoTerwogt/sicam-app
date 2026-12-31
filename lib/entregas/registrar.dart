@@ -18,7 +18,7 @@ const _pasos = ['Productos', 'Recibe', 'Fotos', 'Resumen'];
 bool get puedeEntregar => ImagePicker().supportsImageSource(ImageSource.camera);
 
 /// Captura una entrega y la guarda en el equipo mientras tanto: si la app se cierra, sigue
-/// donde iba. Al terminar queda por enviar, con o sin señal. Regresa lo que hay que avisar al terminar.
+/// donde iba. Al terminar queda por enviar, haya o no señal. Regresa lo que hay que avisar.
 class Registrar extends StatefulWidget {
   const Registrar(this.copia, this.folio, {super.key});
 

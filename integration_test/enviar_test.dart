@@ -40,8 +40,7 @@ void main() {
     await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
     expect(find.text('Todo entregado'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await volver(tester);
     expect(find.text('1 por enviar'), findsOneWidget);
     expect(find.textContaining(folio), findsNothing);
 
@@ -88,7 +87,7 @@ void main() {
     await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
-    await tester.pageBack();
+    await volver(tester);
     await esperarQueSeEnvie(tester);
 
     // Otro celular, que no tenía señal, entregó las mismas palas.

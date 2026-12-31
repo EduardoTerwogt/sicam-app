@@ -6,7 +6,8 @@ import '../estilo.dart';
 import 'copia.dart';
 import 'entrega.dart';
 
-/// Cuánto falta por enviar. Tocarlo dice qué es. Si no falta nada, no aparece.
+/// Cuánto falta por enviar, con el detalle al tocarlo, y qué se entregó de más. Si no hay
+/// nada que decir, no aparece.
 class PorEnviar extends StatelessWidget {
   const PorEnviar(this.copia, {super.key});
 
@@ -15,12 +16,24 @@ class PorEnviar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: copia,
-    builder: (context, _) {
-      final faltan = copia.porEnviar.length;
-      if (faltan == 0) return const SizedBox.shrink();
-      final fallo = copia.porEnviar.any((e) => e.error != null);
-      return TextButton(
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (copia.porEnviar.isNotEmpty) _faltan(context),
+        for (final r in copia.repetidas)
+          _Repetida(copia, r, key: ValueKey(r.id)),
+      ],
+    ),
+  );
+
+  Widget _faltan(BuildContext context) {
+    final faltan = copia.porEnviar.length;
+    final fallo = copia.porEnviar.any((e) => e.error != null);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextButton.icon(
         style: TextButton.styleFrom(
+          alignment: Alignment.centerLeft,
           foregroundColor: fallo ? rojo : textoSuave,
           backgroundColor: fallo ? rojoClaro : null,
         ),
@@ -28,15 +41,16 @@ class PorEnviar extends StatelessWidget {
           context: context,
           builder: (_) => _Lista(copia),
         ),
-        child: Semantics(
+        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+        label: Semantics(
           liveRegion: true,
           child: Text(
             copia.enviando ? 'Enviando $faltan' : '$faltan por enviar',
           ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class _Lista extends StatelessWidget {
@@ -106,13 +120,14 @@ Future<bool> puedeSalir(BuildContext context, Copia copia) async =>
         ) ==
         true;
 
-/// Avisa que dos personas entregaron lo mismo, hasta que alguien lo atienda.
-class Repetidas extends StatelessWidget {
-  const Repetidas(this.copia, {super.key});
+/// Dos personas entregaron lo mismo. Se queda hasta que alguien lo atienda.
+class _Repetida extends StatelessWidget {
+  const _Repetida(this.copia, this.repetida, {super.key});
 
   final Copia copia;
+  final Repetida repetida;
 
-  Future<void> _atender(BuildContext context, Repetida repetida) async {
+  Future<void> _atender(BuildContext context) async {
     final avisos = ScaffoldMessenger.of(context);
     try {
       await Supabase.instance.client
@@ -137,28 +152,22 @@ class Repetidas extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: copia,
-    builder: (context, _) => Column(
-      children: [
-        for (final r in copia.repetidas)
-          Card(
-            key: ValueKey(r.id),
-            color: ambarClaro,
-            margin: const EdgeInsets.only(bottom: 14),
-            child: ListTile(
-              title: Text(
-                '${r.folio} · Se entregó de más',
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              subtitle: Text(r.detalle, style: const TextStyle(fontSize: 13)),
-              trailing: TextButton(
-                onPressed: () => _atender(context, r),
-                child: const Text('Entendido'),
-              ),
-            ),
-          ),
-      ],
+  Widget build(BuildContext context) => Card(
+    color: ambarClaro,
+    margin: const EdgeInsets.only(bottom: 14),
+    child: ListTile(
+      title: Text(
+        '${repetida.folio} · Se entregó de más',
+        style: const TextStyle(fontWeight: FontWeight.w500),
+      ),
+      subtitle: Text(
+        repetida.detalle,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      trailing: TextButton(
+        onPressed: () => _atender(context),
+        child: const Text('Entendido'),
+      ),
     ),
   );
 }

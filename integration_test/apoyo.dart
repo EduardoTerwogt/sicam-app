@@ -214,9 +214,15 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
   await esperar(tester, find.text('Entrega guardada'));
 }
 
+/// A la pantalla anterior, sin que se vean las dos a la vez.
+Future<void> volver(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+}
+
 /// Espera a que no falte nada por enviar.
 Future<void> esperarQueSeEnvie(WidgetTester tester) async {
-  await tester.pumpAndSettle();
   await esperarQueSeVaya(
     tester,
     find.textContaining(RegExp('por enviar|Enviando')),

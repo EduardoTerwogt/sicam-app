@@ -48,7 +48,7 @@ class _PendientesState extends State<Pendientes> {
               padding: const EdgeInsets.all(16),
               children: [
                 _Aviso(_copia),
-                Repetidas(_copia),
+                PorEnviar(_copia),
                 if (folios.isEmpty)
                   const _TodoEntregado()
                 else

@@ -54,7 +54,6 @@ class _PrincipalState extends State<Principal> {
       ),
       title: Text(widget.permiso == 'total' ? 'Inicio' : 'Entregas pendientes'),
       actions: [
-        PorEnviar(_copia),
         IconButton(
           tooltip: 'Salir',
           icon: const Icon(Icons.logout),
