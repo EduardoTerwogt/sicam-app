@@ -47,8 +47,17 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   static Folio? _buscar(List<Folio> folios, String? folio) =>
       folios.where((f) => f.folio == folio).firstOrNull;
 
-  bool _encontrado(Folio f) =>
-      '${f.folio} ${f.empresa} ${f.obra ?? ''}'.toUpperCase().contains(_busca);
+  /// Todas las palabras, en cualquier orden y con o sin acentos.
+  bool _encontrado(Folio f) {
+    final donde = _sinAcentos('${f.folio} ${f.empresa} ${f.obra ?? ''}');
+    return _sinAcentos(_busca).split(RegExp(r'\s+')).every(donde.contains);
+  }
+
+  static String _sinAcentos(String texto) =>
+      texto.toUpperCase().replaceAllMapped(
+        RegExp('[ÁÉÍÓÚÜ]'),
+        (letra) => 'AEIOUU'['ÁÉÍÓÚÜ'.indexOf(letra[0]!)],
+      );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -65,7 +74,9 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               ? null
               : _elegido == null
               ? folios.firstOrNull
-              : _buscar(folios, _elegido);
+              : _buscar(folios, _elegido) ??
+                    // Lo elegido no está en esta búsqueda.
+                    (widget.conBusqueda ? folios.firstOrNull : null);
           final lista = RefreshIndicator(
             onRefresh: _copia.actualizar,
             child: ListView(
@@ -74,7 +85,12 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               children: [
                 AvisoDeSenal(_copia),
                 PorEnviar(_copia),
-                if (folios.isEmpty)
+                if (folios.isEmpty && _busca.isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 44),
+                    child: Center(child: Text('Sin resultados')),
+                  )
+                else if (folios.isEmpty)
                   widget.vacio
                 else
                   _lista(folios, elegido, ancha),
@@ -94,7 +110,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                           prefixIcon: Icon(Icons.search, color: textoSuave),
                         ),
                         onChanged: (valor) =>
-                            setState(() => _busca = valor.trim().toUpperCase()),
+                            setState(() => _busca = valor.trim()),
                       ),
                     ),
                     Expanded(child: lista),

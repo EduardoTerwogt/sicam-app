@@ -47,12 +47,12 @@ void main() {
         'huella': 'x',
         'folios': [
           _folio('SIC803', 'GRUPO DEMO', []),
-          _folio('SIC802', 'TALLER MODELO', [
+          _folio('SIC802', 'CONSTRUCCIÓN MODELO', [
             {'id': 'a', 'fecha': '2026-12-30T16:00:00Z', 'recibe': 'SR. X'},
             {'id': 'b', 'recibe': 'SR. Y', 'comprobante': 'ruta'},
           ]),
           _folio('SIC801', 'GRUPO DEMO', [
-            {'id': 'c'},
+            {'id': 'c', 'recibe': null},
           ]),
         ],
       },
@@ -67,10 +67,10 @@ void main() {
     expect(find.textContaining('SIC803'), findsNothing); // Sin entregas.
     expect(find.textContaining('SIC801'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'taller');
+    await tester.enterText(find.byType(TextField), 'modelo construccion');
     await tester.pumpAndSettle();
     expect(find.textContaining('SIC801'), findsNothing);
-    await tester.tap(find.text('SIC802 · TALLER MODELO'));
+    await tester.tap(find.text('SIC802 · CONSTRUCCIÓN MODELO'));
     await tester.pumpAndSettle();
     expect(find.text('5 de 12 entregadas · 2 canceladas'), findsOneWidget);
     expect(find.text('Entrega 1'), findsOneWidget);
@@ -82,7 +82,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'nada');
     await tester.pumpAndSettle();
-    expect(find.text('Sin entregas'), findsOneWidget);
+    expect(find.text('Sin resultados'), findsOneWidget);
+
+    // En escritorio, el detalle sigue a la búsqueda aunque antes se eligiera otro.
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('SIC801'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sin comprobante'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'sic802');
+    await tester.pumpAndSettle();
+    expect(find.text('SIC802 Comprobante 2.pdf'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     copia.dispose();
