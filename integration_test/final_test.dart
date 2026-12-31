@@ -4,19 +4,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
 
-/// El servidor lo crea solo, en unos segundos.
-Future<void> _esperarFinal(WidgetTester tester, String folio) async {
-  await tester.pumpAndSettle();
-  final actualizar = find.byTooltip('Actualizar');
-  for (var i = 0; i < 20 && actualizar.evaluate().isNotEmpty; i++) {
-    await tester.pump(const Duration(milliseconds: 500));
-    await tocar(tester, actualizar);
-    await esperar(tester, find.text('$folio Final.pdf'));
-  }
-  expect(actualizar, findsNothing);
-  expect(find.text('$folio Final.pdf'), findsOneWidget);
-}
-
 void main() {
   prueba(
     'CIE-1, CIE-2: al entregar lo último y completar precios, aparece el PDF final',
@@ -54,7 +41,7 @@ void main() {
       await esperar(tester, find.text(r'$2,700.00'));
       expect(find.text('Falta precio'), findsNothing);
 
-      await _esperarFinal(tester, folio);
+      await esperarFinal(tester, folio);
       await verHoja(tester, find.text('$folio Final.pdf'));
       final base = Supabase.instance.client;
       final [{'ruta': String ruta}] = await base
@@ -124,7 +111,7 @@ void main() {
       await tocar(tester, find.text('Cancelar todo lo que falta'));
       await tester.tap(find.text('Sí, cancelar'));
       await esperar(tester, find.text('0 de 10 entregadas · 10 canceladas'));
-      await _esperarFinal(tester, folio);
+      await esperarFinal(tester, folio);
       final base = Supabase.instance.client;
       Future<int> finales() => base
           .from('archivos')
@@ -153,7 +140,7 @@ void main() {
 
       await verFolio(folio);
       expect(find.text('3 de 10 entregadas · 7 canceladas'), findsOneWidget);
-      await _esperarFinal(tester, folio);
+      await esperarFinal(tester, folio);
       expect(await finales(), 2);
       await verHoja(tester, find.text('$folio Final.pdf'));
     },

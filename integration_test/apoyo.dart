@@ -246,6 +246,19 @@ Future<void> verHoja(WidgetTester tester, Finder archivo) async {
   await volver(tester);
 }
 
+/// Desde el folio: el servidor crea el PDF final solo, en unos segundos.
+Future<void> esperarFinal(WidgetTester tester, String folio) async {
+  await tester.pumpAndSettle();
+  final actualizar = find.byTooltip('Actualizar');
+  for (var i = 0; i < 20 && actualizar.evaluate().isNotEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 500));
+    await tocar(tester, actualizar);
+    await esperar(tester, find.text('$folio Final.pdf'));
+  }
+  expect(actualizar, findsNothing);
+  expect(find.text('$folio Final.pdf'), findsOneWidget);
+}
+
 /// A la pantalla anterior, sin que se vean las dos a la vez.
 Future<void> volver(WidgetTester tester) async {
   await tester.pumpAndSettle();
