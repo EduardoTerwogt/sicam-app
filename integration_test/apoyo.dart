@@ -7,7 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, Image, ListTile, Scrollable, SizedBox, Tooltip;
+    show
+        FilledButton,
+        Image,
+        ListTile,
+        Scrollable,
+        ScrollableState,
+        SizedBox,
+        Tooltip;
 import 'package:printing/printing.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
@@ -136,17 +143,21 @@ Future<Finder> filaDe(WidgetTester tester, String texto) async {
     matching: find.byType(Scrollable),
   );
   await esperar(tester, tabla);
-  await tester.drag(tabla, const Offset(0, 5000));
-  await tester.pumpAndSettle();
   final fila = find.descendant(of: tabla, matching: find.text(texto));
-  // Con pasos cortos, de 40, el rebote de la lista solo avanza 1 px por paso y no se llega
-  // a los renglones de más abajo.
-  await tester.scrollUntilVisible(
-    fila,
-    200,
-    scrollable: tabla,
-    maxScrolls: 200,
-  );
+  // Con la rueda del ratón, media vista a la vez: de más se saltaría renglones.
+  final rueda = TestPointer(1, PointerDeviceKind.mouse)
+    ..hover(tester.getCenter(tabla));
+  Future<void> girar(double cuanto) async {
+    await tester.sendEventToBinding(rueda.scroll(Offset(0, cuanto)));
+    await tester.pumpAndSettle();
+  }
+
+  final lista = tester.state<ScrollableState>(tabla).position;
+  await girar(-lista.pixels);
+  while (fila.evaluate().isEmpty && lista.extentAfter > 0) {
+    await girar(lista.viewportDimension / 2);
+  }
+  await tester.ensureVisible(fila);
   await tester.pumpAndSettle();
   return fila;
 }
