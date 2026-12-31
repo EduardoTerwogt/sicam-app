@@ -24,15 +24,18 @@ class Costos extends StatelessWidget {
   final Copia copia;
 
   @override
-  Widget build(BuildContext context) => ListaDeFolios(
-    copia,
-    cuales: (f) => f.sinCosto.isNotEmpty,
-    resumen: (f) => switch (f.sinCosto.length) {
-      1 => '1 producto sin costo',
-      final n => '$n productos sin costo',
-    },
-    detalle: (f) => _Detalle(copia, f),
-    vacio: const _SinPendientes(),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, espacio) => ListaDeFolios(
+      copia,
+      cuales: (f) => f.sinCosto.isNotEmpty,
+      resumen: (f) => switch (f.sinCosto.length) {
+        1 => '1 producto sin costo',
+        final n => '$n productos sin costo',
+      },
+      detalle: (f) =>
+          _Detalle(copia, f, ancha: espacio.maxWidth >= anchoDeEscritorio),
+      vacio: const _SinPendientes(),
+    ),
   );
 }
 
@@ -61,10 +64,11 @@ String _piezas(SinCosto p) => switch (p.piezas) {
 /// Los productos del folio. Al tocar uno se captura su costo: aquí mismo en escritorio, y en
 /// otra pantalla en el celular.
 class _Detalle extends StatefulWidget {
-  const _Detalle(this.copia, this.folio);
+  const _Detalle(this.copia, this.folio, {required this.ancha});
 
   final Copia copia;
   final Folio folio;
+  final bool ancha;
 
   @override
   State<_Detalle> createState() => _DetalleState();
@@ -76,7 +80,7 @@ class _DetalleState extends State<_Detalle> {
   @override
   Widget build(BuildContext context) {
     final Folio(:sinCosto, :empresa) = widget.folio;
-    final ancha = MediaQuery.sizeOf(context).width >= anchoDeEscritorio;
+    final ancha = widget.ancha;
     final elegido = !ancha
         ? null
         : sinCosto.where((p) => p.id == _elegido).firstOrNull ?? sinCosto.first;

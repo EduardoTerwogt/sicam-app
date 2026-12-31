@@ -190,7 +190,7 @@ class Folio {
           Partida(p as Map<String, dynamic>),
       ],
       _entregadas = [
-        for (final e in datos['entregas'] as List)
+        for (final e in datos['entregas'] as List? ?? const [])
           ...?((e as Map)['partidas'] as List?)?.cast<Map>(),
       ];
 

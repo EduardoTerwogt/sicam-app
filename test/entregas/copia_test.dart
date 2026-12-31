@@ -468,6 +468,71 @@ void main() {
       },
     );
 
+    test('CIE-3: pide costo de lo entregado, y sin señal deja de pedirlo al '
+        'capturarlo', () async {
+      Map<String, dynamic> con({required bool costo}) {
+        final datos = _datos('SIC802')
+          ..['proveedores'] = [
+            {'id': 'p', 'nombre': 'CASA', 'ubicacion': null},
+          ];
+        final folio = (datos['folios'] as List).first as Map;
+        folio['entregas'] = [
+          {
+            'id': 'x',
+            'partidas': [
+              {'id': 'pala', 'cantidad': 1.1},
+              {'id': 'flete', 'cantidad': null},
+            ],
+          },
+          {
+            'id': 'y',
+            'partidas': [
+              {'id': 'pala', 'cantidad': 2.2},
+            ],
+          },
+        ];
+        ((folio['partidas'] as List).last as Map)['con_costo'] = costo;
+        return datos;
+      }
+
+      List<(String, num?)> sinCosto(Copia copia) => [
+        for (final f in copia.folios!)
+          for (final p in f.sinCosto) (p.id, p.piezas),
+      ];
+
+      servidor = () => con(costo: false);
+      final copia = await abrirCon();
+      expect(sinCosto(copia), [('pala', 3.3), ('flete', null)]);
+
+      hayRed = false;
+      await copia.encolar(
+        Envio(
+          clave: 'c',
+          funcion: 'guardar_costo',
+          datos: {'folio': 'SIC802', 'partida': 'flete', 'proveedor': 'NUEVA '},
+        ),
+      );
+      expect(sinCosto(copia), [('pala', 3.3)]);
+      expect(copia.proveedores, {'CASA', 'NUEVA'});
+      // Al volver a abrir sigue contado, aunque el servidor aún no lo tenga.
+      cerrar(copia);
+      final otra = await abrirCon();
+      expect(sinCosto(otra), [('pala', 3.3)]);
+      hayRed = true;
+      servidor = () => con(costo: true);
+      await otra.enviar();
+      await otra.actualizarDeNuevo();
+      expect(llegaron, ['c']);
+      expect(sinCosto(otra), [('pala', 3.3)]);
+
+      // Lo que se acaba de entregar también pide costo.
+      servidor = () => _datos('SIC802');
+      hayRed = false;
+      final nueva = await abrirCon();
+      await nueva.encolar(entrega('a'));
+      expect(sinCosto(nueva), [('pala', 6.3)]);
+    });
+
     test('ENT-7: dice qué se entregó de más', () async {
       servidor = () => _datos('SIC802')
         ..['avisos'] = [
