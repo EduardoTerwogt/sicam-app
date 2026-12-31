@@ -130,8 +130,8 @@ Future<http.Response> _base(http.Request pedido) async {
       {
         'id': 'e1',
         'nombre': 'CONSTRUCTORA EJEMPLO',
-        'obra': null,
-        'contacto': null,
+        'obra': 'TORRE NORTE DE OFICINAS',
+        'contacto': 'ING. PRUEBA',
         'igual': false,
       },
     ]);
@@ -224,6 +224,19 @@ void main() {
     expect(tester.widget<Campo>(_campo('Empresa')).error, isNull);
     await _enter(tester);
     expect(_texto(tester, 'Empresa'), 'CONSTRUCTORA EJEMPLO');
+  });
+
+  testWidgets('COT-2: en la lista, la obra y el contacto van bajo la empresa', (
+    tester,
+  ) async {
+    await _abrir(tester, _escritorio);
+    await _escribir(tester, 'Empresa', 'CONSTRU');
+    final empresa = tester.getRect(find.text('CONSTRUCTORA EJEMPLO'));
+    final detalle = tester.getRect(
+      find.text('TORRE NORTE DE OFICINAS · ING. PRUEBA'),
+    );
+    expect(empresa.height, lessThan(30)); // Un solo renglón.
+    expect(detalle.top, greaterThanOrEqualTo(empresa.bottom));
   });
 
   testWidgets('COT-5: un precio con muchos decimales se puede corregir', (

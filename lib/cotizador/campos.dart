@@ -14,6 +14,7 @@ class Opcion {
     this.texto, {
     this.etiqueta,
     this.detalle = '',
+    this.detalleAbajo = false,
     this.icono,
     required this.alElegir,
   });
@@ -23,6 +24,9 @@ class Opcion {
   /// Lo que se lee en la lista, si no es [texto].
   final String? etiqueta;
   final String detalle;
+
+  /// Si es largo: a la derecha no cabría junto al texto.
+  final bool detalleAbajo;
   final IconData? icono;
   final VoidCallback alElegir;
 }
@@ -61,6 +65,7 @@ Future<List<Opcion>> opcionesDeCatalogo(
       Opcion(
         fila['nombre'] as String,
         detalle: catalogo.detalle(fila),
+        detalleAbajo: catalogo == .empresas,
         alElegir: () => alElegir(elegidoDe(fila)),
       ),
     for (final (:elegido, :etiqueta) in nuevosDe(catalogo, texto, filas))
@@ -311,6 +316,9 @@ class _FilaOpcion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final detalle = opcion.detalle.isEmpty
+        ? null
+        : Text(opcion.detalle, style: Theme.of(context).textTheme.bodySmall);
     if (resaltada && mostrar) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
@@ -329,9 +337,8 @@ class _FilaOpcion extends StatelessWidget {
           ? null
           : Icon(opcion.icono, size: 20, color: acento),
       title: Text(opcion.etiqueta ?? opcion.texto),
-      trailing: opcion.detalle.isEmpty
-          ? null
-          : Text(opcion.detalle, style: Theme.of(context).textTheme.bodySmall),
+      subtitle: opcion.detalleAbajo ? detalle : null,
+      trailing: opcion.detalleAbajo ? null : detalle,
       onTap: alTocar,
     );
   }
