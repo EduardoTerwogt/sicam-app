@@ -71,6 +71,8 @@ begin
         select coalesce(jsonb_agg(jsonb_build_object(
           'id', en.id, 'fecha', en.entregada_en, 'recibe', en.recibe, 'telefono', en.telefono,
           'comentarios', en.comentarios,
+          'comprobante', (select ruta from public.archivos where entrega_id = en.id and tipo = 'comprobante'
+            order by creado_en, id limit 1),
           'partidas', (select coalesce(jsonb_agg(jsonb_build_object('id', partida_id, 'cantidad', cantidad)
               order by partida_id), '[]')
             from public.entrega_partidas where entrega_id = en.id)
