@@ -4,6 +4,7 @@ import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import 'copia.dart';
+import 'por_enviar.dart';
 import 'registrar.dart';
 
 /// Lo que falta entregar. Se consulta también sin señal.
@@ -58,7 +59,10 @@ class _PendientesState extends State<Pendientes> {
                 ),
               ),
               // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
-              _Aviso(_copia),
+              SafeArea(
+                top: false,
+                child: Column(children: [PorEnviar(_copia), _Aviso(_copia)]),
+              ),
             ],
           );
           if (!ancha || folios.isEmpty) return lista;
@@ -168,9 +172,8 @@ class _Aviso extends StatelessWidget {
     if (aviso == null) return const SizedBox.shrink();
     return Semantics(
       liveRegion: true,
-      child: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           spacing: 10,
           children: [

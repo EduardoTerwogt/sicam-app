@@ -39,6 +39,9 @@ String motivo(Object error) => switch (error) {
   _ => 'Algo falló. Intenta de nuevo.',
 };
 
+/// El id de quien está dentro.
+String quienEntro() => Supabase.instance.client.auth.currentUser!.id;
+
 Future<void> salir() async {
   try {
     await Supabase.instance.client.auth.signOut();

@@ -1,29 +1,8 @@
-import 'dart:convert';
-
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:sicam/cotizador/campos.dart';
-import 'package:sicam/main.dart' as app;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
-
-/// Toma siempre la misma foto. La cámara de verdad se prueba con Patrol, en Android.
-class _CamaraFingida extends ImagePickerPlatform {
-  @override
-  bool supportsImageSource(ImageSource source) => true;
-
-  @override
-  Future<XFile?> getImageFromSource({
-    required ImageSource source,
-    ImagePickerOptions options = const ImagePickerOptions(),
-  }) async => XFile.fromData(
-    base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-    ),
-  );
-}
 
 void main() {
   prueba(
@@ -31,9 +10,7 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(celular);
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final camara = ImagePickerPlatform.instance;
-      ImagePickerPlatform.instance = _CamaraFingida();
-      addTearDown(() => ImagePickerPlatform.instance = camara);
+      fingirCamara();
 
       final folio = await folioPorEntregar(tester);
       await tocar(tester, find.textContaining(folio));
@@ -61,10 +38,7 @@ void main() {
       await tocar(tester, find.text('Siguiente'));
       await tester.tap(find.textContaining('Foto 1'));
       await esperar(tester, fotoTomada(1));
-      await tester.pumpWidget(const SizedBox());
-      await Supabase.instance.dispose();
-      app.main();
-      await tester.pump();
+      await reabrirApp(tester);
       await esperar(tester, find.textContaining(folio));
       await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));
@@ -76,6 +50,8 @@ void main() {
       expect(find.text('7 PALA CUADRADA'), findsOneWidget);
       await tester.tap(find.text('Guardar entrega'));
       await esperar(tester, find.text('Todo entregado'));
+      await volver(tester);
+      await esperarQueSeEnvie(tester);
 
       final entregas = await Supabase.instance.client
           .from('entregas')

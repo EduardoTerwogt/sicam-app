@@ -18,7 +18,11 @@ void main() {
     final base = BaseLocal(NativeDatabase.memory());
     await base.guardarCopia(_guardado, DateTime(2026, 12, 30, 14, 5));
     final respuesta = Completer<Map<String, dynamic>?>();
-    final copia = Copia(base: base, pedir: (_) => respuesta.future);
+    final copia = Copia(
+      usuario: 'yo',
+      base: base,
+      pedir: (_) => respuesta.future,
+    );
     await tester.pumpWidget(
       MaterialApp(home: Scaffold(body: Pendientes(copia))),
     );

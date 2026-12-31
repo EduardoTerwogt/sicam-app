@@ -4,14 +4,17 @@ import 'dart:ui';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, IconButton, Image, ListTile;
+    show FilledButton, IconButton, Image, ListTile, SizedBox;
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/guardar.dart';
+import 'package:sicam/entregas/copia.dart' show baseLocal;
 import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// En `true`, la app no alcanza la base. Cada prueba empieza con señal.
 bool sinSenal = false;
@@ -50,10 +53,24 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
 Future<void> abrirApp(WidgetTester tester) async {
   sinSenal = false;
   HttpOverrides.global = _Red();
+  // Lo que dejó sin enviar una corrida que falló era para otra base, ya borrada.
+  await baseLocal.customStatement('delete from envios');
   app.main();
   await tester.pump();
   await esperar(tester, _entradaOSalida);
   if (_salir.evaluate().isNotEmpty) await salir(tester);
+}
+
+/// Cierra la app y la abre otra vez; [mientras], está cerrada.
+Future<void> reabrirApp(
+  WidgetTester tester, [
+  Future<void> Function()? mientras,
+]) async {
+  await tester.pumpWidget(const SizedBox());
+  await Supabase.instance.dispose();
+  await mientras?.call();
+  app.main();
+  await tester.pump();
 }
 
 final _entrar = find.widgetWithText(FilledButton, 'Entrar');
@@ -151,6 +168,28 @@ Future<String> folioPorEntregar(WidgetTester tester) async {
   return folio;
 }
 
+/// Toma siempre la misma foto. La cámara de verdad se prueba con Patrol, en Android.
+class _CamaraFingida extends ImagePickerPlatform {
+  @override
+  bool supportsImageSource(ImageSource source) => true;
+
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async => XFile.fromData(
+    base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    ),
+  );
+}
+
+void fingirCamara() {
+  final camara = ImagePickerPlatform.instance;
+  ImagePickerPlatform.instance = _CamaraFingida();
+  addTearDown(() => ImagePickerPlatform.instance = camara);
+}
+
 /// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
 Future<void> terminarEntrega(
   WidgetTester tester,
@@ -189,6 +228,21 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
   await tester.tap(find.text('Guardar entrega'));
   await esperarQueSeVaya(tester, find.byType(Registrar));
   await esperar(tester, find.text('Entrega guardada'));
+}
+
+/// A la pantalla anterior, sin que se vean las dos a la vez.
+Future<void> volver(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+}
+
+/// Espera a que no falte nada por enviar.
+Future<void> esperarQueSeEnvie(WidgetTester tester) async {
+  await esperarQueSeVaya(
+    tester,
+    find.textContaining(RegExp('por enviar|Enviando')),
+  );
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.

@@ -5,6 +5,7 @@ import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
 import 'entregas/copia.dart';
 import 'entregas/pendientes.dart';
+import 'entregas/por_enviar.dart';
 import 'estilo.dart';
 
 /// Lo primero que ve el vendedor. Los demás accesos se suman con sus tickets.
@@ -30,7 +31,15 @@ class _InicioState extends State<Inicio> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => Column(
+    children: [
+      Expanded(child: _lista()),
+      // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
+      SafeArea(top: false, child: PorEnviar(widget.copia)),
+    ],
+  );
+
+  Widget _lista() => ListView(
     padding: const EdgeInsets.all(16),
     children: [
       FilledButton.icon(
