@@ -12,7 +12,7 @@ class Rechazo extends Error {
 export async function atender(
   peticion: Request,
   base: string,
-  secreta: string,
+  secreta?: string,
 ): Promise<Response> {
   let sesion: Record<string, string> = {
     Authorization: peticion.headers.get("Authorization") ?? "",
@@ -40,8 +40,12 @@ export async function atender(
   let clave: string | undefined;
   try {
     const cuerpo = await peticion.json();
-    clave = cuerpo.clave;
-    if (clave) sesion = { apikey: secreta };
+    // Con cualquier otra cosa no se responde el motivo del error.
+    if (/^[0-9a-f-]{36}$/.test(cuerpo.clave)) clave = cuerpo.clave;
+    if (clave) {
+      if (!secreta) throw new Error("Falta la clave secreta del servidor");
+      sesion = { apikey: secreta };
+    }
     const datos: Cotizacion & { ruta: string; guardado: boolean } = await (clave
       ? await enBase("datos_final", { clave_pedida: clave })
       : await enBase("datos_cotizacion", { folio_pedido: cuerpo.folio }))
@@ -75,7 +79,7 @@ export async function atender(
     });
   } catch (error) {
     console.error(error);
-    // El motivo, para la bitácora: esto solo lo lee la base.
+    // El motivo, para la bitácora.
     if (clave) return new Response(String(error), { status: 500 });
     const estado = error instanceof Rechazo ? error.estado : 500;
     return estado === 401 || estado === 403

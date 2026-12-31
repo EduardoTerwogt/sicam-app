@@ -53,13 +53,22 @@ Future<Fila> _traerFolio(String folio) async {
   final base = Supabase.instance.client;
   final [datos as Fila, pedidos as List] = await Future.wait<Object?>([
     base.rpc<Fila>('consultar_folio', params: {'folio_pedido': folio}),
-    // Cuántas veces se le ha pedido el PDF final al servidor.
+    // Si ya se le pidió el PDF final al servidor, y si ha fallado.
     base
         .from('finales')
-        .select('intentos, folios!inner()')
-        .eq('folios.folio', folio),
+        .select('folios!inner(bitacora(id))')
+        .eq('folios.folio', folio)
+        .eq('folios.bitacora.operacion', 'pdf_final')
+        .isFilter('folios.bitacora.resuelto_en', null),
   ]).timeout(const Duration(seconds: 10));
-  return {...datos, 'final_pedido': pedidos.firstOrNull};
+  return {
+    ...datos,
+    'final': switch (pedidos.firstOrNull) {
+      {'folios': {'bitacora': final List fallas}} =>
+        fallas.isEmpty ? 'Creando…' : _finalFallo,
+      _ => null,
+    },
+  };
 }
 
 Future<List<Fila>> _preciosPorCompletar(String folio) async =>
@@ -76,12 +85,17 @@ Future<Uint8List> _descargar(String ruta) => Supabase.instance.client.storage
     .download(ruta)
     .timeout(const Duration(seconds: 20));
 
+const _finalFallo = 'No se ha podido crear. Se intenta de nuevo solo.';
+
+/// Cambió algo de un folio: todo lo que se está viendo se vuelve a pedir.
+final _cambios = ValueNotifier(0);
+
 /// Pide algo a la base y lo muestra. Si falla, lo dice y deja reintentar.
 class _Traer<T> extends StatefulWidget {
   const _Traer({super.key, required this.pedir, required this.mostrar});
 
   final Future<T> Function() pedir;
-  final Widget Function(T datos, VoidCallback recargar) mostrar;
+  final Widget Function(T) mostrar;
 
   @override
   State<_Traer<T>> createState() => _TraerState<T>();
@@ -95,10 +109,24 @@ class _TraerState<T> extends State<_Traer<T>> {
   });
 
   @override
+  void initState() {
+    super.initState();
+    _cambios.addListener(_recargar);
+  }
+
+  @override
+  void dispose() {
+    _cambios.removeListener(_recargar);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _pedido,
     builder: (_, respuesta) {
-      if (respuesta.connectionState != ConnectionState.done) {
+      // Al volver a pedir, lo anterior se queda a la vista hasta que llegue lo nuevo.
+      if (respuesta.connectionState != ConnectionState.done &&
+          !respuesta.hasData) {
         return const Padding(
           padding: EdgeInsets.all(24),
           child: Center(child: CircularProgressIndicator()),
@@ -120,7 +148,7 @@ class _TraerState<T> extends State<_Traer<T>> {
           ],
         );
       }
-      return widget.mostrar(respuesta.requireData, _recargar);
+      return widget.mostrar(respuesta.requireData);
     },
   );
 }
@@ -134,7 +162,7 @@ class UltimosFolios extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Traer(
     pedir: () => buscarFolios('', cuantos: 3),
-    mostrar: (filas, _) => _Lista(filas, alAbrir: alAbrir),
+    mostrar: (filas) => _Lista(filas, alAbrir: alAbrir),
   );
 }
 
@@ -188,7 +216,7 @@ class _FoliosState extends State<Folios> {
         final lista = _Traer(
           key: ValueKey((_texto, _filtro)),
           pedir: () => buscarFolios(_texto, filtro: _filtro),
-          mostrar: (filas, _) => enEscritorio
+          mostrar: (filas) => enEscritorio
               ? _conDetalle(filas)
               : _Desplazable(
                   _Lista(
@@ -515,12 +543,9 @@ class DetalleFolio extends StatelessWidget {
 }
 
 class Detalle extends StatelessWidget {
-  const Detalle(this.datos, this.alCambiar, {super.key});
+  const Detalle(this.datos, {super.key});
 
   final Fila datos;
-
-  /// Vuelve a pedir los datos.
-  final VoidCallback alCambiar;
 
   List<Fila> _lista(String nombre) => (datos[nombre] as List).cast();
 
@@ -544,12 +569,12 @@ class Detalle extends StatelessWidget {
             '$folio · Precios',
             _Traer(
               pedir: () => _preciosPorCompletar(folio),
-              mostrar: (faltan, _) => _Precios(folio, faltan),
+              mostrar: (faltan) => _Precios(folio, faltan),
             ),
           ),
         ),
       );
-      if (guardo ?? false) alCambiar();
+      if (guardo ?? false) _cambios.value++;
     }
 
     return Column(
@@ -694,23 +719,19 @@ class Detalle extends StatelessWidget {
         if (guardado['tipo'] != 'cotizacion' ||
             guardado['version'] != vigente['numero'])
           guardadoEnBase(guardado),
-      if (datos['final_pedido'] case final Map pedido
-          when _lista('archivos').every((a) => a['tipo'] != 'final'))
+      if (datos['final'] case final String estado
+          when datos['estatus'] == 'Entregado' &&
+              _lista('archivos').every((a) => a['tipo'] != 'final'))
         ListTile(
           minTileHeight: 60,
           contentPadding: const EdgeInsets.only(left: 16, right: 4),
           leading: const Icon(Icons.description_outlined, color: textoSuave),
           title: Text('$folio Final.pdf'),
-          subtitle: Text(
-            (pedido['intentos'] as int) > 1
-                ? 'No se ha podido crear. Se intenta de nuevo solo.'
-                : 'Creando…',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          subtitle: Text(estado, style: Theme.of(context).textTheme.bodySmall),
           trailing: IconButton(
             tooltip: 'Actualizar',
             icon: const Icon(Icons.refresh),
-            onPressed: alCambiar,
+            onPressed: () => _cambios.value++,
           ),
         ),
     ];
@@ -864,7 +885,11 @@ class _PreciosState extends State<_Precios> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
+  // Al guardar no se puede salir: hay que saber si quedó.
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_guardando, child: _contenido(context));
+
+  Widget _contenido(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 14,
     children: [

@@ -79,9 +79,7 @@ Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
 Future<void> _ver(WidgetTester tester, Map<String, dynamic> datos) =>
     tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(child: Detalle(datos, () {})),
-        ),
+        home: Scaffold(body: SingleChildScrollView(child: Detalle(datos))),
       ),
     );
 
@@ -97,29 +95,16 @@ void main() {
     expect(find.text('Falta precio'), findsOneWidget);
   });
 
-  testWidgets('CIE-2: dice si el final se está creando o no se ha podido', (
-    tester,
-  ) async {
+  testWidgets('CIE-2: dice si el final se está creando', (tester) async {
     final datos = _folio()..['archivos'] = <dynamic>[];
-    await _ver(tester, {
-      ...datos,
-      'final_pedido': {'intentos': 1},
-    });
+    await _ver(tester, {...datos, 'final': 'Creando…'});
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
-    await _ver(tester, {
-      ...datos,
-      'final_pedido': {'intentos': 2},
-    });
-    expect(find.textContaining('No se ha podido crear'), findsOneWidget);
     await _ver(tester, datos);
     expect(find.text('SIC900 Final.pdf'), findsNothing);
-    await _ver(tester, {
-      ..._folio(),
-      'final_pedido': {'intentos': 2},
-    });
+    await _ver(tester, {..._folio(), 'final': 'Creando…'});
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
-    expect(find.textContaining('No se ha podido crear'), findsNothing);
+    expect(find.text('Creando…'), findsNothing);
   });
 
   testWidgets('VEN-1: la utilidad resta costo con IVA y descuento', (

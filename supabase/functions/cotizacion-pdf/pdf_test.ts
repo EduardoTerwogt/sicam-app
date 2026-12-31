@@ -181,9 +181,18 @@ const finales: typeof peticiones = [
     "Error: falla",
   ],
 ];
+const invalida: typeof peticiones[number] = [
+  "con algo que no es una clave no dice el motivo",
+  { [LEER]: falla(401) },
+  403,
+  "Sin permiso",
+];
 const todas = [
   ...peticiones.map((p) => [...p, { folio: "PRUEBA1" }, "de la app"] as const),
-  ...finales.map((p) => [...p, { clave: "una" }, "secreta"] as const),
+  ...finales.map((p) =>
+    [...p, { clave: crypto.randomUUID() }, "secreta"] as const
+  ),
+  [...invalida, { clave: "x" }, "de la app"] as const,
 ];
 for (const [nombre, respuestas, estado, inicio, cuerpo, clave] of todas) {
   Deno.test(`petición: ${nombre}`, async () => {

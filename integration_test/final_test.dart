@@ -32,10 +32,10 @@ void main() {
       expect(find.text('$folio Final.pdf'), findsNothing);
       await tocar(tester, find.text('Completar precios'));
       await esperar(tester, find.byType(CampoNumero));
-      await tester.enterText(find.byType(CampoNumero), '180');
+      await tester.enterText(find.byType(CampoNumero), '190');
       await tester.pump();
       await tocar(tester, find.text('Guardar precios'));
-      await esperar(tester, find.text(r'$2,600.00'));
+      await esperar(tester, find.text(r'$2,700.00'));
       expect(find.text('Falta precio'), findsNothing);
 
       // El servidor lo crea solo, en unos segundos.
@@ -60,6 +60,7 @@ void main() {
         ],
       );
       await volver(tester);
+      await esperar(tester, find.text(r'$2,700.00')); // También en la lista.
       await salir(tester);
 
       // Ni sabiendo dónde está, el operador puede abrirlo.
