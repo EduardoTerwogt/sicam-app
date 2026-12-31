@@ -6,10 +6,13 @@ import 'apoyo.dart';
 void main() {
   prueba('ADM-1: el vendedor entra, sale y vuelve a entrar', (tester) async {
     await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Inicio'));
+    await esperar(tester, find.text('Últimos folios'));
     await salir(tester);
     await entrar(tester, ' Vendedor ');
-    await esperar(tester, find.text('Inicio'));
+    await esperar(tester, find.text('Últimos folios'));
+    await salir(tester);
+    await entrar(tester, ' Vendedor@SICAM.internal ');
+    await esperar(tester, find.text('Últimos folios'));
   });
 
   prueba('ADM-1: el operador entra y no recibe precios de venta', (
@@ -17,7 +20,7 @@ void main() {
   ) async {
     await entrar(tester, 'operador');
     await esperar(tester, find.text('Entregas pendientes'));
-    expect(find.text('Inicio'), findsNothing);
+    expect(find.text('Últimos folios'), findsNothing);
 
     // Con su propia sesión, como si alguien preguntara a la base por fuera de la app.
     final base = Supabase.instance.client;
@@ -37,7 +40,7 @@ void main() {
   prueba('ADM-1: un usuario desactivado no puede entrar', (tester) async {
     await entrar(tester, 'desactivado');
     await esperar(tester, find.text('Usuario desactivado'));
-    expect(find.text('Inicio'), findsNothing);
+    expect(find.text('Últimos folios'), findsNothing);
   });
 
   prueba('ADM-1: avisa si falta o está mal la contraseña', (tester) async {

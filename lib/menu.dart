@@ -1,50 +1,62 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'administracion/acceso.dart';
+import 'barra.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
 import 'entregas/copia.dart';
+import 'entregas/por_enviar.dart';
 import 'entregas/secciones.dart';
 import 'estilo.dart';
 
 /// Una pantalla que se abre desde Inicio o desde el menú de escritorio.
-typedef Modulo = ({
-  String titulo,
-  IconData icono,
-  Widget Function(Copia) abrir,
-});
+typedef Modulo = Seccion;
 
 final Modulo cotizacionNueva = (
+  nombre: 'Nueva cotización',
   titulo: 'Nueva cotización',
   icono: Icons.add,
+  color: const Color(0xFF0E93A8),
   abrir: (_) => const Cotizar(generar: generar),
 );
 
 final Modulo folios = (
+  nombre: 'Folios',
   titulo: 'Folios',
   icono: Icons.description_outlined,
-  abrir: (_) => const Folios(),
+  color: const Color(0xFF7A5AF8),
+  abrir: Folios.new,
 );
 
 final List<Modulo> modulosDeEntregas = [
   for (final s in secciones)
     (
+      // En el menú, "Pendientes" ya está bajo "Entregas".
+      nombre: s.nombre == 'Entregas' ? 'Pendientes' : s.nombre,
       titulo: s.titulo,
       icono: s.icono,
-      abrir: (copia) => Scaffold(
-        appBar: AppBar(title: Text(s.titulo)),
-        body: s.abrir(copia),
+      color: s.color,
+      abrir: (copia) => Builder(
+        builder: (context) =>
+            Scaffold(appBar: barra(context, s.titulo), body: s.abrir(copia)),
       ),
     ),
 ];
 
 /// Lleva su módulo, para que el menú sepa en cuál se está. [alMomento], sin deslizarse.
-Route<void> rutaDe(Modulo modulo, Copia copia, {bool alMomento = false}) =>
-    _Ruta(
-      alMomento: alMomento,
-      settings: RouteSettings(arguments: modulo),
-      builder: (_) => modulo.abrir(copia),
-    );
+/// Con [pantalla] se abre esa, por ejemplo Folios con uno ya elegido.
+Route<void> rutaDe(
+  Modulo modulo,
+  Copia copia, {
+  bool alMomento = false,
+  Widget? pantalla,
+}) => _Ruta(
+  alMomento: alMomento,
+  settings: RouteSettings(arguments: modulo),
+  builder: (_) => pantalla ?? modulo.abrir(copia),
+);
 
 class _Ruta extends MaterialPageRoute<void> {
   _Ruta({required this.alMomento, super.settings, required super.builder});
@@ -87,43 +99,111 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
 
 const _ancho = 236.0;
 
-/// Pone el menú a la izquierda si, con él, todavía caben las tablas.
+/// Pone el menú a la izquierda si la ventana es de escritorio.
 class ConMenu extends StatelessWidget {
-  const ConMenu({super.key, required this.menu, required this.child});
+  const ConMenu({
+    super.key,
+    required this.menu,
+    required this.usuario,
+    required this.child,
+  });
 
   final Widget menu;
+  final Widget usuario;
   final Widget child;
 
   /// El operador nunca lo tiene.
-  static bool de(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_HayMenu>()?.hay ?? false;
+  static bool de(BuildContext context) => ConUsuario.de(context) != null;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (_, espacio) {
-      final hay = espacio.maxWidth >= anchoDeEscritorio + _ancho;
-      return Row(
-        children: [
-          if (hay) menu,
-          Expanded(
-            key: const ValueKey(
-              'contenido',
-            ), // No se reinicia al poner o quitar el menú.
-            child: _HayMenu(hay, child: child),
-          ),
-        ],
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final hay = enEscritorio(context);
+    return Row(
+      children: [
+        if (hay) menu,
+        Expanded(
+          key: const ValueKey(
+            'contenido',
+          ), // No se reinicia al poner o quitar el menú.
+          child: ConUsuario(hay ? usuario : null, child: child),
+        ),
+      ],
+    );
+  }
 }
 
-class _HayMenu extends InheritedWidget {
-  const _HayMenu(this.hay, {required super.child});
+/// Quién entró. Al tocarlo se puede salir.
+class MenuDeUsuario extends StatelessWidget {
+  const MenuDeUsuario(this.copia, {super.key});
 
-  final bool hay;
+  final Copia copia;
 
   @override
-  bool updateShouldNotify(_HayMenu anterior) => hay != anterior.hay;
+  Widget build(BuildContext context) {
+    final nombre =
+        Supabase.instance.client.auth.currentUser?.email?.split('@').first ??
+        '';
+    return PopupMenuButton<void>(
+      tooltip: 'Usuario',
+      position: PopupMenuPosition.under,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          height: 36,
+          onTap: () => pedirSalir(context, copia),
+          child: const Text('Salir'),
+        ),
+      ],
+      child: Row(
+        spacing: 8,
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: cotizacionNueva.color,
+            child: Text(
+              nombre.substring(0, nombre.length.clamp(0, 2)).toUpperCase(),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.merge(negrita)
+                  .copyWith(color: Colors.white),
+            ),
+          ),
+          Text(nombre),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> pedirSalir(BuildContext context, Copia copia) async {
+  if (await puedeSalir(context, copia)) await salir();
+}
+
+/// El botón que empieza una cotización.
+Widget nuevaCotizacion(BuildContext context, Copia copia) => FilledButton.icon(
+  onPressed: () => Navigator.push(context, rutaDe(cotizacionNueva, copia)),
+  icon: Icon(cotizacionNueva.icono, size: 20),
+  label: Text(cotizacionNueva.titulo),
+);
+
+/// El color de un módulo, con su ícono.
+class IconoDeModulo extends StatelessWidget {
+  const IconoDeModulo(this.icono, this.color, {super.key, this.lado = 24});
+
+  final IconData icono;
+  final Color color;
+  final double lado;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: lado,
+    height: lado,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(lado * 0.28),
+    ),
+    child: Icon(icono, size: lado * 0.62, color: Colors.white),
+  );
 }
 
 /// El menú fijo de escritorio. El logo regresa a Inicio.
@@ -157,41 +237,70 @@ class Menu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: const Color(0xFFEBF0F5),
     shape: const Border(right: BorderSide(color: linea)),
     child: SizedBox(
       width: _ancho,
       child: ListenableBuilder(
         listenable: recorrido,
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                tooltip: 'Inicio',
-                onPressed: () => _ir(context),
-                icon: const Logo(56),
+            SizedBox(
+              height: 64,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: InkWell(
+                  onTap: () => _ir(context),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Logo(104),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 14),
-            for (final m in [cotizacionNueva, folios, ...modulosDeEntregas])
-              ListTile(
-                minTileHeight: 48,
-                horizontalTitleGap: 12,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: esquinas,
-                selected: m == recorrido.modulo,
-                selectedTileColor: const Color(0xFFEAF2F4),
-                selectedColor: verde,
-                iconColor: textoSuave,
-                leading: Icon(m.icono, size: 21),
-                title: Text(m.titulo, style: const TextStyle(letterSpacing: 0)),
-                onTap: () => _ir(context, m),
-              ),
+            ..._grupo(context, 'Principal', [null, cotizacionNueva, folios]),
+            ..._grupo(context, 'Entregas', modulosDeEntregas.take(2)),
+            ..._grupo(context, 'Operación', modulosDeEntregas.skip(2)),
           ],
         ),
       ),
     ),
   );
+
+  /// Un módulo nulo es Inicio.
+  List<Widget> _grupo(
+    BuildContext context,
+    String nombre,
+    Iterable<Modulo?> modulos,
+  ) => [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
+      child: Text(nombre, style: Theme.of(context).textTheme.bodySmall),
+    ),
+    for (final m in modulos)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: ListTile(
+          minTileHeight: 36,
+          minVerticalPadding: 0,
+          horizontalTitleGap: 12,
+          minLeadingWidth: 24,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+          selected: m == recorrido.modulo,
+          selectedTileColor: verde,
+          selectedColor: Colors.white,
+          leading: IconoDeModulo(
+            m?.icono ?? Icons.home_outlined,
+            m?.color ?? const Color(0xFF1677F2),
+          ),
+          title: Text(
+            m?.nombre ?? 'Inicio',
+            style: m == recorrido.modulo ? negrita : null,
+          ),
+          onTap: () => _ir(context, m),
+        ),
+      ),
+  ];
 }

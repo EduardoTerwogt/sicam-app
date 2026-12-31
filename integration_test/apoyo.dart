@@ -7,7 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, IconButton, Image, ListTile, SizedBox;
+    show
+        FilledButton,
+        Image,
+        ListTile,
+        Scrollable,
+        ScrollableState,
+        SizedBox,
+        Tooltip;
 import 'package:printing/printing.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
@@ -15,6 +22,8 @@ import 'package:sicam/cotizador/guardar.dart';
 import 'package:sicam/entregas/copia.dart' show baseLocal;
 import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
+import 'package:sicam/menu.dart' show Menu;
+import 'package:sicam/tabla.dart' show Tabla;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// En `true`, la app no alcanza la base. Cada prueba empieza con señal.
@@ -75,11 +84,15 @@ Future<void> reabrirApp(
 }
 
 final _entrar = find.widgetWithText(FilledButton, 'Entrar');
-final _salir = find.byTooltip('Salir');
+
+/// En el celular, el botón "Salir"; con el menú de escritorio, el del usuario.
+final _salir = find.byWidgetPredicate(
+  (w) => w is Tooltip && (w.message == 'Salir' || w.message == 'Usuario'),
+);
 final _entradaOSalida = find.byWidgetPredicate(
   (w) =>
       w is Campo && w.nombre == 'Usuario' ||
-      w is IconButton && w.tooltip == 'Salir',
+      w is Tooltip && (w.message == 'Salir' || w.message == 'Usuario'),
 );
 
 /// Los usuarios inventados de seed.sql: vendedor, operador y desactivado.
@@ -95,7 +108,9 @@ Future<void> entrar(
 }
 
 Future<void> salir(WidgetTester tester) async {
-  await tester.tap(_salir);
+  final conMenu = find.byTooltip('Usuario').evaluate().isNotEmpty;
+  await tocar(tester, _salir);
+  if (conMenu) await tocar(tester, find.text('Salir'));
   await esperar(tester, _entrar);
 }
 
@@ -115,13 +130,51 @@ Future<void> tocar(WidgetTester tester, Finder donde) async {
 const celular = Size(390, 844);
 const escritorio = Size(1280, 800);
 
+/// En el menú de escritorio.
+Finder enMenu(String modulo) => find.descendant(
+  of: find.byType(Menu),
+  matching: find.widgetWithText(ListTile, modulo),
+);
+
+/// Un renglón de la tabla de escritorio. Otras pruebas dejan folios: desde arriba, baja hasta él.
+Future<Finder> filaDe(WidgetTester tester, String texto) async {
+  final tabla = find.descendant(
+    of: find.byType(Tabla),
+    matching: find.byType(Scrollable),
+  );
+  await esperar(tester, tabla);
+  final fila = find.descendant(of: tabla, matching: find.text(texto));
+  // Con la rueda del ratón, media vista a la vez: de más se saltaría renglones.
+  final rueda = TestPointer(1, PointerDeviceKind.mouse)
+    ..hover(tester.getCenter(tabla));
+  Future<void> girar(double cuanto) async {
+    await tester.sendEventToBinding(rueda.scroll(Offset(0, cuanto)));
+    await tester.pumpAndSettle();
+  }
+
+  final lista = tester.state<ScrollableState>(tabla).position;
+  await girar(-lista.pixels);
+  while (fila.evaluate().isEmpty && lista.extentAfter > 0) {
+    await girar(lista.viewportDimension / 2);
+  }
+  await tester.ensureVisible(fila);
+  await tester.pumpAndSettle();
+  return fila;
+}
+
+Future<void> tocarFila(WidgetTester tester, String texto) async {
+  await tester.tap(await filaDe(tester, texto));
+  await tester.pumpAndSettle();
+}
+
 /// Entra como vendedor y abre una cotización vacía, aunque otra prueba dejara un borrador.
 Future<void> abrirCotizacion(WidgetTester tester, Size pantalla) async {
   await tester.binding.setSurfaceSize(pantalla);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await entrar(tester, 'vendedor');
-  await esperar(tester, find.text('Nueva cotización'));
-  await tocar(tester, find.text('Nueva cotización'));
+  await esperar(tester, find.text('Últimos folios'));
+  // En escritorio también está en el menú.
+  await tocar(tester, find.text('Nueva cotización').last);
   await esperar(tester, campo('Empresa'));
   final vaciar = pantalla == celular
       ? find.byTooltip('Empezar de nuevo')
@@ -148,7 +201,7 @@ Future<String> folioPorEntregar(
   double? precioDePala = 180,
 }) async {
   await entrar(tester, 'vendedor');
-  await esperar(tester, find.text('Nueva cotización'));
+  await esperar(tester, find.text('Últimos folios'));
   final folio = await guardar(nuevaClave(), {
     'empresa': {'id': null, 'nombre': 'GRUPO DEMO'},
     'obra': {'id': null, 'nombre': 'BODEGA 1'},

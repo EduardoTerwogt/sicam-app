@@ -64,44 +64,66 @@ void main() {
     await verHoja(tester, find.textContaining('Versión 1 ·'));
   });
 
-  prueba('VEN-1: en escritorio filtra por estatus y ve el detalle al lado', (
-    tester,
-  ) async {
-    await _abrirFolios(tester, escritorio);
-    await tocar(tester, find.text('Cancelados'));
-    // Otras pruebas dejan folios cancelados: se abre el de ejemplo.
-    await esperar(tester, find.text('SIC804'));
-    await tocar(tester, find.text('SIC804'));
-    await esperar(tester, find.text('SIC804 Cotización.pdf'));
-    expect(find.text('SIC801'), findsNothing);
+  prueba(
+    'VEN-1: en escritorio filtra por estatus y despliega el detalle junto a la tabla',
+    (tester) async {
+      await _abrirFolios(tester, escritorio);
+      await tocar(tester, find.text('Cancelados'));
+      // Otras pruebas dejan folios cancelados: se abre el de ejemplo.
+      await esperar(tester, find.text('SIC804'));
+      await tocar(tester, find.text('SIC804'));
+      await esperar(tester, find.text('SIC804 Cotización.pdf'));
+      expect(find.text('SIC801'), findsNothing);
+      await tocar(tester, find.byTooltip('Cerrar'));
+      expect(find.text('SIC804 Cotización.pdf'), findsNothing);
 
-    await tocar(tester, find.text('Todos'));
-    await esperar(tester, find.text('SIC803'));
-    // Una ventana baja, para que la lista no quepa.
-    await tester.binding.setSurfaceSize(const Size(1280, 340));
-    await tester.pumpAndSettle();
-    // Cualquiera de los de ejemplo se abre al tocar su fila.
-    for (final (folio, producto) in [
-      ('SIC801', 'CEMENTO GRIS 50 KG'),
-      ('SIC802', 'PALA CUADRADA'),
-      ('SIC803', 'DISCO DE CORTE 14 IN'),
-      ('SIC804', 'PALA CUADRADA'),
-      ('SIC805', 'REVOLVEDORA 1 SACO|30 DIAS'),
-    ]) {
-      await tester.ensureVisible(find.text(folio).first);
-      await tester.pump();
-      await tester.tap(find.text(folio).first);
-      await tester.pump();
-      await esperar(tester, find.text(producto));
-      // En la lista y en el detalle, sin tener que subir.
-      expect(find.text(folio).hitTestable(), findsNWidgets(2));
-    }
+      await tocar(tester, find.text('Todos'));
+      await esperar(tester, find.text('SIC803'));
+      // Nada abierto: la tabla, a todo lo ancho. Al tocar un folio se reduce, el detalle ocupa
+      // más que ella, y tocarlo otra vez lo cierra.
+      double ancho() => tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.byType(TextField),
+                  matching: find.byType(Card),
+                )
+                .first,
+          )
+          .width;
+      expect(find.byTooltip('Cerrar'), findsNothing);
+      final completa = ancho();
+      await tocarFila(tester, 'SIC801');
+      await esperar(tester, find.text('FLETE'));
+      expect(find.text('Total'), findsOneWidget); // Solo el del detalle.
+      expect(ancho(), lessThan(completa / 2));
+      await tocarFila(tester, 'SIC801');
+      expect(find.text('FLETE'), findsNothing);
+      expect(ancho(), completa);
 
-    await tester.tap(find.byType(TextField));
-    await tester.pump();
-    await tester.enterText(find.byType(TextField), 'no existe');
-    await esperar(tester, find.text('Sin folios'));
-  });
+      // Una ventana baja, para que la lista no quepa.
+      await tester.binding.setSurfaceSize(const Size(1280, 340));
+      await tester.pumpAndSettle();
+      // Cualquiera de los de ejemplo se abre al tocar su fila.
+      for (final (folio, producto) in [
+        ('SIC801', 'CEMENTO GRIS 50 KG'),
+        ('SIC802', 'PALA CUADRADA'),
+        ('SIC803', 'DISCO DE CORTE 14 IN'),
+        ('SIC804', 'PALA CUADRADA'),
+        ('SIC805', 'REVOLVEDORA 1 SACO|30 DIAS'),
+      ]) {
+        await tocarFila(tester, folio);
+        await esperar(tester, find.text(producto));
+        // En la lista y en el detalle, sin tener que subir.
+        expect(find.text(folio).hitTestable(), findsNWidgets(2));
+      }
+
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'no existe');
+      await esperar(tester, find.text('Sin folios'));
+    },
+  );
 
   prueba('VEN-1: sin señal lo dice y deja reintentar', (tester) async {
     await _abrirFolios(tester, celular);
@@ -111,5 +133,16 @@ void main() {
     sinSenal = false;
     await tocar(tester, find.text('Reintentar'));
     await esperar(tester, find.textContaining('SIC803'));
+
+    // En escritorio, un folio que no pudo abrir también se cierra.
+    await tester.binding.setSurfaceSize(escritorio);
+    await tocar(tester, find.text('Todos'));
+    await filaDe(tester, 'SIC801');
+    sinSenal = true;
+    await tocarFila(tester, 'SIC801');
+    await esperar(tester, find.text('Sin conexión.'));
+    await tocar(tester, find.byTooltip('Cerrar'));
+    expect(find.text('Sin conexión.'), findsNothing);
+    sinSenal = false;
   });
 }

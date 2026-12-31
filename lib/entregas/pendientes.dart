@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../cotizador/cotizar.dart';
 import '../estilo.dart';
+import '../etiqueta.dart';
+import '../tabla.dart';
 import 'copia.dart';
 import 'lista.dart';
 import 'registrar.dart';
@@ -32,8 +33,8 @@ class _TodoEntregado extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
-          Icon(Icons.check_circle_outline, size: 36, color: verde),
-          Text('Todo entregado', style: TextStyle(fontWeight: FontWeight.w500)),
+          Icon(Icons.check_circle_outline, size: 36, color: listo),
+          Text('Todo entregado', style: negrita),
         ],
       ),
     ),
@@ -56,45 +57,34 @@ class _Detalle extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      Tarjeta([
-        Text(
-          folio.empresa,
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-        Dato('Obra', folio.obra ?? 'Sin obra'),
-        if (folio.contacto case final contacto?) Dato('Contacto', contacto),
-        if (folio.telefono case final telefono?) Dato('Teléfono', telefono),
-      ]),
-      const SizedBox(height: 14),
-      Card(
-        child: Column(
+  Widget build(BuildContext context) => ListaDeDetalle([
+    Ficha(
+      titulo: folio.folio,
+      bajo: folio.empresa,
+      estatus: [Etiqueta(folio.estatus)],
+      datos: [
+        ('Obra', folio.obra ?? 'Sin obra'),
+        if (folio.contacto case final contacto?) ('Contacto', contacto),
+        if (folio.telefono case final telefono?) ('Teléfono', telefono),
+      ],
+    ),
+    Tarjeta([
+      const Titulo('Productos'),
+      for (final p in folio.pendientes)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ...ListTile.divideTiles(
-              color: linea,
-              tiles: [
-                for (final p in folio.pendientes)
-                  ListTile(
-                    title: Text(p.descripcion),
-                    subtitle: Text(
-                      p.loPendiente,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-              ],
-            ),
+            Text(p.descripcion),
+            Text(p.loPendiente, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
-      ),
-      if (puedeEntregar) ...[
-        const SizedBox(height: 14),
+    ]),
+    if (puedeEntregar)
+      Accion(
         FilledButton(
           onPressed: () => _entregar(context),
           child: const Text('Registrar entrega'),
         ),
-      ],
-    ],
-  );
+      ),
+  ]);
 }

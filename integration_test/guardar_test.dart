@@ -45,8 +45,8 @@ void main() {
       await esperar(tester, campo('Empresa'));
       await tester.pumpAndSettle();
       expect(find.text('TALLER MODELO'), findsNothing);
-      await tester.pageBack();
-      await esperar(tester, find.text('Inicio'));
+      await tocar(tester, enMenu('Inicio'));
+      await esperar(tester, find.text('Últimos folios'));
     },
   );
 
@@ -54,7 +54,7 @@ void main() {
     tester,
   ) async {
     await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Inicio'));
+    await esperar(tester, find.text('Últimos folios'));
     // El mismo cliente y producto nuevos en todas: tampoco se repiten.
     final datos = {
       'empresa': {'nombre': 'EMPRESA SIMULTÁNEA'},

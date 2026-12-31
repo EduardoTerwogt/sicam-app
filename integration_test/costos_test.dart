@@ -116,21 +116,22 @@ void main() {
     await tester.binding.setSurfaceSize(escritorio);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Registro de costos'));
-    await tocar(tester, find.text('Registro de costos'));
-    await esperar(tester, find.textContaining('SIC801'));
+    await esperar(tester, enMenu('Costos'));
+    await tocar(tester, enMenu('Costos'));
+    await filaDe(tester, 'SIC801');
     await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
-    await tocar(tester, find.textContaining('SIC801'));
-    // Se captura a la derecha, sin salir de la lista. El flete no tiene piezas.
+    expect(find.text('Guardar'), findsNothing); // Nada abierto al entrar.
+    await tocarFila(tester, 'SIC801');
+    // Se captura ahí mismo, sin salir de la tabla. El flete no tiene piezas.
+    expect(find.text('Guardar'), findsOneWidget);
     expect(find.text('Total costo'), findsNothing);
-    await tocar(tester, find.textContaining('SIC805'));
+    await tocarFila(tester, 'SIC805');
     await tocar(tester, find.textContaining('ROTOMARTILLO').first);
     await _escribir(tester, '300', 'RENTAS DE PRUEBA');
     await tocar(tester, find.text('Guardar'));
     await esperar(tester, find.text('Costo guardado'));
     await esperarQueSeEnvie(tester);
     expect(await _costos('RENTAS DE PRUEBA'), [300]);
-    await tester.pageBack();
-    await esperar(tester, find.text('Inicio'));
+    await tocar(tester, enMenu('Inicio'));
   });
 }

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'cotizador/campos.dart';
-import 'estilo.dart';
 import 'etiqueta.dart';
 
 /// Cuánto se ha entregado de un producto.
@@ -46,9 +45,8 @@ class Avance extends StatelessWidget {
           value: pedido == null || pedido == 0
               ? (estatus == 'Entregado' ? 1 : 0)
               : (entregado / pedido).clamp(0, 1).toDouble(),
-          minHeight: 3,
+          minHeight: 4,
           borderRadius: BorderRadius.circular(2),
-          backgroundColor: linea,
         ),
         Text(
           [

@@ -45,17 +45,22 @@ void main() {
     // El vendedor lo ve en escritorio y lo regresa.
     await tester.binding.setSurfaceSize(escritorio);
     await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Control de maquinaria'));
-    await tocar(tester, find.text('Control de maquinaria'));
+    await esperar(tester, enMenu('Maquinaria'));
+    await tocar(tester, enMenu('Maquinaria'));
     await esperar(tester, find.text('Sin pendientes'));
     await tocar(tester, find.text('ROTOMARTILLO'));
     await tocar(tester, find.text('En obra').last);
+    // Hacer chica la ventana y volverla a abrir no quita lo elegido.
+    await tester.binding.setSurfaceSize(celular);
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(escritorio);
+    await tester.pumpAndSettle();
     await tocar(tester, find.text('Guardar'));
     await esperarQueSeEnvie(tester);
     await esperarQueSeVaya(tester, find.text('Sin pendientes'));
-    // El detalle sigue en el mismo equipo: en la lista y a la derecha.
+    // El detalle sigue en el mismo equipo: en la tabla y junto a ella.
     expect(find.text('ROTOMARTILLO'), findsNWidgets(2));
     expect(find.text('Venció hace 2 días'), findsNWidgets(2));
-    await volver(tester);
+    await tocar(tester, enMenu('Inicio'));
   });
 }

@@ -9,6 +9,7 @@ import '../campo.dart';
 import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
 import '../estilo.dart';
+import '../tabla.dart';
 import '../menu.dart';
 import 'comprobante.dart';
 import 'copia.dart';
@@ -120,7 +121,6 @@ class _RegistrarState extends State<Registrar> {
     ..showSnackBar(
       SnackBar(
         content: Text(texto),
-        behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 92),
       ),
     );
@@ -306,36 +306,30 @@ class _RegistrarState extends State<Registrar> {
     for (final p in _folio.pendientes)
       Padding(
         key: ValueKey(p.id),
-        padding: const EdgeInsets.only(top: 14),
+        padding: const EdgeInsets.only(top: 12),
         child: _producto(p),
       ),
   ];
 
   Widget _producto(Partida p) {
     final piezas = _entrega.piezas;
-    final elegido = piezas.containsKey(p.id);
+    final marcado = piezas.containsKey(p.id);
     final falta = p.falta?.toDouble();
     return Card(
       clipBehavior: Clip.antiAlias,
-      color: elegido ? const Color(0xFFEEF5F6) : null,
+      color: marcado ? elegido : null,
       child: Column(
         children: [
           CheckboxListTile(
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(
-              p.descripcion,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              p.loPendiente,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            value: elegido,
+            title: Text(p.descripcion),
+            subtitle: Text(p.loPendiente),
+            value: marcado,
             onChanged: (si) => _cambiar(
               () => si! ? piezas[p.id] = falta : piezas.remove(p.id),
             ),
           ),
-          if (elegido && falta != null)
+          if (marcado && falta != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Row(
@@ -409,7 +403,7 @@ class _RegistrarState extends State<Registrar> {
           alCambiar: (valor) => _cambiar(() => _entrega.comentarios = valor),
         ),
       ]),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       Tarjeta([
         Titulo(
           'Firma',
@@ -423,7 +417,7 @@ class _RegistrarState extends State<Registrar> {
           alFirmar: () => _cambiar(() {}),
         ),
         if (si(!_entrega.firmada, 'Falta la firma') case final aviso?)
-          Text(aviso, style: const TextStyle(fontSize: 13, color: rojo)),
+          Text(aviso, style: const TextStyle(color: rojo)),
       ]),
     ];
   }
@@ -431,14 +425,11 @@ class _RegistrarState extends State<Registrar> {
   List<Widget> _fotos() => [
     const Titulo('Fotos de la entrega'),
     for (final (i, foto) in _entrega.fotos.indexed)
-      Padding(padding: const EdgeInsets.only(top: 14), child: _foto(i, foto)),
+      Padding(padding: const EdgeInsets.only(top: 12), child: _foto(i, foto)),
     if (_revisado && !_entrega.conFotos)
       const Padding(
-        padding: EdgeInsets.only(top: 14),
-        child: Text(
-          'Faltan fotos obligatorias',
-          style: TextStyle(fontSize: 13, color: rojo),
-        ),
+        padding: EdgeInsets.only(top: 12),
+        child: Text('Faltan fotos obligatorias', style: TextStyle(color: rojo)),
       ),
   ];
 
@@ -493,7 +484,7 @@ class _RegistrarState extends State<Registrar> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
       ]),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       Tarjeta([
         Titulo('Recibe', accion: 'Editar', alTocar: () => _irA(1)),
         Dato('Nombre', _entrega.recibe),
@@ -503,7 +494,7 @@ class _RegistrarState extends State<Registrar> {
           Dato('Comentarios', _entrega.comentarios),
         SizedBox(height: 90, child: FittedBox(child: _Firma(_entrega))),
       ]),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       Tarjeta([
         Titulo('Fotos', accion: 'Editar', alTocar: () => _irA(2)),
         SizedBox(

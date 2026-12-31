@@ -162,7 +162,8 @@ void main() {
       await copia.actualizar();
       await tester.pumpWidget(
         MaterialApp(
-          theme: estilo,
+          theme: estiloDeCelular,
+          builder: conMedidas,
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(

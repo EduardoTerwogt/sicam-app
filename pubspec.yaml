@@ -48,8 +48,9 @@ flutter:
     - assets/Carlito-Regular.ttf
     - assets/Carlito-Bold.ttf
   fonts:
-    - family: Roboto
+    # Solo las letras de español, de Inter 4 (OFL 1.1).
+    - family: Inter
       fonts:
-        - asset: assets/Roboto-Regular.ttf
-        - asset: assets/Roboto-Medium.ttf
-          weight: 500
+        - asset: assets/Inter-Regular.otf
+        - asset: assets/Inter-SemiBold.otf
+          weight: 600

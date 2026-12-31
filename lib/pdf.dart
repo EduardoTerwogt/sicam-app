@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'barra.dart';
 import 'estilo.dart';
 
 /// Un PDF para verlo, descargarlo y compartirlo. [pedir] lo trae, y se repite si falla.
@@ -74,7 +75,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     ..showSnackBar(
       SnackBar(
         content: Text(texto),
-        behavior: SnackBarBehavior.floating,
+        behavior: SnackBarBehavior.floating, // Lo pide el ancho.
         width: MediaQuery.sizeOf(context).width >= 600 ? 420 : null,
       ),
     );
@@ -132,10 +133,9 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     final enLista = widget.enLista;
     final enAndroid = defaultTargetPlatform == TargetPlatform.android;
     final renglon = ListTile(
-      minTileHeight: 60,
-      contentPadding: const EdgeInsets.only(left: 16, right: 4),
-      leading: const Icon(Icons.description_outlined, color: verde),
-      title: Text(widget.nombre),
+      contentPadding: margenConBoton(context),
+      leading: const Icon(Icons.description_outlined, color: acento),
+      title: Text(widget.nombre, style: negrita),
       subtitle: Text(
         _pidiendo
             ? (enLista ? 'Abriendo…' : 'Creando…')
@@ -193,7 +193,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
 class ListoParaEnviar extends StatelessWidget {
   const ListoParaEnviar({
     super.key,
-    required this.barra,
+    required this.modulo,
     required this.titulo,
     this.datos = const [],
     required this.archivo,
@@ -201,7 +201,8 @@ class ListoParaEnviar extends StatelessWidget {
     required this.alSeguir,
   });
 
-  final String barra;
+  /// El título de la barra.
+  final String modulo;
   final String titulo;
   final List<Widget> datos;
   final ArchivoPdf archivo;
@@ -210,7 +211,7 @@ class ListoParaEnviar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(barra)),
+    appBar: barra(context, modulo),
     body: Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -219,8 +220,8 @@ class ListoParaEnviar extends StatelessWidget {
           child: Column(
             spacing: 8,
             children: [
-              const Icon(Icons.check_circle_outline, size: 72, color: verde),
-              Text(titulo, style: Theme.of(context).textTheme.titleLarge),
+              const Icon(Icons.check_circle_outline, size: 64, color: listo),
+              Text(titulo, style: Theme.of(context).textTheme.headlineSmall),
               ...datos,
               const SizedBox(height: 8),
               archivo,

@@ -6,8 +6,8 @@ import '../campo.dart';
 import '../cotizador/calculos.dart' show pesos, tasaIva;
 import '../cotizador/campos.dart';
 import '../cotizador/cotizacion.dart' show nuevaClave;
-import '../cotizador/cotizar.dart';
 import '../estilo.dart';
+import '../tabla.dart';
 import 'copia.dart';
 import 'envio.dart';
 import 'lista.dart';
@@ -24,34 +24,18 @@ class Costos extends StatelessWidget {
   final Copia copia;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, espacio) => ListaDeFolios(
-      copia,
-      cuales: (f) => f.sinCosto.isNotEmpty,
-      resumen: (f) => switch (f.sinCosto.length) {
-        1 => '1 producto sin costo',
-        final n => '$n productos sin costo',
+  Widget build(BuildContext context) => ListaDeFolios(
+    copia,
+    cuales: (f) => f.sinCosto.isNotEmpty,
+    resumen: (
+      columna: 'Sin costo',
+      de: (f) => switch (f.sinCosto.length) {
+        1 => '1 producto',
+        final n => '$n productos',
       },
-      detalle: (f) =>
-          _Detalle(copia, f, ancha: espacio.maxWidth >= anchoDeEscritorio),
-      vacio: const _SinPendientes(),
     ),
-  );
-}
-
-class _SinPendientes extends StatelessWidget {
-  const _SinPendientes();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 44),
-    child: Center(
-      heightFactor: 1,
-      child: Text(
-        'Sin pendientes',
-        style: TextStyle(fontWeight: FontWeight.w500),
-      ),
-    ),
+    detalle: (f) => _Detalle(copia, f),
+    vacio: const Vacio('Sin pendientes'),
   );
 }
 
@@ -64,14 +48,13 @@ String _piezas(Partida p) => switch (_entregadas(p)) {
   final n => '${escribirNumero(n.toDouble())} piezas',
 };
 
-/// Los productos del folio. Al tocar uno se captura su costo: aquí mismo en escritorio, y en
-/// otra pantalla en el celular.
+/// Los productos del folio. Al tocar uno se captura su costo: aquí mismo si está junto a la
+/// tabla, y en otra pantalla en el celular.
 class _Detalle extends StatefulWidget {
-  const _Detalle(this.copia, this.folio, {required this.ancha});
+  const _Detalle(this.copia, this.folio);
 
   final Copia copia;
   final Folio folio;
-  final bool ancha;
 
   @override
   State<_Detalle> createState() => _DetalleState();
@@ -82,72 +65,53 @@ class _DetalleState extends State<_Detalle> {
 
   @override
   Widget build(BuildContext context) {
-    final Folio(:sinCosto, :empresa) = widget.folio;
-    final ancha = widget.ancha;
+    final Folio(:sinCosto, :empresa, :folio) = widget.folio;
+    final aqui = AlLado.de(context) != null;
     // El primero se queda elegido: si llega otro, no cambia lo que se está capturando.
-    if (ancha) _elegido ??= sinCosto.first.id;
-    final elegido = !ancha
+    if (aqui) _elegido ??= sinCosto.first.id;
+    final elegido = !aqui
         ? null
         : sinCosto.where((p) => p.id == _elegido).firstOrNull;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(empresa, style: const TextStyle(fontWeight: FontWeight.w500)),
-        Text(
-          'Entregados sin costo',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 14),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: ListTile.divideTiles(
-              color: linea,
-              tiles: [
-                for (final p in sinCosto)
-                  ListTile(
-                    title: Text(p.descripcion),
-                    subtitle: Text(
-                      _piezas(p),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    trailing: ancha
-                        ? null
-                        : const Icon(Icons.chevron_right, color: textoSuave),
-                    selected: p.id == elegido?.id,
-                    selectedTileColor: const Color(0xFFEEF5F6),
-                    selectedColor: texto,
-                    onTap: () => ancha
-                        ? setState(() => _elegido = p.id)
-                        : _abrirCaptura(
-                            Navigator.of(context),
-                            widget.copia,
-                            widget.folio,
-                            p,
-                          ),
-                  ),
-              ],
-            ).toList(),
-          ),
-        ),
-        if (elegido != null) ...[
-          const SizedBox(height: 14),
-          _Captura(
-            key: ValueKey(elegido.id),
-            widget.copia,
-            widget.folio,
-            elegido,
-            // Sigue el próximo.
-            alGuardar: () {
-              if (mounted) setState(() => _elegido = null);
-            },
-          ),
-        ] else if (ancha) ...[
-          const SizedBox(height: 14),
-          const Text('Ese costo ya se registró. Elige otro producto.'),
+    return ListaDeDetalle([
+      Ficha(titulo: empresa, bajo: folio),
+      Reticula(
+        minimo: 280,
+        children: [
+          SeccionDeDetalle('Entregados sin costo', [
+            for (final p in sinCosto)
+              ListTile(
+                title: Text(p.descripcion),
+                subtitle: Text(_piezas(p)),
+                trailing: aqui
+                    ? null
+                    : const Icon(Icons.chevron_right, color: acento),
+                selected: p.id == elegido?.id,
+                onTap: () => aqui
+                    ? setState(() => _elegido = p.id)
+                    : _abrirCaptura(
+                        Navigator.of(context),
+                        widget.copia,
+                        widget.folio,
+                        p,
+                      ),
+              ),
+          ]),
+          if (elegido != null)
+            _Captura(
+              key: ValueKey(elegido.id),
+              widget.copia,
+              widget.folio,
+              elegido,
+              // Sigue el próximo.
+              alGuardar: () {
+                if (mounted) setState(() => _elegido = null);
+              },
+            )
+          else if (aqui)
+            const Text('Ese costo ya se registró. Elige otro producto.'),
         ],
-      ],
-    );
+      ),
+    ]);
   }
 }
 
@@ -266,9 +230,7 @@ class _CapturaState extends State<_Captura> {
 
   void _avisar(String texto) => ScaffoldMessenger.of(context)
     ..clearSnackBars()
-    ..showSnackBar(
-      SnackBar(content: Text(texto), behavior: SnackBarBehavior.floating),
-    );
+    ..showSnackBar(SnackBar(content: Text(texto)));
 
   Future<void> _guardar() async {
     if (_guardando) return;
@@ -317,7 +279,6 @@ class _CapturaState extends State<_Captura> {
       ..showSnackBar(
         SnackBar(
           content: Text(aviso),
-          behavior: SnackBarBehavior.floating,
           persist: false,
           action: SnackBarAction(
             label: 'Corregir',
@@ -354,10 +315,7 @@ class _CapturaState extends State<_Captura> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                widget.producto.descripcion,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
+              Text(widget.producto.descripcion),
               Text(
                 '${widget.folio.folio} · ${_piezas(widget.producto)}',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -366,7 +324,7 @@ class _CapturaState extends State<_Captura> {
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 5,
+            spacing: 4,
             children: [
               Text.rich(
                 const TextSpan(text: 'Unitario sin IVA', children: [asterisco]),
@@ -401,21 +359,8 @@ class _CapturaState extends State<_Captura> {
           Dato('IVA por pieza', pesos((unitario ?? 0) * tasaIva)),
           Dato('Unitario con IVA', pesos(conIva)),
           if (_entregadas(widget.producto) case final piezas?) ...[
-            const Divider(height: 1, color: linea),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Total costo',
-                  style: TextStyle(fontWeight: FontWeight.w500),
-                ),
-                Flexible(
-                  child: FittedBox(
-                    child: Text(pesos(conIva * piezas), style: estiloTotal),
-                  ),
-                ),
-              ],
-            ),
+            const Divider(),
+            Total(pesos(conIva * piezas), nombre: 'Total costo'),
           ],
           FilledButton(
             onPressed: _guardando ? null : _guardar,

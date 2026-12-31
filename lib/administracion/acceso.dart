@@ -109,10 +109,13 @@ class _AccesoState extends State<Acceso> {
 
   Future<void> _entrar() async {
     if (_cargando || !_formulario.currentState!.validate()) return;
+    final usuario = _usuario.text.trim().toLowerCase();
     await _intentar(() async {
       try {
         await _sesion.signInWithPassword(
-          email: '${_usuario.text.trim().toLowerCase()}$_terminacion',
+          email: usuario.endsWith(_terminacion)
+              ? usuario
+              : '$usuario$_terminacion',
           password: _contrasena.text,
         );
       } on AuthException {

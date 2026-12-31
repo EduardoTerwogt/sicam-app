@@ -320,15 +320,14 @@ class _FilaOpcion extends StatelessWidget {
       });
     }
     return ListTile(
-      minTileHeight: 48,
+      minTileHeight: enEscritorio(context) ? 40 : 48,
       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       selected: resaltada,
       selectedTileColor: grisClaro,
-      selectedColor: texto,
       leading: opcion.icono == null
           ? null
-          : Icon(opcion.icono, size: 20, color: verde),
+          : Icon(opcion.icono, size: 20, color: acento),
       title: Text(opcion.etiqueta ?? opcion.texto),
       trailing: opcion.detalle.isEmpty
           ? null

@@ -119,10 +119,9 @@ void main() {
     await tester.binding.setSurfaceSize(escritorio);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Historial de entregas'));
-    await tocar(tester, find.text('Historial de entregas'));
-    await esperar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
-    await tocar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
+    await esperar(tester, enMenu('Historial'));
+    await tocar(tester, enMenu('Historial'));
+    await tocarFila(tester, 'SIC801');
     expect(find.text('5 de 12 entregadas'), findsOneWidget);
     expect(find.textContaining('SR. RECIBE · Sin comprobante'), findsOneWidget);
   });
