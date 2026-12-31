@@ -31,7 +31,7 @@ void main() {
     final folio = await folioPorEntregar(tester);
     // Todo sin señal: el comprobante se crea en el celular.
     sinSenal = true;
-    await abrirFolio(tester, folio);
+    await tocar(tester, find.textContaining(folio));
     await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
@@ -78,7 +78,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     fingirCamara();
     final folio = await folioPorEntregar(tester);
-    await abrirFolio(tester, folio);
+    await tocar(tester, find.textContaining(folio));
     await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('PALA CUADRADA'));
     await terminarEntrega(tester, () async {});

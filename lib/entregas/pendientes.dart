@@ -46,19 +46,13 @@ class _Detalle extends StatelessWidget {
   final Copia copia;
   final Folio folio;
 
-  Future<void> _entregar(BuildContext context) async {
-    // El aviso de la entrega anterior taparía "Siguiente".
-    final avisos = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
-    final aviso = await Navigator.push<String>(
+  void _entregar(BuildContext context) {
+    // Un aviso del comprobante anterior taparía "Siguiente".
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => Registrar(copia, folio)),
+      MaterialPageRoute<void>(builder: (_) => Registrar(copia, folio)),
     );
-    if (aviso == null) return;
-    avisos
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text(aviso), behavior: SnackBarBehavior.floating),
-      );
   }
 
   @override

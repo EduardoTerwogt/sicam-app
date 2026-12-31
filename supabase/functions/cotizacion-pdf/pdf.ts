@@ -28,7 +28,7 @@ export type Cotizacion = {
     recibe: string;
     telefono?: string | null;
     comentario?: string | null;
-    firma: string; // PNG en base64
+    firma?: Uint8Array | null; // PNG; vacía si la entrega no la tuvo
   };
 };
 
@@ -280,14 +280,16 @@ export async function crearPdf(
       color: BLANCO,
     });
     caja(X[1], X[2], y, y + 40);
-    const firma = await doc.embedPng(c.entrega.firma);
-    const { width, height } = firma.scaleToFit(X[2] - X[1] - 20, 38);
-    hoja!.drawImage(firma, {
-      x: X[1] + 10,
-      y: ALTO - y - 39,
-      width,
-      height,
-    });
+    if (c.entrega.firma) {
+      const firma = await doc.embedPng(c.entrega.firma);
+      const { width, height } = firma.scaleToFit(X[2] - X[1] - 20, 38);
+      hoja!.drawImage(firma, {
+        x: X[1] + 10,
+        y: ALTO - y - 39,
+        width,
+        height,
+      });
+    }
   } else {
     const notas = [
       "NOTA:",

@@ -35,6 +35,7 @@ void main() {
       ('Folios', 'SIC804'),
       ('Entregas pendientes', 'SIC801 · CONSTRUCTORA EJEMPLO'),
       ('Historial de entregas', 'SIC801 · CONSTRUCTORA EJEMPLO'),
+      ('Registro de costos', 'SIC801 · CONSTRUCTORA EJEMPLO'),
       ('Control de maquinaria', 'ROTOMARTILLO'),
     ]) {
       await tocar(tester, enMenu(modulo));
