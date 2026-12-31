@@ -375,6 +375,7 @@ class _CotizarState extends State<Cotizar> {
         appBar: barra(
           context,
           'Nueva cotización',
+          ocupada: _generando,
           acciones: [
             if (_abierta?.vacia == false)
               if (enTabla)

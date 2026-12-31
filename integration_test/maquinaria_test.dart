@@ -50,6 +50,11 @@ void main() {
     await esperar(tester, find.text('Sin pendientes'));
     await tocar(tester, find.text('ROTOMARTILLO'));
     await tocar(tester, find.text('En obra').last);
+    // Hacer chica la ventana y volverla a abrir no quita lo elegido.
+    await tester.binding.setSurfaceSize(celular);
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(escritorio);
+    await tester.pumpAndSettle();
     await tocar(tester, find.text('Guardar'));
     await esperarQueSeEnvie(tester);
     await esperarQueSeVaya(tester, find.text('Sin pendientes'));

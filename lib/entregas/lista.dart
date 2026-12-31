@@ -104,7 +104,12 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
       hintText: sugerencia,
       prefixIcon: const Icon(Icons.search, color: textoSuave),
     ),
-    onChanged: (_) => setState(() {}),
+    onChanged: (_) => setState(() {
+      // Lo que esta búsqueda quita se cierra, y no se abre solo al borrarla.
+      if (_buscar(_encontrados()?.toList() ?? [], _elegido) == null) {
+        _elegido = null;
+      }
+    }),
   );
 
   Widget get _nada =>

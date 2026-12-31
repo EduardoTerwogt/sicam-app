@@ -97,6 +97,10 @@ void main() {
     await tester.enterText(find.byType(TextField), 'sic802');
     await tester.pumpAndSettle();
     expect(find.text('Comprobantes'), findsNothing);
+    // Al quitar la búsqueda no se abre solo.
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(find.text('Comprobantes'), findsNothing);
     await tester.tap(find.text('SIC802'));
     await tester.pumpAndSettle();
     expect(find.text('SIC802 Comprobante 2.pdf'), findsOneWidget);

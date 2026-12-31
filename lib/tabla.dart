@@ -135,6 +135,25 @@ class AlLado extends InheritedWidget {
   bool updateShouldNotify(AlLado anterior) => false;
 }
 
+/// Cierra el detalle que está junto a su tabla. En otra pantalla no hace falta.
+class BotonDeCerrar extends StatelessWidget {
+  const BotonDeCerrar({super.key});
+
+  @override
+  Widget build(BuildContext context) => switch (AlLado.de(context)) {
+    final alLado? => SizedBox.square(
+      dimension: 32,
+      child: IconButton(
+        tooltip: 'Cerrar',
+        padding: EdgeInsets.zero,
+        icon: const Icon(Icons.close, size: 18, color: textoSuave),
+        onPressed: alLado.cerrar,
+      ),
+    ),
+    null => const SizedBox.shrink(),
+  };
+}
+
 class _Abrir extends StatelessWidget {
   const _Abrir({super.key, required this.child});
 
@@ -386,32 +405,31 @@ class Ficha extends StatelessWidget {
   Widget build(BuildContext context) {
     final letra = Theme.of(context).textTheme;
     final escritorio = enEscritorio(context);
-    final alLado = AlLado.de(context);
     return Tarjeta([
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            // Si no caben juntos, el estatus va abajo.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Text(titulo, style: letra.titleMedium),
-                if (bajo case final bajo?) Text(bajo, style: letra.bodySmall),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(titulo, style: letra.titleMedium),
+                    if (bajo case final bajo?)
+                      Text(bajo, style: letra.bodySmall),
+                  ],
+                ),
+                Wrap(spacing: 4, runSpacing: 4, children: estatus),
               ],
             ),
           ),
-          ...estatus,
-          if (alLado != null)
-            SizedBox.square(
-              dimension: 32,
-              child: IconButton(
-                tooltip: 'Cerrar',
-                padding: EdgeInsets.zero,
-                icon: const Icon(Icons.close, size: 18, color: textoSuave),
-                onPressed: alLado.cerrar,
-              ),
-            ),
+          const BotonDeCerrar(),
         ],
       ),
       if (datos.isNotEmpty)

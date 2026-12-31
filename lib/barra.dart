@@ -17,11 +17,13 @@ class ConUsuario extends InheritedWidget {
       (usuario == null) != (anterior.usuario == null);
 }
 
-/// La barra de un módulo. Con el menú no hace falta regresar.
+/// La barra de un módulo. Con el menú no hace falta regresar. [ocupada], no se toca nada: tampoco
+/// se puede salir a media captura que se está guardando.
 AppBar barra(
   BuildContext context,
   String titulo, {
   List<Widget> acciones = const [],
+  bool ocupada = false,
 }) {
   final usuario = ConUsuario.de(context);
   final escritorio = enEscritorio(context);
@@ -33,7 +35,14 @@ AppBar barra(
       for (final accion in [...acciones, ?usuario])
         Padding(
           padding: EdgeInsets.only(left: escritorio ? 8 : 0),
-          child: accion,
+          child: AbsorbPointer(
+            absorbing: ocupada,
+            // Como el título: con letra muy grande no cabrían.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.34,
+              child: accion,
+            ),
+          ),
         ),
       SizedBox(width: escritorio ? 24 : 4),
     ],

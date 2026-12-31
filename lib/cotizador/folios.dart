@@ -145,7 +145,13 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
           !respuesta.hasData) {
         return const Padding(
           padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(alignment: Alignment.centerRight, child: BotonDeCerrar()),
+              Center(child: CircularProgressIndicator()),
+            ],
+          ),
         );
       }
       if (respuesta.error case final error?) {
@@ -157,6 +163,10 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,
             children: [
+              const Align(
+                alignment: Alignment.centerRight,
+                child: BotonDeCerrar(),
+              ),
               Text(switch (error) {
                 _ when sinConexion(error) => 'Sin conexión.',
                 PostgrestException(:final code) =>
@@ -411,10 +421,10 @@ Widget _tabla(
         empresa: fila['empresa'] as String,
         obra: fila['obra'] as String?,
         estatus: _estatus(fila),
-        ultimo: Text(
-          pesos(fila['total'] as num),
-          textAlign: TextAlign.right,
-          style: numeros,
+        ultimo: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: Text(pesos(fila['total'] as num), style: numeros),
         ),
       ),
   ],

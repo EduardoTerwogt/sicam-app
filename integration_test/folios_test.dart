@@ -133,5 +133,15 @@ void main() {
     sinSenal = false;
     await tocar(tester, find.text('Reintentar'));
     await esperar(tester, find.textContaining('SIC803'));
+
+    // En escritorio, un folio que no pudo abrir también se cierra.
+    await tester.binding.setSurfaceSize(escritorio);
+    await tester.pumpAndSettle();
+    sinSenal = true;
+    await tocarFila(tester, 'SIC801');
+    await esperar(tester, find.text('Sin conexión.'));
+    await tocar(tester, find.byTooltip('Cerrar'));
+    expect(find.text('Sin conexión.'), findsNothing);
+    sinSenal = false;
   });
 }

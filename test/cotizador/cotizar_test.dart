@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sicam/barra.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/campos.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
@@ -45,6 +46,7 @@ Future<void> _abrir(
   Cotizacion? borrador,
   double letra = 1,
   Future<Widget> Function(Cotizacion)? generar,
+  Widget? usuario,
 }) async {
   SharedPreferences.setMockInitialValues({
     if (borrador != null) 'cotizacion-null': jsonEncode(borrador.borrador()),
@@ -66,8 +68,11 @@ Future<void> _abrir(
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => Cotizar(
-                  generar: generar ?? (_) async => const Text('LISTO'),
+                builder: (_) => ConUsuario(
+                  usuario,
+                  child: Cotizar(
+                    generar: generar ?? (_) async => const Text('LISTO'),
+                  ),
                 ),
               ),
             ),
@@ -297,6 +302,30 @@ void main() {
     expect(_texto(tester, 'Agregar producto'), 'PALA');
     await _tocar(tester, find.text('Empezar de nuevo'));
     expect(_texto(tester, 'Agregar producto'), '');
+  });
+
+  testWidgets('COT-3: mientras se genera no se puede salir de la app', (
+    tester,
+  ) async {
+    final espera = Completer<Widget>();
+    var toques = 0;
+    await _abrir(
+      tester,
+      _escritorio,
+      borrador: _llena(),
+      usuario: TextButton(onPressed: () => toques++, child: const Text('YO')),
+      generar: (_) => espera.future,
+    );
+    await tester.tap(find.text('YO'));
+    expect(toques, 1);
+    await tester.tap(find.text('Generar cotización'));
+    await tester.pump();
+    expect(find.text('Generando…'), findsOneWidget);
+    await tester.tap(find.text('YO'), warnIfMissed: false);
+    expect(toques, 1);
+    espera.complete(const Text('LISTO'));
+    await tester.pumpAndSettle();
+    expect(find.text('LISTO'), findsOneWidget);
   });
 
   testWidgets('COT-2: no genera mientras llegan los datos del cliente', (
