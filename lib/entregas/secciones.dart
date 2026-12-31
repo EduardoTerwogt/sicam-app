@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'copia.dart';
 import 'costos.dart';
 import 'historial.dart';
+import 'maquinaria.dart';
 import 'pendientes.dart';
 
 /// Un módulo de entregas: el operador lo abre en el menú de abajo y el vendedor, en Inicio.
@@ -32,5 +33,11 @@ const List<Seccion> secciones = [
     titulo: 'Registro de costos',
     icono: Icons.calculate_outlined,
     abrir: Costos.new,
+  ),
+  (
+    nombre: 'Maquinaria',
+    titulo: 'Control de maquinaria',
+    icono: Icons.agriculture_outlined,
+    abrir: Maquinaria.new,
   ),
 ];

@@ -12,6 +12,7 @@ import '../administracion/acceso.dart';
 import '../cotizador/campos.dart';
 import '../archivos.dart';
 import 'envio.dart';
+import 'renta.dart';
 
 /// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
 class BaseLocal extends GeneratedDatabase {
@@ -318,6 +319,9 @@ class Copia extends ChangeNotifier {
   /// Las que nadie ha atendido.
   List<Repetida> repetidas = [];
 
+  /// El equipo entregado en renta.
+  List<Renta> rentas = [];
+
   /// Lo pendiente y lo entregado. Nulo si todavía no hay nada guardado.
   List<Folio>? folios;
   DateTime? recibida;
@@ -357,7 +361,7 @@ class Copia extends ChangeNotifier {
     _colaLeida = true;
     for (final (de, envio) in envios) {
       if (_recientes.containsKey(envio.clave)) continue; // Se acaba de encolar.
-      _recordar(envio);
+      _recientes[envio.clave] = envio;
       // Lo de otra persona no se manda, pero en este celular ya se entregó.
       if (de == usuario) {
         porEnviar.add(envio);
@@ -437,10 +441,13 @@ class Copia extends ChangeNotifier {
   Future<void> encolar(Envio envio, {String? borrador}) async {
     await base.encolar(envio, de: usuario, borrador: borrador);
     // Sin los archivos: ya están en el celular.
-    porEnviar.add(
-      Envio(clave: envio.clave, funcion: envio.funcion, datos: envio.datos),
+    final guardado = Envio(
+      clave: envio.clave,
+      funcion: envio.funcion,
+      datos: envio.datos,
     );
-    _recordar(envio);
+    porEnviar.add(guardado);
+    _recientes[envio.clave] = guardado;
     // Se cuenta sin esperar al servidor, para no ofrecer otra vez lo mismo.
     try {
       if ((_datos, recibida) case (final datos?, final cuando?)) {
@@ -515,13 +522,6 @@ class Copia extends ChangeNotifier {
     return true;
   }
 
-  /// Sin los archivos, que ocupan memoria.
-  void _recordar(Envio envio) => _recientes[envio.clave] = Envio(
-    clave: envio.clave,
-    funcion: envio.funcion,
-    datos: envio.datos,
-  );
-
   /// Agrega las [_recientes] a [datos] como las mandaría `datos_sin_senal`.
   void _descontar(Map<String, dynamic> datos, {bool delServidor = false}) {
     for (final Map folio in datos['folios'] as List) {
@@ -530,9 +530,8 @@ class Copia extends ChangeNotifier {
         final Envio(:clave, datos: entrega) = envio;
         if (entrega['folio'] != folio['folio']) continue;
         if (envio.funcion != 'guardar_entrega') {
-          _anotar(envio, folio);
           // Ya no es lo que mandó el servidor: la próxima vez se pide todo.
-          datos['huella'] = '';
+          if (_anotar(envio, folio)) datos['huella'] = '';
           continue;
         }
         if (entregas.any((e) => (e as Map)['id'] == clave)) {
@@ -581,13 +580,30 @@ class Copia extends ChangeNotifier {
     }
   }
 
-  /// Lo que no es una entrega, un caso por función.
-  void _anotar(Envio envio, Map folio) {
+  /// Lo que no es una entrega, un caso por función. Regresa si cambió algo.
+  bool _anotar(Envio envio, Map folio) {
+    final datos = envio.datos;
+    final partida = (folio['partidas'] as List)
+        .cast<Map>()
+        .where((p) => p['id'] == datos['partida'])
+        .firstOrNull;
+    if (partida == null) return false;
     switch (envio.funcion) {
       case 'guardar_costo':
-        for (final Map p in folio['partidas'] as List) {
-          if (p['id'] == envio.datos['partida']) p['con_costo'] = true;
+        partida['con_costo'] = true;
+        return true;
+      case 'guardar_estatus':
+        // Ya hay uno más reciente, de otra persona o que se envió antes.
+        final vigente = DateTime.tryParse(partida['estatus_en'] ?? '');
+        if (vigente != null &&
+            DateTime.parse(datos['fecha'] as String).isBefore(vigente)) {
+          return false;
         }
+        partida['estatus'] = datos['estatus'];
+        partida['estatus_en'] = datos['fecha'];
+        return true;
+      default:
+        return false;
     }
   }
 
@@ -596,6 +612,7 @@ class Copia extends ChangeNotifier {
     folios = [
       for (final f in datos['folios'] as List) Folio(f as Map<String, dynamic>),
     ];
+    rentas = rentasDe(datos);
     repetidas = [
       for (final Map a in datos['avisos'] as List? ?? const [])
         (

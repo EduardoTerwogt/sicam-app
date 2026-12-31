@@ -54,19 +54,14 @@ class _PrincipalState extends State<Principal> {
       : _pantalla(
           secciones[_seccion].titulo,
           secciones[_seccion].abrir(_copia),
-          menu: secciones.length < 2
-              ? null
-              : NavigationBar(
-                  selectedIndex: _seccion,
-                  onDestinationSelected: (i) => setState(() => _seccion = i),
-                  destinations: [
-                    for (final s in secciones)
-                      NavigationDestination(
-                        icon: Icon(s.icono),
-                        label: s.nombre,
-                      ),
-                  ],
-                ),
+          menu: NavigationBar(
+            selectedIndex: _seccion,
+            onDestinationSelected: (i) => setState(() => _seccion = i),
+            destinations: [
+              for (final s in secciones)
+                NavigationDestination(icon: Icon(s.icono), label: s.nombre),
+            ],
+          ),
         );
 
   Widget _pantalla(String titulo, Widget contenido, {Widget? menu}) => Scaffold(

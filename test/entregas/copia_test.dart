@@ -468,6 +468,117 @@ void main() {
       },
     );
 
+    group('CIE-3: el estatus de maquinaria', () {
+      Map<String, dynamic> conRenta([String? estatus, String? desde]) => {
+        'huella': 'x',
+        'folios': [
+          {
+            'id': 'f',
+            'folio': 'SIC805',
+            'estatus': 'Entregado',
+            'empresa': 'GRUPO DEMO',
+            'obra': null,
+            'contacto': null,
+            'telefono': null,
+            'partidas': [
+              {
+                'id': 'roto',
+                'descripcion': 'ROTOMARTILLO|7 DIAS',
+                'entregado': 1,
+                'falta': 0,
+                'pendiente': false,
+                'estatus': estatus,
+                'estatus_en': desde,
+              },
+            ],
+            'entregas': [
+              {
+                'id': 'e',
+                'fecha': '2026-02-10T18:00:00Z',
+                'partidas': [
+                  {'id': 'roto', 'cantidad': 1},
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      setUp(() => servidor = conRenta);
+
+      test('sin señal se ve al momento, y sigue al volver a abrir', () async {
+        final copia = await abrirCon();
+        hayRed = false;
+        await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+        await copia.encolar(copia.rentas.single.cambiarA('Ya recolectada'));
+        expect(copia.rentas.single.estatus, 'Ya recolectada');
+        expect(copia.porEnviar, hasLength(2));
+        cerrar(copia);
+        hayRed = true;
+        // Lo que manda el servidor antes de recibirlo no lo deshace.
+        final otra = await abrirCon(
+          alRegistrar: (_) async => throw const SocketException(''),
+        );
+        await otra.actualizar();
+        expect(otra.rentas.single.estatus, 'Ya recolectada');
+      });
+
+      test('uno anterior por enviar no tapa al más reciente', () async {
+        final copia = await abrirCon(
+          alRegistrar: (envio) async {
+            final Envio(:datos) = envio;
+            if (datos['estatus'] == 'Renovación') {
+              throw const PostgrestException(message: 'x', code: '500');
+            }
+            servidor = () => conRenta(datos['estatus'], datos['fecha']);
+          },
+        );
+        await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+        await copia.encolar(copia.rentas.single.cambiarA('Ya recolectada'));
+        await pumpEventQueue();
+        await copia.enviar();
+        await copia.actualizarDeNuevo();
+        expect(copia.porEnviar, hasLength(1));
+        expect(copia.rentas.single.estatus, 'Ya recolectada');
+      });
+
+      test(
+        'con el celular atrasado, el cambio sigue siendo el último',
+        () async {
+          final luego = DateTime.now().add(const Duration(hours: 1)).toUtc();
+          servidor = () => conRenta('En obra', luego.toIso8601String());
+          final copia = await abrirCon();
+          hayRed = false;
+          await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+          expect(copia.rentas.single.estatus, 'Renovación');
+          final fecha = copia.porEnviar.single.datos['fecha'] as String;
+          expect(DateTime.parse(fecha).isAfter(luego), isTrue);
+        },
+      );
+
+      test('ya enviado, vale lo que diga el servidor', () async {
+        final huellas = <String?>[];
+        final copia = Copia(
+          usuario: 'yo',
+          base: base,
+          pedir: (huella) async {
+            huellas.add(huella);
+            // Otra persona lo regresó: es lo mismo que ya se tenía.
+            return huella == 'x' ? null : conRenta('En obra');
+          },
+          subir: (_, _) async {},
+          registrar: (_) async {},
+        );
+        addTearDown(copia.dispose);
+        await pumpEventQueue();
+        await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+        expect(copia.rentas.single.estatus, 'Renovación');
+        await pumpEventQueue();
+        expect(copia.porEnviar, isEmpty);
+        expect(copia.rentas.single.estatus, 'En obra');
+        expect(huellas, [null, '']);
+      });
+    });
+
     test('CIE-3: pide costo de lo entregado, y sin señal deja de pedirlo al '
         'capturarlo', () async {
       Map<String, dynamic> con({required bool costo}) {
