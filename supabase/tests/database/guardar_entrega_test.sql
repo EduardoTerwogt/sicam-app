@@ -72,7 +72,8 @@ select lives_ok($$select pg_temp.subir('con', a)
 select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.con_comprobante('1'))$$,
   'ENT-4: guarda la entrega con su comprobante');
 select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.con_comprobante('2'))$$,
-  'ENT-4: reintentar con el comprobante hecho a otra hora no falla');
+  'ENT-4: reintentar con el comprobante hecho de nuevo no falla');
+select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.datos(1))$$, 'ENT-4: ni sin él');
 select results_eq($$select tipo, ruta like '%/comprobante-' || md5('1') || '.pdf' from archivos
     where entrega_id = md5('con')::uuid order by ruta$$,
   $$values ('comprobante', true), ('firma', false), ('foto', false), ('foto', false)$$,

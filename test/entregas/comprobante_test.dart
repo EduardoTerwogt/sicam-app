@@ -14,6 +14,7 @@ Future<int> _hojas(
   WidgetTester tester, {
   int productos = 2,
   String comentarios = '',
+  String descripcion = '',
 }) async {
   final folio = Folio({
     'id': 'f1',
@@ -24,7 +25,7 @@ Future<int> _hojas(
       for (var i = 0; i < productos; i++)
         {
           'id': '$i',
-          'descripcion': 'TUBO ⌀ 3′ $i',
+          'descripcion': 'TUBO ⌀ 3′ $i $descripcion',
           'falta': i == 0 ? null : 3,
           'pendiente': true,
         },
@@ -54,5 +55,7 @@ void main() {
       await _hojas(tester, comentarios: 'Se dejó en la caseta. ' * 400),
       greaterThan(1),
     );
+    // Un renglón más alto que la hoja: se corta, no detiene la entrega.
+    expect(await _hojas(tester, descripcion: 'LARGA ' * 2000), lessThan(5));
   });
 }

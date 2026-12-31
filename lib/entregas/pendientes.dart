@@ -5,6 +5,7 @@ import '../estilo.dart';
 import '../etiqueta.dart';
 import 'comprobante.dart';
 import 'copia.dart';
+import 'entrega.dart';
 import 'registrar.dart';
 
 /// Lo que falta entregar. Se consulta también sin señal.
@@ -183,11 +184,10 @@ class _Aviso extends StatelessWidget {
 }
 
 String _hora(DateTime cuando) {
-  String dos(int n) => '$n'.padLeft(2, '0');
-  final hora = '${dos(cuando.hour)}:${dos(cuando.minute)}';
+  final hora = '${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';
   return DateUtils.isSameDay(cuando, DateTime.now())
       ? hora
-      : '${dos(cuando.day)}/${dos(cuando.month)} $hora';
+      : '${dosCifras(cuando.day)}/${dosCifras(cuando.month)} $hora';
 }
 
 class _TodoEntregado extends StatelessWidget {

@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../cotizador/campos.dart';
+import '../estilo.dart' show rojo;
 import '../pdf.dart';
 import 'copia.dart';
 import 'entrega.dart';
@@ -13,15 +15,31 @@ const rutaDeEntrega = RouteSettings(name: 'entrega');
 
 /// La entrega recién guardada, con su comprobante listo para compartir.
 class EntregaGuardada extends StatelessWidget {
-  const EntregaGuardada(this.folio, this.entrega, {super.key});
+  const EntregaGuardada(
+    this.folio,
+    this.entrega, {
+    super.key,
+    this.sinComprobante = false,
+  });
 
   final Folio folio;
   final Entrega entrega;
+
+  /// Se guardó sin él: solo existe en este equipo.
+  final bool sinComprobante;
 
   @override
   Widget build(BuildContext context) => ListoParaEnviar(
     barra: 'Entrega',
     titulo: 'Entrega guardada',
+    datos: [
+      if (sinComprobante)
+        const Text(
+          'El comprobante no quedó en el folio. Compártelo desde aquí.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: rojo),
+        ),
+    ],
     archivo: ArchivoPdf(
       nombre: '${folio.folio} Comprobante ${_numero()}.pdf',
       detalle: 'Sin precios',
@@ -40,25 +58,39 @@ class EntregaGuardada extends StatelessWidget {
   }
 }
 
-/// Cambia las medidas que Carlito no tiene, igual que el PDF de la cotización.
-String _conLetra(String texto) =>
-    texto.replaceAll(RegExp('[∅⌀]'), 'Ø').replaceAll('′', "'");
-
 /// El PDF de una entrega, con el diseño de hoy y sin precios. No necesita señal.
-Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
-  Future<ByteData> letra(String cual) =>
-      rootBundle.load('assets/Carlito-$cual.ttf');
+Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async =>
+    // Aparte, para no detener la pantalla mientras se dibuja.
+    compute(_dibujar, (
+      folio: folio,
+      entrega: entrega,
+      firma: await entrega.imagenDeFirma(),
+      logo: await rootBundle.load('assets/logo_pdf.png'),
+      normal: await rootBundle.load('assets/Carlito-Regular.ttf'),
+      negrita: await rootBundle.load('assets/Carlito-Bold.ttf'),
+    ));
+
+typedef _Partes = ({
+  Folio folio,
+  Entrega entrega,
+  Uint8List firma,
+  ByteData logo,
+  ByteData normal,
+  ByteData negrita,
+});
+
+Future<Uint8List> _dibujar(_Partes partes) {
+  final folio = partes.folio;
+  final entrega = partes.entrega;
   final doc = pw.Document(
     title: '${folio.folio} Comprobante',
     theme: pw.ThemeData.withFont(
-      base: pw.Font.ttf(await letra('Regular')),
-      bold: pw.Font.ttf(await letra('Bold')),
+      base: pw.Font.ttf(partes.normal),
+      bold: pw.Font.ttf(partes.negrita),
     ),
   );
-  final logo = pw.MemoryImage(
-    Uint8List.sublistView(await rootBundle.load('assets/logo_pdf.png')),
-  );
-  final firma = pw.MemoryImage(await entrega.imagenDeFirma());
+  final logo = pw.MemoryImage(Uint8List.sublistView(partes.logo));
+  final firma = pw.MemoryImage(partes.firma);
 
   const verde = PdfColor.fromInt(0xFF054855);
   const gris = PdfColor.fromInt(0xFF444444);
@@ -70,27 +102,31 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
   final negrita = normal.copyWith(fontWeight: pw.FontWeight.bold);
   final negra = negrita.copyWith(color: PdfColors.black);
 
+  // Carlito no tiene estas medidas: se cambian igual que en el PDF de la cotización.
+  String conLetra(String texto) =>
+      texto.trim().replaceAll(RegExp('[∅⌀]'), 'Ø').replaceAll('′', "'");
+  // Con tope: lo que no cabe en una hoja y no se puede partir detendría el PDF.
+  pw.Widget escrito(String texto, pw.TextStyle estilo, {bool centro = false}) =>
+      pw.Text(
+        conLetra(texto),
+        style: estilo,
+        maxLines: 40,
+        textAlign: centro ? pw.TextAlign.center : null,
+      );
   pw.Widget dato(String nombre, String valor) => pw.RichText(
     // Un comentario largo puede pasar a la siguiente hoja.
     overflow: pw.TextOverflow.span,
     text: pw.TextSpan(
       text: '$nombre: ',
       style: negrita,
-      children: [pw.TextSpan(text: _conLetra(valor), style: normal)],
+      children: [pw.TextSpan(text: conLetra(valor), style: normal)],
     ),
   );
-  pw.Widget celda(
-    String texto, {
-    pw.TextStyle? estilo,
-    bool centro = false,
-  }) => pw.Padding(
-    padding: const pw.EdgeInsets.all(3.5),
-    child: pw.Text(
-      texto,
-      style: estilo ?? const pw.TextStyle(fontSize: 10, color: PdfColors.black),
-      textAlign: centro ? pw.TextAlign.center : null,
-    ),
-  );
+  pw.Widget celda(String texto, pw.TextStyle estilo, {bool centro = false}) =>
+      pw.Padding(
+        padding: const pw.EdgeInsets.all(3.5),
+        child: escrito(texto, estilo, centro: centro),
+      );
   // Alta como la de un celular en vertical: caben dos juntas y la opcional abajo.
   pw.Widget foto(Uint8List contenido) => pw.Container(
     width: 240,
@@ -98,10 +134,10 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
     child: pw.Image(pw.MemoryImage(contenido)),
   );
 
-  String dos(int n) => '$n'.padLeft(2, '0');
   final fecha = entrega.fecha!.toLocal();
   final enBlanco = negrita.copyWith(color: PdfColors.white);
-  final fotos = [...entrega.fotos.nonNulls.map(foto)];
+  final enTabla = normal.copyWith(fontSize: 10, color: PdfColors.black);
+  final [foto1!, foto2!, opcional] = entrega.fotos;
 
   doc.addPage(
     pw.MultiPage(
@@ -125,8 +161,8 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
                 pw.Text(folio.folio, style: normal),
                 pw.Text('Fecha de entrega', style: negrita),
                 pw.Text(
-                  '${dos(fecha.day)}/${dos(fecha.month)}/${fecha.year} '
-                  '${fecha.hour}:${dos(fecha.minute)}:${dos(fecha.second)}',
+                  '${dosCifras(fecha.day)}/${dosCifras(fecha.month)}/${fecha.year} '
+                  '${fecha.hour}:${dosCifras(fecha.minute)}:${dosCifras(fecha.second)}',
                   style: normal,
                 ),
               ],
@@ -137,7 +173,7 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
         dato('Empresa', folio.empresa),
         dato('Obra', folio.obra ?? ''),
         pw.SizedBox(height: 11),
-        dato('Comentarios', entrega.comentarios.trim()),
+        dato('Comentarios', entrega.comentarios),
         pw.SizedBox(height: 11),
         pw.Text('Productos entregados', style: negra),
         pw.SizedBox(height: 3),
@@ -152,8 +188,8 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
               repeat: true,
               decoration: const pw.BoxDecoration(color: verde),
               children: [
-                celda('Descripción', estilo: enBlanco),
-                celda('Cantidad', estilo: enBlanco, centro: true),
+                celda('Descripción', enBlanco),
+                celda('Cantidad', enBlanco, centro: true),
               ],
             ),
             for (final p in folio.partidas)
@@ -161,8 +197,12 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
                 pw.TableRow(
                   verticalAlignment: pw.TableCellVerticalAlignment.middle,
                   children: [
-                    celda(p.descripcion),
-                    celda(escribirNumero(entrega.piezas[p.id]), centro: true),
+                    celda(p.descripcion, enTabla),
+                    celda(
+                      escribirNumero(entrega.piezas[p.id]),
+                      enTabla,
+                      centro: true,
+                    ),
                   ],
                 ),
           ],
@@ -175,9 +215,9 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
                 pw.Image(firma, width: 120),
                 pw.SizedBox(height: 6),
                 pw.Text('Firma de recibido', style: negrita),
-                pw.Text(entrega.recibe.trim(), style: normal),
+                escrito(entrega.recibe, normal, centro: true),
                 pw.Text('Teléfono:', style: negrita),
-                pw.Text(entrega.telefono.trim(), style: normal),
+                escrito(entrega.telefono, normal, centro: true),
               ],
             ),
           ),
@@ -192,14 +232,14 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async {
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [...fotos.take(2)],
+                children: [foto(foto1), foto(foto2)],
               ),
             ],
           ),
         ),
-        for (final opcional in fotos.skip(2)) ...[
+        if (opcional != null) ...[
           pw.SizedBox(height: 10),
-          pw.Center(child: opcional),
+          pw.Center(child: foto(opcional)),
         ],
       ],
     ),

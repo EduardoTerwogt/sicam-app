@@ -30,7 +30,7 @@ Folio _folio(Map<String, num?> falta, {List<String> entregas = const []}) =>
           },
       ],
       'entregas': [
-        for (final id in entregas) {'id': id},
+        for (final id in entregas) <String, dynamic>{'id': id},
       ],
     });
 
@@ -144,7 +144,7 @@ void main() {
                 },
               ],
               'entregas': [
-                for (final id in entregas) {'id': id},
+                for (final id in entregas) <String, dynamic>{'id': id},
               ],
             },
           ],
@@ -243,6 +243,24 @@ void main() {
       await tester.tap(find.text('Más entregas'));
       await tester.pumpAndSettle();
       expect(find.text('ABRIR'), findsOneWidget);
+      await cerrar(tester);
+    });
+
+    testWidgets('ENT-4: reintentar envía el mismo comprobante', (tester) async {
+      servidor = datos(4);
+      final enviados = <(DateTime, Uint8List)>[];
+      await abrir(
+        tester,
+        llena(),
+        guardar: (_, entrega) async {
+          enviados.add((entrega.fecha!, entrega.comprobante!));
+          if (enviados.length == 1) throw const NoGuardado('Sin conexión.');
+        },
+      );
+      await guardarEntrega(tester);
+      await guardarEntrega(tester);
+      expect(find.text('Entrega guardada'), findsOneWidget);
+      expect(enviados.last, enviados.first);
       await cerrar(tester);
     });
 

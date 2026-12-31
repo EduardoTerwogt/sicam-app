@@ -266,9 +266,10 @@ const _meses = [
   'dic',
 ];
 
+String dosCifras(int n) => '$n'.padLeft(2, '0');
+
 /// 18-ene-27, 10:30.
 String fechaYHora(DateTime cuando) {
-  String dos(int n) => '$n'.padLeft(2, '0');
-  return '${dos(cuando.day)}-${_meses[cuando.month - 1]}-${dos(cuando.year % 100)}, '
-      '${dos(cuando.hour)}:${dos(cuando.minute)}';
+  return '${dosCifras(cuando.day)}-${_meses[cuando.month - 1]}-${dosCifras(cuando.year % 100)}, '
+      '${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';
 }

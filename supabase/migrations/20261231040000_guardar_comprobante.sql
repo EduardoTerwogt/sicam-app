@@ -8,8 +8,8 @@ alter policy guardar_evidencia on storage.objects
 create or replace function guardar_entrega(clave uuid, datos jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  -- La hora cambia si se vuelve a tocar "Guardar", y con ella el comprobante, que la lleva escrita.
-  huella_nueva text := md5(regexp_replace((datos - 'fecha')::text, 'comprobante-[0-9a-f]{32}', ''));
+  -- Sin el comprobante: se crea de lo demás, y al reabrir la app sale otro archivo con lo mismo.
+  huella_nueva text := md5(regexp_replace((datos - 'fecha')::text, ', "comprobante-[0-9a-f]{32}\.pdf"', ''));
   huella_anterior text;
   quien text := public.nombre_limpio(datos ->> 'recibe');
   su_telefono text := nullif(btrim(datos ->> 'telefono'), '');

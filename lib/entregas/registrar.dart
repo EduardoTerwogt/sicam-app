@@ -106,7 +106,7 @@ class _RegistrarState extends State<Registrar> {
       // Sí había llegado, aunque se perdió la respuesta.
       unawaited(
         _terminar(
-          _entrega.enviada == _entrega.huella
+          aviso: _entrega.enviada == _entrega.huella
               ? null
               : 'Ya se había guardado, sin tus últimos cambios',
         ),
@@ -237,18 +237,21 @@ class _RegistrarState extends State<Registrar> {
       return _cambiar(() => _entrega.paso = paso);
     }
     _cambiar(() {
-      _entrega
-        ..fecha = DateTime.now()
-        ..enviada = _entrega.huella;
+      // Un reintento de lo mismo conserva su hora y su comprobante: pudo haber llegado.
+      if (_entrega.enviada != _entrega.huella) {
+        _entrega
+          ..fecha = DateTime.now()
+          ..comprobante = null
+          ..enviada = _entrega.huella;
+      }
       _guardando = true;
     });
     try {
       try {
-        _entrega.comprobante = await crearComprobante(_folio, _entrega);
+        _entrega.comprobante ??= await crearComprobante(_folio, _entrega);
       } catch (error, pila) {
-        // La entrega ya ocurrió: se guarda sin él, y al terminar se ofrece reintentar.
+        // La entrega ya ocurrió: se guarda sin él, y al terminar se avisa.
         debugPrint('Comprobante: $error\n$pila');
-        _entrega.comprobante = null;
       }
       await widget.guardar(_folio.folio, _entrega);
       await widget.copia.anotar(_folio.id, {
@@ -259,11 +262,11 @@ class _RegistrarState extends State<Registrar> {
         'comentarios': _entrega.comentarios,
         'partidas': _entrega.partidas,
       });
-      await _terminar();
+      await _terminar(sinComprobante: _entrega.comprobante == null);
     } on NoGuardado catch (error) {
       if (error.yaExiste) {
         await widget.copia.actualizar();
-        return _terminar(error.mensaje);
+        return _terminar(aviso: error.mensaje);
       }
       if (!mounted) return;
       setState(() => _guardando = false);
@@ -273,7 +276,7 @@ class _RegistrarState extends State<Registrar> {
   }
 
   /// Sin [aviso], quedó como se ve aquí: sigue compartir su comprobante.
-  Future<void> _terminar([String? aviso]) async {
+  Future<void> _terminar({String? aviso, bool sinComprobante = false}) async {
     _terminada = true;
     widget.copia.removeListener(_alActualizar);
     if (mounted) setState(() => _guardando = true);
@@ -292,7 +295,8 @@ class _RegistrarState extends State<Registrar> {
         context,
         MaterialPageRoute<void>(
           settings: rutaDeEntrega,
-          builder: (_) => EntregaGuardada(_folio, _entrega),
+          builder: (_) =>
+              EntregaGuardada(_folio, _entrega, sinComprobante: sinComprobante),
         ),
       ),
     );
