@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../administracion/acceso.dart';
 import '../cotizador/campos.dart';
 import 'envio.dart';
+import 'renta.dart';
 
 /// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
 class BaseLocal extends GeneratedDatabase {
@@ -262,6 +263,9 @@ class Copia extends ChangeNotifier {
   /// Las que nadie ha atendido.
   List<Repetida> repetidas = [];
 
+  /// El equipo entregado en renta.
+  List<Renta> rentas = [];
+
   /// Lo pendiente y lo entregado. Nulo si todavía no hay nada guardado.
   List<Folio>? folios;
   DateTime? recibida;
@@ -481,6 +485,10 @@ class Copia extends ChangeNotifier {
           final queda = falta == null
               ? null
               : max(0, sinResiduo(falta - (dada['cantidad'] as num? ?? falta)));
+          p['entregado'] = sinResiduo(
+            (p['entregado'] as num? ?? 0) +
+                (dada['cantidad'] as num? ?? falta ?? 0),
+          );
           p['falta'] = queda;
           p['pendiente'] = queda != null && queda > 0;
         }
@@ -492,13 +500,25 @@ class Copia extends ChangeNotifier {
   }
 
   /// Lo que no es una entrega, un caso por función.
-  void _anotar(Envio envio, Map folio) {}
+  void _anotar(Envio envio, Map folio) {
+    final datos = envio.datos;
+    final partida = (folio['partidas'] as List)
+        .cast<Map>()
+        .where((p) => p['id'] == datos['partida'])
+        .firstOrNull;
+    if (partida == null) return;
+    switch (envio.funcion) {
+      case 'guardar_estatus':
+        partida['estatus'] = datos['estatus'];
+    }
+  }
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
     _datos = datos;
     folios = [
       for (final f in datos['folios'] as List) Folio(f as Map<String, dynamic>),
     ];
+    rentas = rentasDe(datos);
     repetidas = [
       for (final Map a in datos['avisos'] as List? ?? const [])
         (

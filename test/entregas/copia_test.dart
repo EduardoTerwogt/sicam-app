@@ -468,6 +468,83 @@ void main() {
       },
     );
 
+    group('CIE-3: el estatus de maquinaria', () {
+      Map<String, dynamic> conRenta([String? estatus, String huella = 'x']) => {
+        'huella': huella,
+        'folios': [
+          {
+            'id': 'f',
+            'folio': 'SIC805',
+            'estatus': 'Entregado',
+            'empresa': 'GRUPO DEMO',
+            'obra': null,
+            'contacto': null,
+            'telefono': null,
+            'partidas': [
+              {
+                'id': 'roto',
+                'descripcion': 'ROTOMARTILLO|7 DIAS',
+                'entregado': 1,
+                'falta': 0,
+                'pendiente': false,
+                'estatus': estatus,
+              },
+            ],
+            'entregas': [
+              {
+                'id': 'e',
+                'fecha': '2026-02-10T18:00:00Z',
+                'partidas': [
+                  {'id': 'roto', 'cantidad': 1},
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      setUp(() => servidor = conRenta);
+
+      test('sin señal se ve al momento, y sigue al volver a abrir', () async {
+        final copia = await abrirCon();
+        hayRed = false;
+        await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+        await copia.encolar(copia.rentas.single.cambiarA('Ya recolectada'));
+        expect(copia.rentas.single.estatus, 'Ya recolectada');
+        expect(copia.porEnviar, hasLength(2));
+        cerrar(copia);
+        hayRed = true;
+        // Lo que manda el servidor antes de recibirlo no lo deshace.
+        final otra = await abrirCon(
+          alRegistrar: (_) async => throw const SocketException(''),
+        );
+        await otra.actualizar();
+        expect(otra.rentas.single.estatus, 'Ya recolectada');
+      });
+
+      test('ya enviado, vale lo que diga el servidor', () async {
+        final huellas = <String?>[];
+        final copia = Copia(
+          usuario: 'yo',
+          base: base,
+          pedir: (huella) async {
+            huellas.add(huella);
+            // Otra persona lo regresó: es lo mismo que ya se tenía.
+            return huella == 'x' ? null : conRenta('En obra');
+          },
+          subir: (_, _) async {},
+          registrar: (_) async {},
+        );
+        addTearDown(copia.dispose);
+        await pumpEventQueue();
+        await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+        expect(copia.rentas.single.estatus, 'Renovación');
+        await pumpEventQueue();
+        expect(copia.porEnviar, isEmpty);
+        expect(copia.rentas.single.estatus, 'En obra');
+        expect(huellas, [null, '']);
+      });
+    });
+
     test('ENT-7: dice qué se entregó de más', () async {
       servidor = () => _datos('SIC802')
         ..['avisos'] = [
