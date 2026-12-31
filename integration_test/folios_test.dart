@@ -23,7 +23,7 @@ void main() {
     // Una versión anterior con su PDF ya guardado, como queda al modificar un folio.
     final base = Supabase.instance.client;
     const anterior = 'SIC801/cotizacion-v1.pdf';
-    final pdf = await pdfDeCotizacion('SIC801');
+    final pdf = await pdfDeCotizacion('SIC801', 1);
     await base.storage
         .from('archivos')
         .uploadBinary(

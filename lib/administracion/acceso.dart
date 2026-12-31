@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
+import 'package:http/io_client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
 import '../estilo.dart';
+import '../recientes.dart';
 
 const _espera = Duration(seconds: 15);
 
@@ -20,6 +22,10 @@ Future<void> _conectarALaBase() async {
   await Supabase.initialize(
     url: url,
     publishableKey: const String.fromEnvironment('PUBLISHABLE_KEY'),
+    // Abrir una conexión toma varios viajes al servidor: se conserva entre una pantalla y otra.
+    httpClient: IOClient(
+      HttpClient()..idleTimeout = const Duration(minutes: 1),
+    ),
   );
 }
 
@@ -193,6 +199,7 @@ class _AccesoState extends State<Acceso> {
   void _ponerPermiso(String? permiso) {
     _otraVez?.cancel();
     if (permiso != _permiso) {
+      olvidarRecientes();
       Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
     }
     setState(() => _permiso = permiso);

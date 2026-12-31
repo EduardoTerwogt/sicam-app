@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,10 @@ void main() {
     tester,
   ) async {
     final base = BaseLocal(NativeDatabase.memory());
-    await base.guardarCopia(_guardado, DateTime(2026, 12, 30, 14, 5));
+    await base.guardarCopia(
+      jsonDecode(_guardado) as Map<String, dynamic>,
+      DateTime(2026, 12, 30, 14, 5),
+    );
     final respuesta = Completer<Map<String, dynamic>?>();
     final copia = Copia(
       usuario: 'yo',

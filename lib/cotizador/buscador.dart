@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
 import '../estilo.dart';
+import '../recientes.dart';
 import 'calculos.dart';
 
 /// Lo que se eligió. Sin `id`, es nuevo: se agrega al generar la cotización.
@@ -59,7 +60,20 @@ List<({Elegido elegido, String etiqueta})> nuevosDe(
   ];
 }
 
+/// Lo mismo no se vuelve a pedir durante un minuto, por ejemplo al borrar una letra.
 Future<List<Map<String, dynamic>>> buscarEn(
+  Catalogo catalogo,
+  String texto,
+) async {
+  final clave = (catalogo, texto);
+  return busquedasRecientes.leer<List<Map<String, dynamic>>>(
+        clave,
+        hasta: const Duration(minutes: 1),
+      ) ??
+      await busquedasRecientes.traer(clave, () => _pedir(catalogo, texto));
+}
+
+Future<List<Map<String, dynamic>>> _pedir(
   Catalogo catalogo,
   String texto,
 ) async =>

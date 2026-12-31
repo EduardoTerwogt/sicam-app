@@ -38,11 +38,27 @@ final List<Modulo> modulosDeEntregas = [
     ),
 ];
 
-/// Lleva su módulo, para que el menú sepa en cuál se está.
-Route<void> rutaDe(Modulo modulo, Copia copia) => MaterialPageRoute(
-  settings: RouteSettings(arguments: modulo),
-  builder: (_) => modulo.abrir(copia),
-);
+/// Lleva su módulo, para que el menú sepa en cuál se está. [alMomento], sin deslizarse.
+Route<void> rutaDe(Modulo modulo, Copia copia, {bool alMomento = false}) =>
+    _Ruta(
+      alMomento: alMomento,
+      settings: RouteSettings(arguments: modulo),
+      builder: (_) => modulo.abrir(copia),
+    );
+
+class _Ruta extends MaterialPageRoute<void> {
+  _Ruta({required this.alMomento, super.settings, required super.builder});
+
+  final bool alMomento;
+
+  @override
+  Duration get transitionDuration =>
+      alMomento ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      alMomento ? Duration.zero : super.reverseTransitionDuration;
+}
 
 /// Dónde está quien usa la app.
 class Recorrido extends NavigatorObserver with ChangeNotifier {
@@ -133,7 +149,10 @@ class Menu extends StatelessWidget {
     // "Deshacer" ya no tendría dónde.
     ScaffoldMessenger.of(context).clearSnackBars();
     if (modulo == null) return navegador.popUntil((ruta) => ruta.isFirst);
-    navegador.pushAndRemoveUntil(rutaDe(modulo, copia), (ruta) => ruta.isFirst);
+    navegador.pushAndRemoveUntil(
+      rutaDe(modulo, copia, alMomento: true),
+      (ruta) => ruta.isFirst,
+    );
   }
 
   @override

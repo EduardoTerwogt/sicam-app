@@ -241,6 +241,17 @@ begin
   order by x.lugar;
 end $$;
 
+-- Todo lo de un folio, y si su PDF final está por crearse o ha fallado, en una sola consulta.
+create function abrir_folio(folio_pedido text) returns jsonb
+language sql stable set search_path = '' as $$
+  select public.consultar_folio(folio_pedido) || jsonb_build_object('final', (
+    select case when exists (select from public.bitacora b
+        where b.folio_id = f.id and b.operacion = 'pdf_final' and b.resuelto_en is null)
+      then 'fallo' else 'creando' end
+    from public.folios f join public.finales q on q.folio_id = f.id
+    where f.folio = folio_pedido and q.hecho is null))
+$$;
+
 -- Lo que el celular guarda de cada folio, sin lo vacío. Lo cancelado va sin productos: se quita.
 create function folios_sin_senal(cuales uuid[]) returns jsonb
 language sql stable set search_path = '' as $$
@@ -340,6 +351,6 @@ begin
 end $$;
 
 revoke execute on function parecido(text, text), parecidas(text[], text[]), folios_sin_senal(uuid[]),
-  cambios_sin_senal(text) from public, anon;
+  cambios_sin_senal(text), abrir_folio(text) from public, anon;
 grant execute on function parecido(text, text), parecidas(text[], text[]), folios_sin_senal(uuid[]),
-  cambios_sin_senal(text) to authenticated, service_role;
+  cambios_sin_senal(text), abrir_folio(text) to authenticated, service_role;

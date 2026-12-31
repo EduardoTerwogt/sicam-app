@@ -98,11 +98,11 @@ void main() {
   testWidgets('CIE-2: dice si el final se está creando', (tester) async {
     final datos = _folio()..['archivos'] = <dynamic>[];
     // Llegó tarde una entrega de algo sin precio: el nuevo final lo espera.
-    await _ver(tester, {...datos, 'final': 'Creando…'});
+    await _ver(tester, {...datos, 'final': 'creando'});
     expect(find.text('Falta un precio'), findsOneWidget);
     final [pala, ...] = datos['productos'] as List;
     (pala as Map)['falta_precio'] = false;
-    await _ver(tester, {...datos, 'final': 'Creando…'});
+    await _ver(tester, {...datos, 'final': 'creando'});
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
     await _ver(tester, datos);
@@ -111,7 +111,7 @@ void main() {
     await _ver(tester, {
       ..._folio(),
       'productos': datos['productos'],
-      'final': 'Creando…',
+      'final': 'creando',
     });
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
