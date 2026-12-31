@@ -17,13 +17,18 @@ const cotizacion = (partidas: number) => ({
   iva: null,
   total: partidas * 200,
 });
-const entrega = { fecha: "30/12/2026", recibe: "Persona", firma: LOGO };
+const imagen = Uint8Array.from(atob(LOGO), (c) => c.charCodeAt(0));
+const entrega = { fecha: "30/12/2026", recibe: "Persona", firma: imagen };
 
 const casos: [string, Parameters<typeof crearPdf>[0], number][] = [
   ["una hoja llena", cotizacion(34), 1],
   ["una partida más pasa a la segunda", cotizacion(35), 2],
   ["tres hojas", cotizacion(80), 3],
   ["firmada", { ...cotizacion(5), entrega }, 1],
+  ["final de una entrega sin firma", {
+    ...cotizacion(5),
+    entrega: { ...entrega, firma: null },
+  }, 1],
   ["datos y comentario al máximo", {
     ...cotizacion(5),
     obra: "Obra ".repeat(100),
@@ -51,26 +56,34 @@ Deno.test("si los datos del cliente no caben, no crea un PDF roto", async () => 
 });
 
 // La base y los archivos, fingidos: qué responde cada dirección.
-const pedir = async (respuestas: Record<string, () => Response>) => {
+const pedir = async (
+  respuestas: Record<string, () => Response>,
+  cuerpo: unknown,
+) => {
   const original = globalThis.fetch;
+  const claves = new Set<string | null>();
   const pedidas: string[] = [];
   globalThis.fetch = (url, opciones) => {
     const pedida = `${opciones?.method} ${String(url).split("/").at(-1)}`;
     pedidas.push(pedida);
+    claves.add(new Headers(opciones?.headers).get("apikey"));
     return Promise.resolve(respuestas[pedida]());
   };
   try {
     const respuesta = await atender(
       new Request("http://localhost", {
         method: "POST",
-        body: JSON.stringify({ folio: "PRUEBA1" }),
+        headers: { apikey: "de la app" },
+        body: JSON.stringify(cuerpo),
       }),
       "http://base",
+      "secreta",
     );
     return {
       estado: respuesta.status,
       texto: await respuesta.text(),
       pedidas,
+      claves: [...claves].join(),
     };
   } finally {
     globalThis.fetch = original;
@@ -82,6 +95,12 @@ const vacia = () => new Response(null, { status: 204 });
 const repetido = () =>
   Response.json({ statusCode: "409", error: "Duplicate" }, { status: 400 });
 const falla = (status: number) => () => new Response("falla", { status });
+const final = () =>
+  Response.json({
+    ...cotizacion(1),
+    ruta: "PRUEBA1/final.pdf",
+    entrega: { ...entrega, firma: "PRUEBA1/entrega/firma.png" },
+  });
 const LEER = "POST datos_cotizacion";
 const ANOTAR = "POST anotar_cotizacion";
 
@@ -132,9 +151,53 @@ const peticiones: [
     "No se pudo",
   ],
 ];
-for (const [nombre, respuestas, estado, inicio] of peticiones) {
+const finales: typeof peticiones = [
+  [
+    "crea el final con su firma, sin entregarlo",
+    {
+      "POST datos_final": final,
+      "GET firma.png": () => new Response(imagen),
+      "POST final.pdf": vacia,
+      "POST anotar_final": vacia,
+    },
+    200,
+    "Listo",
+  ],
+  [
+    "si el final ya estaba guardado, solo lo anota",
+    {
+      "POST datos_final": final,
+      "GET firma.png": () => new Response(imagen),
+      "POST final.pdf": repetido,
+      "POST anotar_final": vacia,
+    },
+    200,
+    "Listo",
+  ],
+  [
+    "sin la firma no hay final, y dice por qué",
+    { "POST datos_final": final, "GET firma.png": falla(404) },
+    500,
+    "Error: falla",
+  ],
+];
+const invalida: typeof peticiones[number] = [
+  "con algo que no es una clave no dice el motivo",
+  { [LEER]: falla(401) },
+  403,
+  "Sin permiso",
+];
+const todas = [
+  ...peticiones.map((p) => [...p, { folio: "PRUEBA1" }, "de la app"] as const),
+  ...finales.map((p) =>
+    [...p, { clave: crypto.randomUUID() }, "secreta"] as const
+  ),
+  [...invalida, { clave: "x" }, "de la app"] as const,
+];
+for (const [nombre, respuestas, estado, inicio, cuerpo, clave] of todas) {
   Deno.test(`petición: ${nombre}`, async () => {
-    const r = await pedir(respuestas);
+    const r = await pedir(respuestas, cuerpo);
+    if (r.claves !== clave) throw new Error(`usó la clave ${r.claves}`);
     if (r.estado !== estado || !r.texto.startsWith(inicio)) {
       throw new Error(`respondió ${r.estado}: ${r.texto.slice(0, 40)}`);
     }

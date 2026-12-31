@@ -8,6 +8,7 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
     show FilledButton, IconButton, Image, ListTile, SizedBox;
+import 'package:printing/printing.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/guardar.dart';
@@ -142,7 +143,10 @@ Future<void> elegir(
 }
 
 /// Genera un folio con 10 palas y 4 cementos, y entra como operador hasta verlo.
-Future<String> folioPorEntregar(WidgetTester tester) async {
+Future<String> folioPorEntregar(
+  WidgetTester tester, {
+  double? precioDePala = 180,
+}) async {
   await entrar(tester, 'vendedor');
   await esperar(tester, find.text('Nueva cotización'));
   final folio = await guardar(nuevaClave(), {
@@ -158,7 +162,7 @@ Future<String> folioPorEntregar(WidgetTester tester) async {
     'descuento_tipo': null,
     'descuento': null,
     'partidas': [
-      {'nombre': 'PALA CUADRADA', 'cantidad': 10, 'unitario': 180},
+      {'nombre': 'PALA CUADRADA', 'cantidad': 10, 'unitario': precioDePala},
       {'nombre': 'CEMENTO GRIS 50 KG', 'cantidad': 4, 'unitario': 200},
     ],
   });
@@ -230,6 +234,16 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
   await esperarQueSeVaya(tester, find.byType(Registrar));
   await esperar(tester, find.text('Entrega guardada'));
   await esperar(tester, find.text('Sin precios')); // El comprobante ya está.
+}
+
+/// Abre un PDF, espera a ver la hoja dibujada y regresa.
+Future<void> verHoja(WidgetTester tester, Finder archivo) async {
+  await tocar(tester, archivo);
+  await esperar(
+    tester,
+    find.descendant(of: find.byType(PdfPreview), matching: find.byType(Image)),
+  );
+  await volver(tester);
 }
 
 /// A la pantalla anterior, sin que se vean las dos a la vez.

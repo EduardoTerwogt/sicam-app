@@ -95,6 +95,18 @@ void main() {
     expect(find.text('Falta precio'), findsOneWidget);
   });
 
+  testWidgets('CIE-2: dice si el final se está creando', (tester) async {
+    final datos = _folio()..['archivos'] = <dynamic>[];
+    await _ver(tester, {...datos, 'final': 'Creando…'});
+    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Creando…'), findsOneWidget);
+    await _ver(tester, datos);
+    expect(find.text('SIC900 Final.pdf'), findsNothing);
+    await _ver(tester, {..._folio(), 'final': 'Creando…'});
+    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Creando…'), findsNothing);
+  });
+
   testWidgets('VEN-1: la utilidad resta costo con IVA y descuento', (
     tester,
   ) async {
