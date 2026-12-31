@@ -46,20 +46,31 @@ class _MaquinariaState extends State<Maquinaria> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _copia.actualizar,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      AvisoDeSenal(_copia),
-                      PorEnviar(_copia),
-                      if (rentas.isEmpty)
-                        const _SinRentas()
-                      else
-                        _lista(rentas, elegida, ancha),
-                    ],
-                  ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: RefreshIndicator(
+                        onRefresh: _copia.actualizar,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            if (rentas.isEmpty)
+                              const _SinRentas()
+                            else
+                              _lista(rentas, elegida, ancha),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
+                    SafeArea(
+                      top: false,
+                      child: Column(
+                        children: [PorEnviar(_copia), AvisoDeSenal(_copia)],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               if (elegida != null)

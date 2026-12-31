@@ -27,10 +27,11 @@ void main() {
 
       // El operador entrega todo; a la pala le falta precio.
       final folio = await folioPorEntregar(tester, precioDePala: null);
-      await abrirFolio(tester, folio);
+      await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));
       await tocar(tester, find.text('Entregar todo'));
       await terminarEntrega(tester, () async {});
+      // Sale del comprobante.
       await volver(tester);
       await esperar(tester, find.text('Todo entregado'));
       await volver(tester);
@@ -103,11 +104,11 @@ void main() {
 
       // El operador entrega el cemento y, ya sin señal, 3 de 10 palas.
       final folio = await folioPorEntregar(tester);
-      await abrirFolio(tester, folio);
+      await tocar(tester, find.textContaining(folio));
       await entregar('CEMENTO GRIS 50 KG');
       await volver(tester);
       await esperarQueSeEnvie(tester);
-      await abrirFolio(tester, folio);
+      await tocar(tester, find.textContaining(folio));
       sinSenal = true;
       await entregar('PALA CUADRADA', '3');
       await volver(tester);

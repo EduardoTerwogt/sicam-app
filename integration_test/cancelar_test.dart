@@ -11,7 +11,7 @@ void main() {
 
       // El operador ve los dos productos; no puede cancelar.
       final folio = await folioPorEntregar(tester);
-      await abrirFolio(tester, folio);
+      await tocar(tester, find.textContaining(folio));
       await esperar(tester, find.text('PALA CUADRADA'));
       expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
       expect(find.text('Cancelar'), findsNothing);
@@ -46,7 +46,8 @@ void main() {
       await salir(tester);
 
       await entrar(tester, 'operador');
-      await abrirFolio(tester, folio);
+      await esperar(tester, find.textContaining(folio));
+      await tocar(tester, find.textContaining(folio));
       await esperar(tester, find.text('CEMENTO GRIS 50 KG'));
       expect(find.text('PALA CUADRADA'), findsNothing);
       await volver(tester);

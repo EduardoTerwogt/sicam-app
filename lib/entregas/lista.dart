@@ -17,6 +17,7 @@ class ListaDeFolios extends StatefulWidget {
     required this.detalle,
     required this.vacio,
     this.conBusqueda = false,
+    this.resumen,
   });
 
   final Copia copia;
@@ -26,6 +27,9 @@ class ListaDeFolios extends StatefulWidget {
   /// Lo que se ve si no hay ninguno.
   final Widget vacio;
   final bool conBusqueda;
+
+  /// Lo que se lee bajo cada folio. Sin él, la obra y el estatus.
+  final String Function(Folio)? resumen;
 
   @override
   State<ListaDeFolios> createState() => _ListaDeFoliosState();
@@ -43,8 +47,17 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   static Folio? _buscar(List<Folio> folios, String? folio) =>
       folios.where((f) => f.folio == folio).firstOrNull;
 
-  bool _encontrado(Folio f) =>
-      '${f.folio} ${f.empresa} ${f.obra ?? ''}'.toUpperCase().contains(_busca);
+  /// Todas las palabras, en cualquier orden y con o sin acentos.
+  bool _encontrado(Folio f) {
+    final donde = _sinAcentos('${f.folio} ${f.empresa} ${f.obra ?? ''}');
+    return _sinAcentos(_busca).split(RegExp(r'\s+')).every(donde.contains);
+  }
+
+  static String _sinAcentos(String texto) =>
+      texto.toUpperCase().replaceAllMapped(
+        RegExp('[ÁÉÍÓÚÜ]'),
+        (letra) => 'AEIOUU'['ÁÉÍÓÚÜ'.indexOf(letra[0]!)],
+      );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -57,25 +70,43 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               ?.where((f) => widget.cuales(f) && _encontrado(f))
               .toList();
           if (folios == null) return SinCopia(_copia);
+          // El primero se queda elegido: si llega otro, no cambia lo que se está viendo.
+          if (ancha) _elegido ??= folios.firstOrNull?.folio;
           final elegido = !ancha
               ? null
-              : _elegido == null
-              ? folios.firstOrNull
-              : _buscar(folios, _elegido);
-          final lista = RefreshIndicator(
-            onRefresh: _copia.actualizar,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                AvisoDeSenal(_copia),
-                PorEnviar(_copia),
-                if (folios.isEmpty)
-                  widget.vacio
-                else
-                  _lista(folios, elegido, ancha),
-              ],
-            ),
+              : _buscar(folios, _elegido) ??
+                    // Lo elegido no está en esta búsqueda.
+                    (widget.conBusqueda ? folios.firstOrNull : null);
+          final lista = Column(
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _copia.actualizar,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (folios.isEmpty && _busca.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 44),
+                          child: Center(child: Text('Sin resultados')),
+                        )
+                      else if (folios.isEmpty)
+                        widget.vacio
+                      else
+                        _lista(folios, elegido, ancha),
+                    ],
+                  ),
+                ),
+              ),
+              // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
+              SafeArea(
+                top: false,
+                child: Column(
+                  children: [PorEnviar(_copia), AvisoDeSenal(_copia)],
+                ),
+              ),
+            ],
           );
           final izquierda = !widget.conBusqueda
               ? lista
@@ -90,7 +121,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                           prefixIcon: Icon(Icons.search, color: textoSuave),
                         ),
                         onChanged: (valor) =>
-                            setState(() => _busca = valor.trim().toUpperCase()),
+                            setState(() => _busca = valor.trim()),
                       ),
                     ),
                     Expanded(child: lista),
@@ -135,10 +166,11 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                   spacing: 4,
                   children: [
                     Text(
-                      f.obra ?? 'Sin obra',
+                      widget.resumen?.call(f) ?? f.obra ?? 'Sin obra',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (f.estatus != 'Pendiente') Etiqueta(f.estatus),
+                    if (widget.resumen == null && f.estatus != 'Pendiente')
+                      Etiqueta(f.estatus),
                   ],
                 ),
                 trailing: ancha
@@ -224,7 +256,7 @@ class AvisoDeSenal extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           spacing: 10,
           children: [

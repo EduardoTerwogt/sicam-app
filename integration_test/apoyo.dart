@@ -194,13 +194,6 @@ void fingirCamara() {
   addTearDown(() => ImagePickerPlatform.instance = camara);
 }
 
-/// Al terminar de actualizar se quita el aviso y la lista sube: se toca hasta entonces.
-Future<void> abrirFolio(WidgetTester tester, String folio) async {
-  await esperar(tester, find.textContaining(folio));
-  await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
-  await tocar(tester, find.textContaining(folio));
-}
-
 /// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
 /// Termina en "Entrega guardada", con el comprobante.
 Future<void> terminarEntrega(
