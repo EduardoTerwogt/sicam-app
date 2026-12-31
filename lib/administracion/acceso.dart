@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
+import 'package:http/io_client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
 import '../estilo.dart';
+import '../recientes.dart';
 
 const _espera = Duration(seconds: 15);
 
@@ -20,6 +22,10 @@ Future<void> _conectarALaBase() async {
   await Supabase.initialize(
     url: url,
     publishableKey: const String.fromEnvironment('PUBLISHABLE_KEY'),
+    // Abrir una conexión toma varios viajes al servidor: se conserva entre una pantalla y otra.
+    httpClient: IOClient(
+      HttpClient()..idleTimeout = const Duration(minutes: 1),
+    ),
   );
 }
 
@@ -169,6 +175,7 @@ class _AccesoState extends State<Acceso> {
       if (_sesion.currentSession != null) {
         if (conLoGuardado) permiso = await _equipo.getItem(key: _clavePermiso);
         abrioConLoGuardado = permiso != null;
+        if (permiso == 'total') await reanudarUltimos();
         permiso ??= await _pedirPermiso();
         if (permiso == null) {
           _aviso = 'Usuario desactivado';
@@ -192,6 +199,10 @@ class _AccesoState extends State<Acceso> {
   /// Si cambia, cierra lo que se haya abierto con el anterior.
   void _ponerPermiso(String? permiso) {
     _otraVez?.cancel();
+    // También sin nadie dentro: la sesión pudo terminar con la app cerrada.
+    if (permiso == null || (_permiso != null && permiso != _permiso)) {
+      olvidarRecientes();
+    }
     if (permiso != _permiso) {
       Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
     }

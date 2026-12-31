@@ -15,6 +15,8 @@ import 'envio.dart';
 import 'renta.dart';
 
 /// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
+// ponytail: los folios se leen todos al abrir; con 6,000 tarda unos 0.3 s. Si llega a pesar, que cada
+// pantalla consulte solo los suyos.
 class BaseLocal extends GeneratedDatabase {
   BaseLocal([QueryExecutor? donde])
     : super(
@@ -33,7 +35,7 @@ class BaseLocal extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -42,10 +44,14 @@ class BaseLocal extends GeneratedDatabase {
   );
 
   Future<void> _crearTablas() async {
-    // Un solo renglón: lo último que mandó el servidor.
+    // Un solo renglón: lo último que mandó el servidor, menos los folios.
     await customStatement(
       'create table if not exists copia (id integer primary key check (id = 1), '
       'datos text not null, recibida_en integer not null)',
+    );
+    // Uno por renglón, para escribir solo los que cambian.
+    await customStatement(
+      'create table if not exists folios_copia (id text primary key, datos text not null)',
     );
     // Lo que se está capturando: un renglón con lo escrito y uno por foto.
     await customStatement(
@@ -64,26 +70,55 @@ class BaseLocal extends GeneratedDatabase {
     );
   }
 
-  Future<(String, DateTime)?> leerCopia() async {
+  Future<(Map<String, dynamic>, DateTime)?> leerCopia() async {
     final fila = await customSelect('select datos, recibida_en from copia')
         .getSingleOrNull();
-    return fila == null
-        ? null
-        : (
-            fila.read<String>('datos'),
-            DateTime.fromMillisecondsSinceEpoch(fila.read<int>('recibida_en')),
-          );
+    if (fila == null) return null;
+    final datos =
+        jsonDecode(fila.read<String>('datos')) as Map<String, dynamic>;
+    final cuando = DateTime.fromMillisecondsSinceEpoch(
+      fila.read<int>('recibida_en'),
+    );
+    // La versión anterior de la app los guardaba ahí mismo: se pasan a su tabla.
+    if (datos.containsKey('folios')) {
+      await guardarCopia(datos, cuando);
+    } else {
+      final folios = await customSelect('select datos from folios_copia').get();
+      datos['folios'] = jsonDecode(
+        '[${folios.map((f) => f.read<String>('datos')).join(',')}]',
+      );
+    }
+    return (datos, cuando);
   }
 
-  /// Sin [datos], siguen iguales y solo cambia la hora.
-  Future<void> guardarCopia(String? datos, DateTime recibida) {
+  /// Sin [datos], siguen iguales y solo cambia la hora. Con [folios], de los guardados solo cambian
+  /// esos; sin ellos, se reemplazan todos.
+  Future<void> guardarCopia(
+    Map<String, dynamic>? datos,
+    DateTime recibida, {
+    List<Map<String, dynamic>>? folios,
+  }) async {
     final hora = recibida.millisecondsSinceEpoch;
-    return datos == null
-        ? customStatement('update copia set recibida_en = ?', [hora])
-        : customStatement('insert or replace into copia values (1, ?, ?)', [
-            datos,
-            hora,
-          ]);
+    if (datos == null) {
+      return customStatement('update copia set recibida_en = ?', [hora]);
+    }
+    await batch((lote) {
+      lote.customStatement('insert or replace into copia values (1, ?, ?)', [
+        jsonEncode({...datos}..remove('folios')),
+        hora,
+      ]);
+      if (folios == null) lote.customStatement('delete from folios_copia');
+      for (final folio in folios ?? (datos['folios'] as List).cast<Map>()) {
+        _sigue(folio)
+            ? lote.customStatement(
+                'insert or replace into folios_copia values (?, ?)',
+                [folio['id'], jsonEncode(folio)],
+              )
+            : lote.customStatement('delete from folios_copia where id = ?', [
+                folio['id'],
+              ]);
+      }
+    });
   }
 
   Future<Map<String, Uint8List>> leerBorrador(String de) async => {
@@ -163,6 +198,9 @@ class BaseLocal extends GeneratedDatabase {
   Future<void> quitarEnvio(String clave) =>
       customStatement('delete from envios where clave = ?', [clave]);
 }
+
+/// Lo cancelado llega sin productos: se quita.
+bool _sigue(Map folio) => folio['partidas'] != null;
 
 /// Una sola abierta por equipo.
 final baseLocal = BaseLocal();
@@ -258,7 +296,10 @@ typedef Repetida = ({String id, String folio, String detalle});
 Future<Map<String, dynamic>?> _pedirAlServidor(String? huella) => Supabase
     .instance
     .client
-    .rpc<Map<String, dynamic>?>('datos_sin_senal', params: {'conocida': huella})
+    .rpc<Map<String, dynamic>?>(
+      'cambios_sin_senal',
+      params: {'conocida': huella},
+    )
     .timeout(const Duration(seconds: 15));
 
 /// Lo guardado en el celular para trabajar sin señal: se muestra al momento y se cambia por
@@ -285,7 +326,8 @@ class Copia extends ChangeNotifier {
   final String usuario;
   final BaseLocal base;
 
-  /// Recibe la huella de lo que ya se tiene; regresa nulo si no ha cambiado.
+  /// Recibe la huella de lo que ya se tiene; regresa nulo si no ha cambiado. Con `parcial`, solo
+  /// trae los folios que cambiaron, y con `siguen` falta pedir más.
   final Future<Map<String, dynamic>?> Function(String? huella) pedir;
   final Future<void> Function(String ruta, Uint8List contenido) subir;
   final Future<void> Function(Envio) registrar;
@@ -301,6 +343,12 @@ class Copia extends ChangeNotifier {
 
   /// Lo que se está mostrando.
   Map<String, dynamic>? _datos;
+
+  /// Lo guardado en el equipo es [_datos]: basta escribir lo que cambie. Si no, se escribe todo.
+  bool _guardado = false;
+
+  /// Lo que ha llegado mientras faltan partes. No se muestra ni se guarda: parecería que es todo.
+  Map<String, dynamic>? _porCompletar;
 
   /// Lo que quizá no venga en lo que manda el servidor, por su clave y en orden.
   final Map<String, Envio> _recientes = {};
@@ -340,9 +388,9 @@ class Copia extends ChangeNotifier {
   Future<void> _abrir() async {
     try {
       await _leerCola();
-      if (await base.leerCopia() case (final guardado, final cuando)?) {
+      if (await base.leerCopia() case (final datos, final cuando)?) {
+        _guardado = true;
         aviso = _actualizando;
-        final datos = jsonDecode(guardado) as Map<String, dynamic>;
         _descontar(datos);
         _mostrar(datos, cuando);
       }
@@ -392,22 +440,36 @@ class Copia extends ChangeNotifier {
       await _leerCola();
       falla = null;
       final antes = {..._llegaron};
-      final datos = await pedir(_huella);
-      if (_cerrada) return; // Otra ya guarda lo suyo.
-      _llegaron.removeAll(antes);
-      _recientes.removeWhere(
-        (clave, e) => antes.contains(clave) && e.funcion != 'guardar_entrega',
-      );
-      llego = true;
-      final ahora = DateTime.now();
-      if (datos != null) {
-        _descontar(datos, delServidor: true);
-        _mostrar(datos, ahora);
+      for (var sigue = true; sigue;) {
+        final datos = await pedir(
+          _porCompletar?['huella'] as String? ?? _huella,
+        );
+        if (_cerrada) return; // Otra ya guarda lo suyo.
+        if (!llego) {
+          _llegaron.removeAll(antes);
+          _recientes.removeWhere(
+            (clave, e) =>
+                antes.contains(clave) && e.funcion != 'guardar_entrega',
+          );
+        }
+        llego = true;
+        sigue = datos?['siguen'] == true;
+        final enPartes = sigue || _porCompletar != null;
+        final nuevos = datos == null ? null : _sumar(datos);
+        _porCompletar = sigue ? datos : null;
+        if (sigue) continue;
+        final ahora = recibida = DateTime.now();
+        if (datos != null) {
+          _descontar(datos); // Lo que se entregó mientras llegaba.
+          _mostrar(datos, ahora);
+        }
+        try {
+          await _guardar(datos, ahora, enPartes ? null : nuevos);
+        } catch (error, pila) {
+          debugPrint('Guardar la copia: $error\n$pila');
+          falla = 'No se pudo guardar en este equipo';
+        }
       }
-      recibida = ahora;
-      falla = 'No se pudo guardar en este equipo';
-      await base.guardarCopia(datos == null ? null : jsonEncode(datos), ahora);
-      falla = null;
     } catch (error, pila) {
       debugPrint('Actualizar la copia: $error\n$pila');
       falla ??= switch (error) {
@@ -422,6 +484,41 @@ class Copia extends ChangeNotifier {
     aviso = falla;
     notifyListeners();
     if (!_oculta) _siguiente = Timer(llego ? _siLlega : _siFalla, actualizar);
+  }
+
+  Future<void> _guardar(
+    Map<String, dynamic>? datos,
+    DateTime cuando,
+    List<Map<String, dynamic>>? folios,
+  ) async {
+    final completa = !_guardado;
+    _guardado = false; // Hasta que termine bien.
+    await base.guardarCopia(
+      datos ?? (completa ? _datos : null),
+      cuando,
+      folios: completa ? null : folios,
+    );
+    _guardado = true;
+  }
+
+  /// Completa [datos] con los folios que ya se tenían. Regresa solo los que llegaron, o nulo si
+  /// los reemplazan todos.
+  List<Map<String, dynamic>>? _sumar(Map<String, dynamic> datos) {
+    _descontar(datos, delServidor: true);
+    final anteriores = _porCompletar ?? _datos;
+    if (datos['parcial'] != true || anteriores == null) return null;
+    // Lo que no viene, como los proveedores, sigue igual.
+    for (final MapEntry(:key, :value) in anteriores.entries) {
+      datos.putIfAbsent(key, () => value);
+    }
+    final nuevos = (datos['folios'] as List).cast<Map<String, dynamic>>();
+    final cambiaron = {for (final folio in nuevos) folio['id']};
+    datos['folios'] = [
+      ...nuevos.where(_sigue),
+      for (final Map<String, dynamic> folio in anteriores['folios'] as List)
+        if (!cambiaron.contains(folio['id'])) folio,
+    ];
+    return nuevos;
   }
 
   /// El de este celular o, si se hizo en otro, el del servidor, que se guarda para después.
@@ -453,7 +550,10 @@ class Copia extends ChangeNotifier {
       if ((_datos, recibida) case (final datos?, final cuando?)) {
         _descontar(datos);
         _mostrar(datos, cuando);
-        await base.guardarCopia(jsonEncode(datos), cuando);
+        await _guardar(datos, cuando, [
+          for (final Map<String, dynamic> folio in datos['folios'] as List)
+            if (folio['folio'] == envio.datos['folio']) folio,
+        ]);
       }
     } catch (error, pila) {
       // Lo que mande el servidor la reemplaza.
@@ -522,16 +622,17 @@ class Copia extends ChangeNotifier {
     return true;
   }
 
-  /// Agrega las [_recientes] a [datos] como las mandaría `datos_sin_senal`.
+  /// Agrega las [_recientes] a [datos] como las mandaría `cambios_sin_senal`.
   void _descontar(Map<String, dynamic> datos, {bool delServidor = false}) {
-    for (final Map folio in datos['folios'] as List) {
+    if (_recientes.isEmpty) return;
+    for (final Map folio in (datos['folios'] as List).cast<Map>()) {
+      if (!_sigue(folio)) continue;
       final entregas = folio['entregas'] as List;
       for (final envio in _recientes.values.toList()) {
         final Envio(:clave, datos: entrega) = envio;
         if (entrega['folio'] != folio['folio']) continue;
         if (envio.funcion != 'guardar_entrega') {
-          // Ya no es lo que mandó el servidor: la próxima vez se pide todo.
-          if (_anotar(envio, folio)) datos['huella'] = '';
+          _anotar(envio, folio);
           continue;
         }
         if (entregas.any((e) => (e as Map)['id'] == clave)) {
@@ -580,38 +681,37 @@ class Copia extends ChangeNotifier {
     }
   }
 
-  /// Lo que no es una entrega, un caso por función. Regresa si cambió algo.
-  bool _anotar(Envio envio, Map folio) {
+  /// Lo que no es una entrega, un caso por función.
+  void _anotar(Envio envio, Map folio) {
     final datos = envio.datos;
     final partida = (folio['partidas'] as List)
         .cast<Map>()
         .where((p) => p['id'] == datos['partida'])
         .firstOrNull;
-    if (partida == null) return false;
+    if (partida == null) return;
     switch (envio.funcion) {
       case 'guardar_costo':
         partida['con_costo'] = true;
-        return true;
       case 'guardar_estatus':
         // Ya hay uno más reciente, de otra persona o que se envió antes.
         final vigente = DateTime.tryParse(partida['estatus_en'] ?? '');
         if (vigente != null &&
             DateTime.parse(datos['fecha'] as String).isBefore(vigente)) {
-          return false;
+          return;
         }
         partida['estatus'] = datos['estatus'];
         partida['estatus_en'] = datos['fecha'];
-        return true;
-      default:
-        return false;
     }
   }
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
     _datos = datos;
+    // Del más nuevo al más viejo.
+    int numero(Folio f) => int.parse(f.folio.substring(3));
     folios = [
-      for (final f in datos['folios'] as List) Folio(f as Map<String, dynamic>),
-    ];
+      for (final Map<String, dynamic> f in datos['folios'] as List)
+        if (_sigue(f)) Folio(f),
+    ]..sort((a, b) => numero(b).compareTo(numero(a)));
     rentas = rentasDe(datos);
     repetidas = [
       for (final Map a in datos['avisos'] as List? ?? const [])

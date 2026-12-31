@@ -10,6 +10,7 @@ import '../avance.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../pdf.dart';
+import '../recientes.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
@@ -34,44 +35,25 @@ enum Filtro {
   final List<String>? estatus;
 }
 
-Future<List<Fila>> buscarFolios(
-  String texto, {
-  Filtro filtro = .todos,
-  int cuantos = _tope,
-}) async =>
+Future<List<Fila>> buscarFolios(String texto, {Filtro filtro = .todos}) async =>
     (await Supabase.instance.client
             .rpc<List<dynamic>>(
               'buscar_folios',
               params: {
                 'texto': texto,
                 'solo': filtro.estatus,
-                'cuantos': cuantos,
+                'cuantos': _tope,
               },
             )
             .timeout(const Duration(seconds: 10)))
         .cast();
 
-Future<Fila> _traerFolio(String folio) async {
-  final base = Supabase.instance.client;
-  final [datos as Fila, pedidos as List] = await Future.wait<Object?>([
-    base.rpc<Fila>('consultar_folio', params: {'folio_pedido': folio}),
-    // Si hay un PDF final por crear, y si ha fallado.
-    base
-        .from('finales')
-        .select('hecho, folios!inner(bitacora(id))')
-        .eq('folios.folio', folio)
-        .eq('folios.bitacora.operacion', 'pdf_final')
-        .isFilter('folios.bitacora.resuelto_en', null),
-  ]).timeout(const Duration(seconds: 10));
-  return {
-    ...datos,
-    'final': switch (pedidos.firstOrNull) {
-      {'hecho': null, 'folios': {'bitacora': final List fallas}} =>
-        fallas.isEmpty ? 'Creando…' : _finalFallo,
-      _ => null,
-    },
-  };
-}
+Object _claveDe(String texto, Filtro filtro) =>
+    texto.isEmpty && filtro == .todos ? ultimosFolios : (texto, filtro);
+
+Future<Fila> _traerFolio(String folio) => Supabase.instance.client
+    .rpc<Fila>('abrir_folio', params: {'folio_pedido': folio})
+    .timeout(const Duration(seconds: 10));
 
 Future<List<Fila>> _preciosPorCompletar(String folio) async =>
     (await Supabase.instance.client
@@ -90,15 +72,20 @@ Future<List<Fila>> _porCancelar(String folio) => Supabase.instance.client
     .order('orden', ascending: true)
     .timeout(const Duration(seconds: 10));
 
-const _finalFallo = 'No se ha podido crear. Se intenta de nuevo solo.';
-
 /// Cambió algo de un folio: todo lo que se está viendo se vuelve a pedir.
 final _cambios = ValueNotifier(0);
 
-/// Pide algo a la base y lo muestra. Si falla, lo dice y deja reintentar.
-class _Traer<T> extends StatefulWidget {
-  const _Traer({super.key, required this.pedir, required this.mostrar});
+/// Pide algo a la base y lo muestra. Si falla, lo dice y deja reintentar. Con [clave], mientras
+/// llega se ve lo que se tenía.
+class _Traer<T extends Object> extends StatefulWidget {
+  const _Traer({
+    super.key,
+    this.clave,
+    required this.pedir,
+    required this.mostrar,
+  });
 
+  final Object? clave;
   final Future<T> Function() pedir;
   final Widget Function(T) mostrar;
 
@@ -106,11 +93,31 @@ class _Traer<T> extends StatefulWidget {
   State<_Traer<T>> createState() => _TraerState<T>();
 }
 
-class _TraerState<T> extends State<_Traer<T>> {
-  late Future<T> _pedido = widget.pedir();
+class _TraerState<T extends Object> extends State<_Traer<T>> {
+  late Future<T> _pedido = _pedir();
+
+  Future<T> _pedir() async {
+    final clave = widget.clave;
+    if (clave == null) return widget.pedir();
+    try {
+      return await foliosRecientes.traer(clave, widget.pedir);
+    } catch (error) {
+      final visto = foliosRecientes.leer<T>(clave);
+      if (visto == null || !sinConexion(error) || !mounted) rethrow;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Sin conexión. Es lo último que se vio.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return visto;
+    }
+  }
 
   void _recargar() => setState(() {
-    _pedido = widget.pedir();
+    _pedido = _pedir();
   });
 
   @override
@@ -128,6 +135,7 @@ class _TraerState<T> extends State<_Traer<T>> {
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _pedido,
+    initialData: foliosRecientes.leer<T>(widget.clave),
     builder: (_, respuesta) {
       // Al volver a pedir, lo anterior se queda a la vista hasta que llegue lo nuevo.
       if (respuesta.connectionState != ConnectionState.done &&
@@ -166,9 +174,29 @@ class UltimosFolios extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Traer(
-    pedir: () => buscarFolios('', cuantos: 3),
-    mostrar: (filas) => _Lista(filas, alAbrir: alAbrir),
+    clave: ultimosFolios,
+    // Los mismos que muestra Folios: al entrar ahí ya están, igual que el detalle de estos.
+    pedir: () async {
+      final quien = quienPide;
+      final filas = await buscarFolios('');
+      if (quien != quienPide) return filas; // Ya salió.
+      unawaited(recordarUltimos(filas, quien));
+      unawaited(_adelantar(filas.take(3)));
+      return filas;
+    },
+    mostrar: (filas) => _Lista(filas.take(3).toList(), alAbrir: alAbrir),
   );
+
+  static Future<void> _adelantar(Iterable<Fila> filas) async {
+    try {
+      for (final fila in filas) {
+        final folio = fila['folio'] as String;
+        await foliosRecientes.leerOTraer(folio, () => _traerFolio(folio));
+      }
+    } catch (error) {
+      debugPrint('Adelantar folios: $error'); // Al abrirlo se pide otra vez.
+    }
+  }
 }
 
 /// Busca un folio por número, empresa, obra, fecha o estatus.
@@ -194,7 +222,7 @@ class _FoliosState extends State<Folios> {
   void _alEscribir(String valor) {
     _pausa?.cancel();
     _pausa = Timer(
-      const Duration(milliseconds: 300),
+      const Duration(milliseconds: 200),
       () => setState(() => _texto = valor.trim()),
     );
   }
@@ -222,6 +250,7 @@ class _FoliosState extends State<Folios> {
         // Con otra búsqueda es otra lista: lo que llegue tarde de la anterior no se usa.
         final lista = _Traer(
           key: ValueKey((_texto, _filtro)),
+          clave: _claveDe(_texto, _filtro),
           pedir: () => buscarFolios(_texto, filtro: _filtro),
           mostrar: (filas) => enEscritorio
               ? _conDetalle(filas)
@@ -548,8 +577,11 @@ class DetalleFolio extends StatelessWidget {
   final String folio;
 
   @override
-  Widget build(BuildContext context) =>
-      _Traer(pedir: () => _traerFolio(folio), mostrar: Detalle.new);
+  Widget build(BuildContext context) => _Traer(
+    clave: folio,
+    pedir: () => _traerFolio(folio),
+    mostrar: Detalle.new,
+  );
 }
 
 class Detalle extends StatelessWidget {
@@ -750,13 +782,15 @@ class Detalle extends StatelessWidget {
         ? null
         : _lista('productos').any((p) => p['falta_precio'] as bool)
         ? 'Falta un precio'
-        : datos['final'] as String;
+        : datos['final'] == 'fallo'
+        ? 'No se ha podido crear. Se intenta de nuevo solo.'
+        : 'Creando…';
     return [
       // El de la versión en uso se crea al abrirlo, si aún no existe.
       archivo(
         'Cotización',
         'Versión ${vigente['numero']} · ${vigente['fecha']}',
-        () => pdfDeCotizacion(folio),
+        () => pdfDeCotizacion(folio, vigente['numero'] as int),
       ),
       for (final guardado in guardados)
         if (switch (guardado['tipo']) {

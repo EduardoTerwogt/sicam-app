@@ -65,7 +65,7 @@ void main() {
 
     // Lo que quedó en el archivo: historial, proveedores y maquinaria, sin precios. De los
     // costos, solo si ya se registraron.
-    final (guardado, _) = (await baseLocal.leerCopia())!;
+    final guardado = jsonEncode((await baseLocal.leerCopia())!.$1);
     expect(guardado, contains('SR. RECIBE'));
     expect(guardado, contains('PROVEEDOR DE PRUEBA'));
     expect(guardado, contains('MAQUINARIA'));

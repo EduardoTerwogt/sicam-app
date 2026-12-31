@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
 import '../estilo.dart';
+import '../recientes.dart';
 import 'calculos.dart';
 
 /// Lo que se eligió. Sin `id`, es nuevo: se agrega al generar la cotización.
@@ -59,7 +60,15 @@ List<({Elegido elegido, String etiqueta})> nuevosDe(
   ];
 }
 
-Future<List<Map<String, dynamic>>> buscarEn(
+/// Lo mismo no se vuelve a pedir durante un minuto, por ejemplo al borrar una letra.
+Future<List<Map<String, dynamic>>> buscarEn(Catalogo catalogo, String texto) =>
+    busquedasRecientes.leerOTraer(
+      (catalogo, texto),
+      () => _pedir(catalogo, texto),
+      hasta: const Duration(minutes: 1),
+    );
+
+Future<List<Map<String, dynamic>>> _pedir(
   Catalogo catalogo,
   String texto,
 ) async =>
@@ -116,7 +125,7 @@ class _BuscadorState extends State<Buscador> {
     _turno++;
     setState(() => _texto = texto);
     _pausa?.cancel();
-    _pausa = Timer(const Duration(milliseconds: 200), _buscar);
+    _pausa = Timer(const Duration(milliseconds: 150), _buscar);
   }
 
   Future<void> _buscar() async {

@@ -45,7 +45,7 @@ select is_empty($$select tabla from lecturas where quien = 'operador' and conten
 -- Lista cerrada: abrirle otra tabla al operador pone esto en rojo hasta decidirlo.
 select set_eq($$select tabla from lecturas where quien = 'operador' and renglones > 0$$,
   array['archivos', 'avisos', 'cancelaciones', 'contactos', 'costos', 'empresas', 'entrega_partidas',
-    'entregas', 'folios', 'folios_estado', 'maquinaria_estatus', 'obra_contactos', 'obras', 'partidas',
+    'entregas', 'folios', 'folios_estado', 'folios_indice', 'maquinaria_estatus', 'obra_contactos', 'obras', 'partidas',
     'partidas_estado', 'productos', 'proveedores', 'version_partidas', 'versiones'],
   'ADM-1: el operador lee solo lo que necesita');
 select results_eq($$select tabla, renglones from lecturas

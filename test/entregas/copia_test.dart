@@ -87,7 +87,7 @@ void main() {
     await abrir((_) async => _datos('SIC802'));
     final copia = await abrir((_) async => _datos('SIC803'));
     expect(_pendientes(copia).single.folio, 'SIC803');
-    expect((await base.leerCopia())!.$1, isNot(contains('SIC802')));
+    expect('${(await base.leerCopia())!.$1}', isNot(contains('SIC802')));
   });
 
   test('ENT-7: si nada cambió, conserva lo guardado y anota la hora', () async {
@@ -126,7 +126,7 @@ void main() {
     // Una respuesta que no se entiende tampoco la reemplaza.
     final copia = await abrir((_) async => <String, dynamic>{'folios': 'x'});
     expect(copia.aviso, 'No se pudo actualizar');
-    expect((await base.leerCopia())!.$1, contains('SIC802'));
+    expect('${(await base.leerCopia())!.$1}', contains('SIC802'));
   });
 
   test('ENT-7: sin nada guardado ni señal, avisa en vez de decir que no falta nada', () async {
@@ -177,7 +177,214 @@ void main() {
     await abrir((_) async => _datos('SIC803'));
     tarde.complete(_datos('SIC802'));
     await pumpEventQueue();
-    expect((await base.leerCopia())!.$1, contains('SIC803'));
+    expect('${(await base.leerCopia())!.$1}', contains('SIC803'));
+  });
+
+  group('ENT-7: solo se baja lo que cambió', () {
+    Map<String, dynamic> parte(
+      String huella,
+      Iterable<int> folios, {
+      bool parcial = true,
+      bool siguen = false,
+      String empresa = 'GRUPO DEMO',
+    }) => {
+      'huella': huella,
+      'parcial': parcial,
+      'siguen': siguen,
+      'folios': [
+        for (final n in folios)
+          {
+            'id': 'f$n',
+            'folio': 'SIC$n',
+            'estatus': 'Pendiente',
+            'empresa': empresa,
+            'partidas': [
+              <String, dynamic>{
+                'id': 'p$n',
+                'descripcion': 'PALA',
+                'pendiente': true,
+              },
+            ],
+            'entregas': <Object>[],
+          },
+      ],
+    };
+    List<String> vistos(Copia copia) => [
+      for (final f in copia.folios!) '${f.folio} ${f.empresa}',
+    ];
+    Future<Copia> sinRed() =>
+        abrir((_) async => throw const SocketException(''));
+
+    test('suma lo nuevo, cambia lo que cambió y quita lo cancelado', () async {
+      await abrir(
+        (h) async =>
+            h == null ? parte('1', [1001, 999, 998], parcial: false) : null,
+      );
+      final huellas = <String?>[];
+      final copia = await abrir((huella) async {
+        huellas.add(huella);
+        if (huella != '1') return null;
+        final datos = parte('2', [1002, 998], empresa: 'OTRO');
+        (datos['folios'] as List).add({'id': 'f999', 'folio': 'SIC999'});
+        return datos;
+      });
+      const esperado = ['SIC1002 OTRO', 'SIC1001 GRUPO DEMO', 'SIC998 OTRO'];
+      expect(vistos(copia), esperado);
+      expect(huellas, ['1', '2']);
+      expect(vistos(await sinRed()), esperado);
+    });
+
+    test('los proveedores que no vienen siguen iguales', () async {
+      final proveedores = [
+        {'id': 'x', 'nombre': 'FERRETERÍA', 'ubicacion': null},
+      ];
+      final copia = await abrir(
+        (h) async => switch (h) {
+          null => {
+            ...parte('1', [1], parcial: false),
+            'proveedores': proveedores,
+          },
+          '1' => parte('2', [2]),
+          _ => null,
+        },
+      );
+      await copia.actualizar();
+      expect(vistos(copia), hasLength(2));
+      expect((await base.leerCopia())!.$1['proveedores'], proveedores);
+    });
+
+    test(
+      'por partes, nada se muestra hasta tener todo, y sigue donde se quedó',
+      () async {
+        final cortada = await abrir((huella) async {
+          if (huella != null) throw const SocketException('');
+          return parte('1', [1, 2], parcial: false, siguen: true);
+        });
+        expect(cortada.folios, isNull);
+        expect(cortada.aviso, 'Sin señal');
+        // Tampoco al volver a abrir: parecería que solo hay dos.
+        expect((await sinRed()).folios, isNull);
+
+        final huellas = <String?>[];
+        var hayRed = false;
+        final copia = await abrir((huella) async {
+          huellas.add(huella);
+          if (huella == '1' && !hayRed) throw const SocketException('');
+          return switch (huella) {
+            null => parte('1', [1, 2], parcial: false, siguen: true),
+            '1' => parte('2', [3], siguen: true),
+            '2' => parte('3', [4]),
+            _ => null,
+          };
+        });
+        hayRed = true;
+        huellas.clear();
+        await copia.actualizar();
+        expect(copia.folios, hasLength(4));
+        expect(huellas, ['1', '2']);
+        expect((await sinRed()).folios, hasLength(4));
+      },
+    );
+
+    test('si faltó una parte de lo nuevo, lo que ya se tenía se ve', () async {
+      await abrir(
+        (h) async => h == null ? parte('1', [1], parcial: false) : null,
+      );
+      await abrir((huella) async {
+        if (huella != '1') throw const SocketException('');
+        return parte('2', [2], siguen: true);
+      });
+      expect((await sinRed()).folios, hasLength(1));
+    });
+
+    test('lo que se entrega mientras llega no se pierde', () async {
+      final segunda = Completer<Map<String, dynamic>?>();
+      var veces = 0;
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (_) async => switch (veces++) {
+          0 => parte('1', [1], parcial: false),
+          1 => parte('2', [2], siguen: true),
+          2 => await segunda.future,
+          _ => null,
+        },
+        registrar: (_) async => throw const SocketException(''),
+      );
+      addTearDown(copia.dispose);
+      await pumpEventQueue();
+      final otraVez = copia.actualizar();
+      await pumpEventQueue();
+      await copia.encolar(
+        Envio(
+          clave: 'a',
+          funcion: 'guardar_entrega',
+          datos: {
+            'folio': 'SIC1',
+            'partidas': [
+              {'id': 'p1'},
+            ],
+          },
+        ),
+      );
+      segunda.complete(parte('3', [3]));
+      await otraVez;
+      expect(copia.folios, hasLength(3));
+      expect(copia.folios!.last.estatus, 'Entregado');
+    });
+
+    test('lo guardado por la versión anterior de la app se ve', () async {
+      await base.customStatement('insert into copia values (1, ?, 0)', [
+        jsonEncode(_datos('SIC802')),
+      ]);
+      expect(_pendientes(await sinRed()).single.folio, 'SIC802');
+    });
+
+    Envio costo(int n) => Envio(
+      clave: 'costo$n',
+      funcion: 'guardar_costo',
+      datos: {'folio': 'SIC$n', 'partida': 'p$n'},
+    );
+
+    test('capturar algo no quita del equipo los demás folios', () async {
+      // Con lo que dejó la versión anterior de la app.
+      final vieja = parte('1', [1, 2, 3], parcial: false);
+      await base.customStatement('insert into copia values (1, ?, 0)', [
+        jsonEncode(vieja),
+      ]);
+      await (await sinRed()).encolar(costo(1));
+      expect((await sinRed()).folios, hasLength(3));
+
+      // Y a la mitad de bajar todo otra vez.
+      final copia = await abrir((huella) async {
+        if (huella == 'a') throw const SocketException('');
+        return parte('a', [1], parcial: false, siguen: true);
+      });
+      await copia.encolar(costo(2));
+      expect((await sinRed()).folios, hasLength(3));
+    });
+
+    test('si una vez no se pudo guardar, después se guarda todo', () async {
+      await abrir(
+        (h) async => h == null ? parte('1', [1], parcial: false) : null,
+      );
+      var veces = 0;
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (_) async =>
+            veces++ == 0 ? parte('2', [2]) : throw const SocketException(''),
+      );
+      addTearDown(copia.dispose);
+      await base.customStatement(
+        "create trigger lleno before insert on folios_copia begin select raise(abort, 'lleno'); end",
+      );
+      await pumpEventQueue();
+      expect(copia.aviso, 'No se pudo guardar en este equipo');
+      await base.customStatement('drop trigger lleno');
+      await copia.encolar(costo(1));
+      expect((await sinRed()).folios, hasLength(2));
+    });
   });
 
   group('Por enviar', () {
@@ -562,11 +769,15 @@ void main() {
           base: base,
           pedir: (huella) async {
             huellas.add(huella);
-            // Otra persona lo regresó: es lo mismo que ya se tenía.
-            return huella == 'x' ? null : conRenta('En obra');
+            // Otra persona lo regresó: es lo mismo que ya se tenía, pero el folio cambió.
+            return huella == null
+                ? conRenta('En obra')
+                : llegaron.isEmpty
+                ? null
+                : {...conRenta('En obra'), 'huella': 'y', 'parcial': true};
           },
           subir: (_, _) async {},
-          registrar: (_) async {},
+          registrar: (envio) async => llegaron.add(envio.clave),
         );
         addTearDown(copia.dispose);
         await pumpEventQueue();
@@ -575,7 +786,7 @@ void main() {
         await pumpEventQueue();
         expect(copia.porEnviar, isEmpty);
         expect(copia.rentas.single.estatus, 'En obra');
-        expect(huellas, [null, '']);
+        expect(huellas, [null, 'x']);
       });
     });
 

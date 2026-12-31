@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
+import '../recientes.dart';
 
 /// No se guardó. Al mostrarlo dice qué pasó.
 class NoGuardado implements Exception {
@@ -42,6 +43,9 @@ Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   } catch (error, pila) {
     debugPrint('$funcion: $error\n$pila');
     throw noGuardado(error);
+  } finally {
+    // Quizá cambió un precio o hay clientes nuevos, aunque no haya llegado la respuesta.
+    busquedasRecientes.vaciar();
   }
 }
 

@@ -109,6 +109,10 @@ class _CotizarState extends State<Cotizar> {
   void initState() {
     super.initState();
     _abrir();
+    // Lo primero que se ofrece al buscar. Si falla, se pide otra vez al buscar, y ahí se dice.
+    for (final catalogo in Catalogo.values) {
+      buscarEn(catalogo, '').ignore();
+    }
   }
 
   @override

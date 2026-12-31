@@ -189,8 +189,8 @@ class _CampoVivoState extends State<CampoVivo> {
   Future<List<Opcion>> _buscar(String texto) async {
     bool vigente() => mounted && texto == _controller.text;
     try {
-      if (widget.enLaBase) {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (widget.enLaBase && texto.isNotEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
         if (!vigente()) return const [];
       }
       final opciones = await widget.opciones!(texto);

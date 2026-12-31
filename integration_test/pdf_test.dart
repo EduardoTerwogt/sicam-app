@@ -33,7 +33,7 @@ void main() {
       ],
     );
     expect(
-      await pdfDeCotizacion(folio),
+      await pdfDeCotizacion(folio, 1),
       await base.storage.from('archivos').download('$folio/cotizacion-v1.pdf'),
     );
   });
@@ -42,7 +42,7 @@ void main() {
     await entrar(tester, 'operador');
     await esperar(tester, find.text('Entregas pendientes'));
     await expectLater(
-      pdfDeCotizacion('SIC801'),
+      pdfDeCotizacion('SIC801', 1),
       throwsA(isA<FunctionException>().having((e) => e.status, 'estado', 403)),
     );
   });

@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../estilo.dart';
 import '../pdf.dart';
+import '../recientes.dart';
 import 'calculos.dart';
 import 'cotizacion.dart';
 import 'cotizar.dart';
@@ -26,8 +27,11 @@ Future<Widget> generar(Cotizacion cotizacion) async {
   }
 }
 
-/// El PDF de la versión vigente. El servidor lo crea la primera vez y lo guarda.
-Future<Uint8List> pdfDeCotizacion(String folio) async {
+/// El PDF de la [version] vigente. El servidor lo crea la primera vez y lo guarda.
+Future<Uint8List> pdfDeCotizacion(String folio, int version) =>
+    archivosRecientes.leerOTraer((folio, version), () => _pedirPdf(folio));
+
+Future<Uint8List> _pedirPdf(String folio) async {
   final respuesta = await Supabase.instance.client.functions
       .invoke(
         'cotizacion-pdf',
@@ -73,7 +77,7 @@ class Generada extends StatelessWidget {
     archivo: ArchivoPdf(
       nombre: '$folio Cotización.pdf',
       detalle: 'Versión 1',
-      pedir: () => pdfDeCotizacion(folio),
+      pedir: () => pdfDeCotizacion(folio, 1),
     ),
     seguir: 'Otra cotización',
     alSeguir: () => Navigator.pushReplacement(

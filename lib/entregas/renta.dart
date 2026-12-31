@@ -90,12 +90,12 @@ class Renta {
   }
 }
 
-/// Las de [datos], como los manda `datos_sin_senal`: primero lo que vence antes, y al final lo
+/// Las de [datos], como los manda `cambios_sin_senal`: primero lo que vence antes, y al final lo
 /// que no tiene fecha y lo que ya no tiene pendientes.
 List<Renta> rentasDe(Map<String, dynamic> datos) {
   final rentas = <Renta>[];
   for (final Map folio in datos['folios'] as List) {
-    for (final Map partida in folio['partidas'] as List) {
+    for (final Map partida in folio['partidas'] as List? ?? const []) {
       if (partida['pendiente'] as bool ||
           !(partida['descripcion'] as String).contains('|')) {
         continue;

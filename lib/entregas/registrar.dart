@@ -134,12 +134,12 @@ class _RegistrarState extends State<Registrar> {
     await _guardarParte(Entrega.datos, _entrega.borrador());
     XFile? foto;
     try {
-      // Reducida: cerca de 300 KB.
+      // Reducida: cerca de 200 KB, para gastar pocos datos. En el comprobante sobra detalle.
       foto = await ImagePicker().pickImage(
         source: ImageSource.camera,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 75,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 70,
         requestFullMetadata: false,
       );
     } catch (error, pila) {

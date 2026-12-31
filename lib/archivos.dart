@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'recientes.dart';
+
 Future<void> subirArchivo(String ruta, Uint8List contenido) async {
   try {
     await Supabase.instance.client.storage
@@ -26,10 +28,11 @@ Future<void> subirArchivo(String ruta, Uint8List contenido) async {
   }
 }
 
-Future<Uint8List> descargarArchivo(String ruta) => Supabase
-    .instance
-    .client
-    .storage
-    .from('archivos')
-    .download(ruta)
-    .timeout(const Duration(seconds: 20));
+/// Un archivo guardado no cambia: el que lo reemplaza lleva otra ruta.
+Future<Uint8List> descargarArchivo(String ruta) => archivosRecientes.leerOTraer(
+  ruta,
+  () => Supabase.instance.client.storage
+      .from('archivos')
+      .download(ruta)
+      .timeout(const Duration(seconds: 20)),
+);
