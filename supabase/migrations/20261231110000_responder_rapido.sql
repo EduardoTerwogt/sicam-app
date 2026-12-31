@@ -9,8 +9,21 @@ language sql immutable set search_path = '' as $$
   from regexp_matches(lower(extensions.unaccent('extensions.unaccent', left(texto, 200))),
     '[0-9]+(?:[./][0-9]+)*|[a-z]+', 'g') p
 $$;
+create or replace function nombre_simple(nombre text) returns text
+language sql immutable set search_path = '' as $$
+  select upper(extensions.unaccent('extensions.unaccent', regexp_replace(btrim(nombre), '\s+', ' ', 'g')))
+$$;
 alter table empresas add column palabras text[] not null generated always as (public.palabras(nombre)) stored;
 alter table productos add column palabras text[] not null generated always as (public.palabras(descripcion)) stored;
+
+-- Al guardar se busca cada nombre sin id, y mientras tanto nadie más puede guardar: con índice no
+-- importa cuántos productos o clientes haya.
+create index on empresas (nombre_simple(nombre));
+create index on productos (nombre_simple(descripcion));
+create index on obras (empresa_id, nombre_simple(nombre));
+create index on contactos (empresa_id, nombre_simple(nombre));
+create index on versiones (obra_id);
+create index on versiones (contacto_id);
 
 -- Cero es idéntica; más alto, menos parecida; nulo, no se parece. Los números no admiten errores.
 create function parecido(buscada text, palabra text) returns numeric
@@ -40,7 +53,10 @@ returns table (lugar bigint, palabra text, valor numeric)
 language sql immutable set search_path = '' as $$
   select b.lugar, t.palabra, d.valor
   from unnest(buscadas) with ordinality b (palabra, lugar)
-  cross join unnest(todas) t (palabra)
+  join unnest(todas) t (palabra)
+    -- Primero lo barato: los números, que crecen con cada folio, solo se comparan con números.
+    on case when b.palabra < 'a' or length(b.palabra) < 3 then starts_with(t.palabra, b.palabra)
+      else t.palabra >= 'a' and length(t.palabra) >= length(b.palabra) - 2 end
   cross join lateral (select public.parecido(b.palabra, t.palabra) as valor offset 0) d
   where d.valor is not null
 $$;
@@ -137,13 +153,13 @@ begin
   -- anteriores, y ningún equipo se salta uno.
   perform pg_advisory_xact_lock(hashtext('folios_indice'));
   insert into public.folios_indice (folio_id, movimiento, estatus, palabras)
-  select f.id, nextval('public.movimientos'), s.estatus, array(select distinct unnest(public.palabras(
+  select f.id, nextval('public.movimientos'),
+    (select estatus from public.folios_estado where folio_id = f.id), array(select distinct unnest(public.palabras(
     -- La fecha de un folio es la de su versión 1.
     concat_ws(' ', f.folio, f.numero, to_char(dia, 'FMDD DD MM YYYY FMDD/FMMM/YYYY DD/MM/YYYY DD/MM/YY'),
       public.mes(v1.creado_en)))
     || e.palabras || public.palabras(coalesce(o.nombre, ''))))
   from public.folios f
-  join public.folios_estado s on s.folio_id = f.id
   join public.versiones v on v.id = f.version_vigente_id
   join public.versiones v1 on v1.folio_id = f.id and v1.numero = 1
   join public.empresas e on e.id = v.empresa_id
@@ -166,8 +182,9 @@ begin
     when tg_table_name = 'productos' then
       array(select distinct folio_id from public.version_partidas where producto_id = (suyo ->> 'id')::uuid)
     when tg_table_name in ('empresas', 'obras', 'contactos') then
-      array(select f.id from public.folios f join public.versiones v on v.id = f.version_vigente_id
-        where (suyo ->> 'id')::uuid in (v.empresa_id, v.obra_id, v.contacto_id))
+      array(select v.folio_id from public.versiones v join public.folios f on f.version_vigente_id = v.id
+        where v.empresa_id = (suyo ->> 'id')::uuid or v.obra_id = (suyo ->> 'id')::uuid
+          or v.contacto_id = (suyo ->> 'id')::uuid)
     else array[(suyo ->> 'folio_id')::uuid] end);
   return null;
 end $$;
@@ -200,29 +217,44 @@ language plpgsql stable set search_path = '' as $$
 declare
   buscadas text[] := public.palabras(texto);
   exacto integer := substring(upper(texto) from '^\s*(?:SIC)?[\s-]*0*([0-9]{1,9})\s*$');
+  hallados uuid[];
+  valores numeric[];
 begin
   if public.permiso() is distinct from 'total' then
     raise exception 'No tienes permiso para ver folios' using errcode = '42501';
   end if;
   if buscadas = '{}' and btrim(texto) <> '' then return; end if; -- Un signo suelto no trae todo.
+  -- Primero cuáles y después sus datos: junto, la base a veces calcula mal cuántos serán y tarda segundos.
+  if buscadas <> '{}' then
+    with parecidas as materialized (
+      select * from public.parecidas(buscadas,
+        array(select distinct unnest(i.palabras) from public.folios_indice i))
+    )
+    select array_agg(x.folio_id), array_agg(x.valor) into hallados, valores from (
+      select y.folio_id, sum(y.valor) as valor from (
+        select i.folio_id, p.lugar, min(p.valor) as valor
+        from public.folios_indice i cross join lateral unnest(i.palabras) w (palabra) join parecidas p using (palabra)
+        group by i.folio_id, p.lugar
+      ) y group by y.folio_id having count(*) = cardinality(buscadas)
+    ) x;
+  end if;
   return query
-  with parecidas as materialized (
-    select * from public.parecidas(buscadas, case when buscadas <> '{}' then
-      array(select distinct unnest(i.palabras) from public.folios_indice i) end)
-  ), hallados as (
-    select x.folio_id, sum(x.valor) as valor from (
-      select i.folio_id, p.lugar, min(p.valor) as valor
-      from public.folios_indice i cross join lateral unnest(i.palabras) w (palabra) join parecidas p using (palabra)
-      group by i.folio_id, p.lugar
-    ) x group by x.folio_id having count(*) = cardinality(buscadas)
-  ), elegidos as materialized (
-    select f.id, f.folio, f.version_vigente_id, i.estatus,
-      row_number() over (order by f.numero is not distinct from exacto desc, h.valor, f.numero desc) as lugar
-    from public.folios f
-    join public.folios_indice i on i.folio_id = f.id
-    left join hallados h on h.folio_id = f.id
-    where (solo is null or i.estatus = any (solo)) and (buscadas = '{}' or h.folio_id is not null)
-    order by lugar limit cuantos
+  with elegidos as materialized (
+    select z.*, row_number() over () as lugar from (
+      select f.id, f.folio, f.version_vigente_id, i.estatus
+      from unnest(hallados, valores) h (id, valor)
+      join public.folios f on f.id = h.id
+      join public.folios_indice i on i.folio_id = f.id
+      where solo is null or i.estatus = any (solo)
+      order by f.numero is not distinct from exacto desc, h.valor, f.numero desc limit cuantos
+    ) z
+    union all
+    select z.*, row_number() over () from (
+      select f.id, f.folio, f.version_vigente_id, i.estatus
+      from public.folios f join public.folios_indice i on i.folio_id = f.id
+      where buscadas = '{}' and (solo is null or i.estatus = any (solo))
+      order by f.numero desc limit cuantos
+    ) z
   )
   select x.folio, public.fecha_corta(v1.creado_en), e.nombre, o.nombre, x.estatus,
     -- Igual que en Avisos: importa cuando ya hubo entrega.
