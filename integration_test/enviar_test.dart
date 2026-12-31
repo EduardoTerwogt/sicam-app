@@ -34,7 +34,8 @@ void main() {
     await volver(tester);
     expect(find.text('Todo entregado'), findsOneWidget);
     await volver(tester);
-    expect(find.text('1 por enviar'), findsOneWidget);
+    // Primero lo intenta: en Windows tarda en saber que no hay señal.
+    await esperar(tester, find.text('1 por enviar'));
     expect(find.textContaining(folio), findsNothing);
 
     // La app se cierra: sigue por enviar, y dice qué es.

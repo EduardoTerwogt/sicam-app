@@ -94,7 +94,7 @@ void main() {
     await volver(tester);
     // El aviso queda encima unos segundos.
     await esperarQueSeVaya(tester, find.text('Costo guardado'));
-    expect(find.text('2 por enviar'), findsOneWidget);
+    await esperar(tester, find.text('2 por enviar'));
     await tocar(tester, find.text('2 por enviar'));
     expect(find.text('SIC805 · Costo'), findsNWidgets(2));
     await tester.tapAt(const Offset(200, 20));

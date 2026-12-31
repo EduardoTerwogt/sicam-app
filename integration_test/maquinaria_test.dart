@@ -32,6 +32,7 @@ void main() {
     expect(en(roto, 'Ya recolectada'), findsOneWidget);
     expect(en(roto, 'Sin pendientes'), findsOneWidget);
     await esperarQueSeVaya(tester, find.text('Estatus guardado'));
+    await esperar(tester, find.text('1 por enviar'));
     await tocar(tester, find.text('1 por enviar'));
     expect(find.text('SIC805 · Estatus de maquinaria'), findsOneWidget);
 

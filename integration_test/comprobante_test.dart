@@ -50,7 +50,7 @@ void main() {
     );
     await volver(tester);
     await tocar(tester, find.text('Más entregas'));
-    expect(find.text('1 por enviar'), findsOneWidget);
+    await esperar(tester, find.text('1 por enviar'));
     sinSenal = false;
     await esperarQueSeEnvie(tester);
 
