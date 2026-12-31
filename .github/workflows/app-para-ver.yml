@@ -18,7 +18,7 @@ on:
         required: true
 
 permissions:
-  contents: read
+  contents: write # Para dejarla en Releases.
 
 jobs:
   compilar:
@@ -53,9 +53,13 @@ jobs:
           flutter build ios --simulator --debug --dart-define=API_URL="$URL" --dart-define=PUBLISHABLE_KEY="$CLAVE"
           ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app app.zip
       - run: shasum -a 256 app.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sicam-${{ inputs.equipo }}
-          path: app.zip
-          if-no-files-found: error
-          retention-days: 7
+      # En un borrador de Releases, que solo ve quien puede escribir en el repositorio. Se queda la última.
+      - name: Guardar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EQUIPO: ${{ inputs.equipo }}
+        run: |
+          mv app.zip "sicam-$EQUIPO.zip"
+          gh release view app-para-ver >/dev/null 2>&1 ||
+            gh release create app-para-ver --draft --title 'App para ver' --notes 'La última que compiló "App para ver". No es una versión publicada.'
+          gh release upload app-para-ver "sicam-$EQUIPO.zip" --clobber
