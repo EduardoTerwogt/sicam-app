@@ -114,6 +114,7 @@ class _DetalleState extends State<_Detalle> {
             secciones: [
               (
                 titulo: 'Sin costo',
+                cuantos: sinCosto.length,
                 columnas: const [(nombre: 'Piezas', ancho: 96, dinero: false)],
                 renglones: [
                   for (final p in sinCosto)

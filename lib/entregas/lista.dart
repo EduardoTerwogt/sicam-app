@@ -283,6 +283,7 @@ class DetalleDeEntregas extends StatelessWidget {
           for (final lista in conAlgo)
             (
               titulo: lista.titulo,
+              cuantos: lista.productos.length,
               columnas: const [cantidades],
               renglones: [
                 for (final (nombre, cuantas) in lista.productos)

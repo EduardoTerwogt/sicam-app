@@ -90,6 +90,8 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
   Future<void> _ver() => Navigator.push(
     context,
     MaterialPageRoute<void>(
+      // Sigue siendo parte de donde se abrió: así no aparece la barra al entregar.
+      settings: ModalRoute.settingsOf(context),
       builder: (_) => Scaffold(
         appBar: AppBar(
           title: Text(widget.nombre),

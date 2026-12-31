@@ -156,6 +156,7 @@ void main() {
     expect(find.textContaining('350 de 1200'), findsOneWidget);
     // Se entregó y después se quitó de la cotización.
     expect(find.textContaining('Ya no está en la cotización'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
   });
 
   testWidgets('VEN-2: solo se cancela si falta entregar algo', (tester) async {

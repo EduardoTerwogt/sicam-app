@@ -547,6 +547,7 @@ class Detalle extends StatelessWidget {
 
     final estatus = datos['estatus'] as String;
     final productos = _productos(cotizacion);
+    final cuantos = productos.where((p) => p.bajo != 'Nota').length;
     final faltaPrecio = _lista('productos').any((p) => p['falta_precio']);
     final sePuedeCancelar = _lista('productos')
         .any((p) => const {'Pendiente', 'En parte'}.contains(p['estatus']));
@@ -619,6 +620,7 @@ class Detalle extends StatelessWidget {
         secciones: [
           (
             titulo: 'Productos',
+            cuantos: cuantos,
             columnas: [
               cantidades,
               (nombre: 'Entregado', ancho: 112, dinero: false),
@@ -700,27 +702,33 @@ class Detalle extends StatelessWidget {
         ].where((dato) => dato.isNotEmpty).join(' · '),
         estatus: [Etiqueta(estatus)],
       ),
-      ListaCompacta(
-        cuantosProductos(productos.where((p) => p.bajo != 'Nota').length),
-        [
-          for (final p in productos)
-            RenglonCompacto(
-              p.nombre,
-              cantidad: p.cantidad == null ? '' : escribirNumero(p.cantidad),
-              marca: p.faltaPrecio
-                  ? Wrap(
-                      spacing: 8,
-                      children: [?p.avance(), faltaPrecioCompacto(context)],
-                    )
-                  : p.bajo != null
-                  ? Text(p.bajo!, style: Theme.of(context).textTheme.bodySmall)
-                  : p.avance(),
-              derecha: p.importe == null ? '' : pesos(p.importe!),
-              tachado: p.cancelado,
-            ),
-        ],
-        pie: SumasCompactas(cotizacion, utilidad: utilidad),
-      ),
+      ListaCompacta(cuantosProductos(cuantos), [
+        for (final p in productos)
+          RenglonCompacto(
+            p.nombre,
+            cantidad: p.cantidad == null ? '' : escribirNumero(p.cantidad),
+            marca: p.faltaPrecio
+                ? Wrap(
+                    spacing: 8,
+                    children: [?p.avance(), faltaPrecioCompacto(context)],
+                  )
+                : p.bajo != null
+                ? Wrap(
+                    spacing: 8,
+                    children: [
+                      // Se entregó y después se quitó de la cotización.
+                      ?p.avance(),
+                      Text(
+                        p.bajo!,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  )
+                : p.avance(),
+            derecha: p.importe == null ? '' : pesos(p.importe!),
+            tachado: p.cancelado,
+          ),
+      ], pie: SumasCompactas(cotizacion, utilidad: utilidad)),
       if (faltaPrecio)
         TextButton(
           onPressed: completar,
@@ -786,8 +794,12 @@ class Detalle extends StatelessWidget {
     ArchivoPdf archivo(
       String nombre,
       String detalle,
+      Object clave,
       Future<Uint8List> Function() pedir,
     ) => ArchivoPdf(
+      key: ValueKey(
+        clave,
+      ), // El PDF ya abierto es de este archivo, no de su lugar.
       nombre: '$folio $nombre.pdf',
       titulo: '$nombre.pdf',
       enlace: enEscritorio(context) ? '$nombre.pdf' : null,
@@ -813,6 +825,7 @@ class Detalle extends StatelessWidget {
       return archivo(
         nombre,
         detalle,
+        guardado['ruta'] as String,
         () async => descargarArchivo(guardado['ruta'] as String),
       );
     }
@@ -831,6 +844,7 @@ class Detalle extends StatelessWidget {
       archivo(
         'Cotización',
         'Versión ${vigente['numero']} · ${vigente['fecha']}',
+        'cotizacion-${vigente['numero']}',
         () => pdfDeCotizacion(folio, vigente['numero'] as int),
       ),
       for (final guardado in guardados)

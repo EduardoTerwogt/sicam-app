@@ -343,6 +343,7 @@ class _RegistrarState extends State<Registrar> {
         _cambiar(() => si ? piezas[p.id] = falta : piezas.remove(p.id));
     return Material(
       color: marcado ? elegido : Colors.white,
+      textStyle: letraDeRenglon(context),
       shape: const Border(top: BorderSide(color: linea)),
       child: Row(
         children: [

@@ -460,6 +460,9 @@ typedef RenglonDeHoja = ({
 
 typedef SeccionDeHoja = ({
   String titulo,
+
+  /// Las notas no cuentan.
+  int cuantos,
   List<ColumnaDeHoja> columnas,
   List<RenglonDeHoja> renglones,
 });
@@ -638,7 +641,7 @@ class DetalleEnHoja extends StatelessWidget {
       PinnedHeaderSliver(
         child: FilaDeHoja.encabezado(
           seccion.columnas,
-          TituloConCuenta(seccion.titulo, seccion.renglones.length),
+          TituloConCuenta(seccion.titulo, seccion.cuantos),
         ),
       ),
       SliverList.builder(
@@ -741,6 +744,10 @@ const tachado = TextStyle(
   decoration: TextDecoration.lineThrough,
 );
 
+/// `Material` pone su propia letra: hay que dársela.
+TextStyle letraDeRenglon(BuildContext context) =>
+    Theme.of(context).textTheme.bodyMedium!.merge(letraCompacta);
+
 /// Los productos en el celular: uno por renglón, para ver muchos sin desplazarse.
 class ListaCompacta extends StatelessWidget {
   const ListaCompacta(
@@ -778,6 +785,7 @@ class ListaCompacta extends StatelessWidget {
             for (final (i, renglon) in renglones.indexed)
               Material(
                 color: i.isOdd ? folioPar : Colors.white,
+                textStyle: letraDeRenglon(context),
                 child: renglon,
               ),
             if (pie case final pie?)
@@ -964,29 +972,22 @@ class FichaCompacta extends StatelessWidget {
   );
 }
 
-/// Reparte [children] en columnas iguales de al menos [minimo], las que quepan.
-class Reticula extends StatelessWidget {
-  const Reticula({
-    super.key,
-    required this.minimo,
-    this.renglon = 16,
-    required this.children,
-  });
+/// Reparte [children] en columnas iguales de al menos 150, las que quepan.
+class _Reticula extends StatelessWidget {
+  const _Reticula(this.children);
 
-  final double minimo;
-  final double renglon;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, espacio) {
-      final caben = ((espacio.maxWidth + 16) / (minimo + 16)).floor().clamp(
+      final caben = ((espacio.maxWidth + 16) / (150 + 16)).floor().clamp(
         1,
         children.length,
       );
       return Wrap(
         spacing: 16,
-        runSpacing: renglon,
+        runSpacing: 12,
         children: [
           for (final uno in children)
             SizedBox(
@@ -1006,19 +1007,15 @@ class Ficha extends StatelessWidget {
   const Ficha({
     super.key,
     required this.titulo,
-    this.bajo,
     this.estatus = const [],
     this.datos = const [],
-    this.total,
   });
 
   final String titulo;
-  final String? bajo;
   final List<Widget> estatus;
 
   /// Nombre y valor.
   final List<(String, String)> datos;
-  final String? total;
 
   @override
   Widget build(BuildContext context) {
@@ -1036,14 +1033,7 @@ class Ficha extends StatelessWidget {
               spacing: 8,
               runSpacing: 4,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(titulo, style: letra.titleMedium),
-                    if (bajo case final bajo?)
-                      Text(bajo, style: letra.bodySmall),
-                  ],
-                ),
+                Text(titulo, style: letra.titleMedium),
                 Wrap(spacing: 4, runSpacing: 4, children: estatus),
               ],
             ),
@@ -1053,23 +1043,18 @@ class Ficha extends StatelessWidget {
       ),
       if (datos.isNotEmpty)
         if (escritorio)
-          Reticula(
-            minimo: 150,
-            renglon: 12,
-            children: [
-              for (final (nombre, valor) in datos)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(nombre, style: letra.bodySmall),
-                    Text(valor, style: numeros),
-                  ],
-                ),
-            ],
-          )
+          _Reticula([
+            for (final (nombre, valor) in datos)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(nombre, style: letra.bodySmall),
+                  Text(valor, style: numeros),
+                ],
+              ),
+          ])
         else
           for (final (nombre, valor) in datos) Dato(nombre, valor),
-      if (total case final total?) ...[const Divider(), Total(total)],
     ]);
   }
 }

@@ -4,8 +4,8 @@ import 'estilo.dart';
 
 const _gris = (Color(0xFFE6EBF0), Color(0xFF465361));
 const _azul = (Color(0xFFDCEBFF), Color(0xFF1257C9));
-const _morado = (Color(0xFFEAE3FF), Color(0xFF5B3BD1));
-const enVerde = (Color(0xFFD2F5DF), Color(0xFF0B7038));
+const _morado = (Color(0xFFEAE3FF), morado);
+const enVerde = (Color(0xFFD2F5DF), verdeListo);
 const enAmbar = (ambarClaro, ambar);
 const enRojo = (Color(0xFFFFE0DE), Color(0xFFB81F17));
 
