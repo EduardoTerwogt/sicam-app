@@ -38,10 +38,10 @@ class _MaquinariaState extends State<Maquinaria> {
           if (_copia.folios == null) return SinCopia(_copia);
           final rentas = _copia.rentas;
           // Se fija desde el principio: al cambiar su estatus, cambia de lugar en la lista.
-          if (ancha) _elegida ??= rentas.firstOrNull?.partida;
-          final elegida = ancha
-              ? _buscar(_elegida) ?? rentas.firstOrNull
-              : null;
+          if (ancha && _buscar(_elegida) == null) {
+            _elegida = rentas.firstOrNull?.partida;
+          }
+          final elegida = ancha ? _buscar(_elegida) : null;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -159,13 +159,15 @@ class _SinRentas extends StatelessWidget {
 
 /// Las columnas de la tabla de escritorio.
 class _Columnas extends StatelessWidget {
-  const _Columnas(this.celdas);
+  const _Columnas(this.celdas, {required this.alto});
 
+  final double alto;
   final List<Widget> celdas;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+  Widget build(BuildContext context) => Container(
+    constraints: BoxConstraints(minHeight: alto),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
     child: Row(
       spacing: 14,
       children: [
@@ -183,7 +185,7 @@ class _Encabezado extends StatelessWidget {
   Widget build(BuildContext context) => _Columnas([
     for (final t in const ['Equipo', 'Empresa y obra', 'Vence', 'Estatus'])
       Text(t, style: Theme.of(context).textTheme.bodySmall),
-  ]);
+  ], alto: 38);
 }
 
 class _Fila extends StatelessWidget {
@@ -195,6 +197,7 @@ class _Fila extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    button: true,
     selected: elegida,
     child: Material(
       color: elegida ? const Color(0xFFEEF5F6) : Colors.white,
@@ -217,7 +220,7 @@ class _Fila extends StatelessWidget {
           ),
           Align(alignment: Alignment.centerLeft, child: _Restan(renta)),
           Text(renta.estatus),
-        ]),
+        ], alto: 50),
       ),
     ),
   );

@@ -91,39 +91,28 @@ List<Renta> rentasDe(Map<String, dynamic> datos) {
           !(partida['descripcion'] as String).contains('|')) {
         continue;
       }
-      final fechas = [
-        for (final Map entrega in folio['entregas'] as List)
-          for (final Map dada in entrega['partidas'] as List)
-            // Cero es una entrega repetida: no cambia cuándo se entregó.
-            if (dada['id'] == partida['id'] && dada['cantidad'] != 0)
-              if (entrega['fecha'] case final String cuando)
-                DateTime.parse(cuando).toLocal()
-              else
-                null,
-      ];
-      if (fechas.isEmpty) continue; // Se canceló sin entregarse.
-      rentas.add(
-        Renta._(
-          folio,
-          partida,
-          fechas.nonNulls.fold(
-            null,
-            (ultima, f) => ultima == null || f.isAfter(ultima) ? f : ultima,
-          ),
-        ),
-      );
+      var entregada = false; // Falso si se canceló sin entregarse.
+      DateTime? ultima;
+      for (final Map entrega in folio['entregas'] as List) {
+        // Cero es una entrega repetida: no cambia cuándo se entregó.
+        if (!(entrega['partidas'] as List).any(
+          (dada) => dada['id'] == partida['id'] && dada['cantidad'] != 0,
+        )) {
+          continue;
+        }
+        entregada = true;
+        if (entrega['fecha'] case final String cuando) {
+          final fecha = DateTime.parse(cuando).toLocal();
+          if (ultima == null || fecha.isAfter(ultima)) ultima = fecha;
+        }
+      }
+      if (entregada) rentas.add(Renta._(folio, partida, ultima));
     }
   }
-  int lugar(Renta r) => r.cerrada
-      ? 2
-      : r.entrega == null
-      ? 1
-      : 0;
+  final sinFecha = DateTime(9999);
   return rentas..sort((a, b) {
-    final grupo = lugar(a).compareTo(lugar(b));
-    if (grupo != 0) return grupo;
-    final (deA, deB) = (a.vence, b.vence);
-    final fecha = deA == null || deB == null ? 0 : deA.compareTo(deB);
+    if (a.cerrada != b.cerrada) return a.cerrada ? 1 : -1;
+    final fecha = (a.vence ?? sinFecha).compareTo(b.vence ?? sinFecha);
     // Sin esto, dos iguales podrían cambiar de lugar al actualizar.
     return fecha != 0 ? fecha : a.partida.compareTo(b.partida);
   });

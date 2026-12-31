@@ -297,7 +297,7 @@ class Copia extends ChangeNotifier {
     _colaLeida = true;
     for (final (de, envio) in envios) {
       if (_recientes.containsKey(envio.clave)) continue; // Se acaba de encolar.
-      _recordar(envio);
+      _recientes[envio.clave] = envio;
       // Lo de otra persona no se manda, pero en este celular ya se entregó.
       if (de == usuario) {
         porEnviar.add(envio);
@@ -363,10 +363,13 @@ class Copia extends ChangeNotifier {
   Future<void> encolar(Envio envio, {String? borrador}) async {
     await base.encolar(envio, de: usuario, borrador: borrador);
     // Sin los archivos: ya están en el celular.
-    porEnviar.add(
-      Envio(clave: envio.clave, funcion: envio.funcion, datos: envio.datos),
+    final guardado = Envio(
+      clave: envio.clave,
+      funcion: envio.funcion,
+      datos: envio.datos,
     );
-    _recordar(envio);
+    porEnviar.add(guardado);
+    _recientes[envio.clave] = guardado;
     // Se cuenta sin esperar al servidor, para no ofrecer otra vez lo mismo.
     try {
       if ((_datos, recibida) case (final datos?, final cuando?)) {
@@ -441,13 +444,6 @@ class Copia extends ChangeNotifier {
     return true;
   }
 
-  /// Sin los archivos, que ocupan memoria.
-  void _recordar(Envio envio) => _recientes[envio.clave] = Envio(
-    clave: envio.clave,
-    funcion: envio.funcion,
-    datos: envio.datos,
-  );
-
   /// Agrega las [_recientes] a [datos] como las mandaría `datos_sin_senal`.
   void _descontar(Map<String, dynamic> datos, {bool delServidor = false}) {
     for (final Map folio in datos['folios'] as List) {
@@ -456,9 +452,8 @@ class Copia extends ChangeNotifier {
         final Envio(:clave, datos: entrega) = envio;
         if (entrega['folio'] != folio['folio']) continue;
         if (envio.funcion != 'guardar_entrega') {
-          _anotar(envio, folio);
           // Ya no es lo que mandó el servidor: la próxima vez se pide todo.
-          datos['huella'] = '';
+          if (_anotar(envio, folio)) datos['huella'] = '';
           continue;
         }
         if (entregas.any((e) => (e as Map)['id'] == clave)) {
@@ -499,17 +494,20 @@ class Copia extends ChangeNotifier {
     }
   }
 
-  /// Lo que no es una entrega, un caso por función.
-  void _anotar(Envio envio, Map folio) {
+  /// Lo que no es una entrega, un caso por función. Regresa si cambió algo.
+  bool _anotar(Envio envio, Map folio) {
     final datos = envio.datos;
     final partida = (folio['partidas'] as List)
         .cast<Map>()
         .where((p) => p['id'] == datos['partida'])
         .firstOrNull;
-    if (partida == null) return;
+    if (partida == null) return false;
     switch (envio.funcion) {
       case 'guardar_estatus':
         partida['estatus'] = datos['estatus'];
+        return true;
+      default:
+        return false;
     }
   }
 
