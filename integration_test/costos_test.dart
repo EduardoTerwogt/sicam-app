@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show TextField;
+import 'package:material_ui/material_ui.dart' show ListTile, TextField;
 import 'package:sicam/cotizador/campos.dart' show CampoNumero;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -50,7 +50,13 @@ void main() {
     // SIC803 ya tiene su costo, y SIC802 no se ha entregado.
     expect(find.textContaining('SIC803'), findsNothing);
     expect(find.textContaining('SIC802'), findsNothing);
-    expect(find.text('2 productos sin costo'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'SIC805 · GRUPO DEMO'),
+        matching: find.text('2 productos sin costo'),
+      ),
+      findsOneWidget,
+    );
     await tocar(tester, find.textContaining('SIC805'));
     expect(find.text('2 piezas'), findsOneWidget);
     await tocar(tester, find.textContaining('REVOLVEDORA'));
