@@ -50,7 +50,7 @@ Requiere la versión de Flutter fijada en `pubspec.yaml`, con Android Studio, Xc
 - **Antes de subir:** `dart format .`, `flutter analyze` y `flutter test`.
 - **Probar como una persona:** `./probar.sh` crea una base temporal, corre todo `integration_test/` en Linux y la borra. `./probar.sh macos` usa otro equipo y `./probar.sh linux <archivo>`, solo esas pruebas. Si algo falla, la captura queda en `build/capturas/`; en GitHub, al final de la corrida.
 
-En GitHub nada corre en borradores ni si solo cambia documentación, salvo "Freno", que corre cuando cambian las migraciones. "Revisión" corre todas las pruebas en Linux. "Plataformas" las corre en Android, Mac y Windows y compila la de iPhone: a mano al cerrar cada etapa, o sola si cambian dependencias o carpetas de plataforma.
+En GitHub nada corre en borradores ni si solo cambia documentación, salvo "Freno", que corre cuando cambian las migraciones. "Revisión" corre todas las pruebas en Linux. "Plataformas" las corre en Android, Mac y Windows y compila la de iPhone: a mano al cerrar cada etapa, o sola si cambian dependencias o carpetas de plataforma. "App para ver" compila, a mano, la app de Mac o la del simulador de iPhone lista para abrirse; su clave publicable se escribe al lanzarla.
 
 El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`.
 
