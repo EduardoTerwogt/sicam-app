@@ -215,7 +215,7 @@ Columna columna(
   bool derecha = false,
 }) => (nombre: nombre, ancho: ancho, alReducir: alReducir, derecha: derecha);
 
-class Tabla extends StatelessWidget {
+class Tabla extends StatefulWidget {
   const Tabla({
     super.key,
     required this.columnas,
@@ -242,14 +242,41 @@ class Tabla extends StatelessWidget {
   final Widget? vacio;
   final String? pie;
 
-  bool get _reducida => elegida != null;
+  @override
+  State<Tabla> createState() => _TablaState();
+}
+
+class _TablaState extends State<Tabla> {
+  /// La última que se abrió.
+  late String? _vista = widget.elegida;
+  final _renglonVisto = GlobalKey();
+
+  @override
+  void didUpdateWidget(Tabla anterior) {
+    super.didUpdateWidget(anterior);
+    if (widget.elegida == anterior.elegida) return;
+    _vista = widget.elegida ?? anterior.elegida;
+    // Al reducirse cambian de alto los renglones: el que se tocó no se debe ir de la vista.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final renglon = _renglonVisto.currentContext;
+      if (renglon == null) return;
+      for (final orilla in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(renglon, alignmentPolicy: orilla);
+      }
+    });
+  }
+
+  bool get _reducida => widget.elegida != null;
 
   @override
   Widget build(BuildContext context) {
-    if (filas.isEmpty && vacio != null) {
+    if (widget.filas.isEmpty && widget.vacio != null) {
       return SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        child: vacio,
+        child: widget.vacio,
       );
     }
     final chica = Theme.of(context).textTheme.bodySmall!;
@@ -259,7 +286,7 @@ class Tabla extends StatelessWidget {
         _renglon(
           alto: 40,
           celdas: [
-            for (final c in columnas)
+            for (final c in widget.columnas)
               if (!_reducida || c.alReducir)
                 Text(
                   c.nombre,
@@ -271,14 +298,16 @@ class Tabla extends StatelessWidget {
         Flexible(
           child: ListView.builder(
             shrinkWrap: true,
+            // Lo que se pudo mover un renglón al reducirse.
+            scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
             physics: const AlwaysScrollableScrollPhysics(),
-            itemCount: filas.length + (pie == null ? 0 : 1),
-            itemBuilder: (context, i) => i == filas.length
+            itemCount: widget.filas.length + (widget.pie == null ? 0 : 1),
+            itemBuilder: (context, i) => i == widget.filas.length
                 ? Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text(pie!, style: chica),
+                    child: Text(widget.pie!, style: chica),
                   )
-                : _fila(context, filas[i]),
+                : _fila(context, widget.filas[i]),
           ),
         ),
       ],
@@ -287,18 +316,28 @@ class Tabla extends StatelessWidget {
 
   Widget _fila(BuildContext context, FilaDeTabla fila) {
     final chica = Theme.of(context).textTheme.bodySmall;
-    final abierta = fila.clave == elegida;
+    final abierta = fila.clave == widget.elegida;
     Widget conSub(Widget arriba, String? abajo) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         arriba,
-        if (abajo != null) Text(abajo, style: chica),
+        if (abajo != null)
+          Text(
+            abajo,
+            style: chica,
+            maxLines: _reducida ? 1 : null,
+            overflow: _reducida ? TextOverflow.ellipsis : null,
+          ),
       ],
     );
-    final titulo = Text(fila.titulo, style: deProductos ? null : negrita);
+    final titulo = Text(
+      fila.titulo,
+      style: widget.deProductos ? null : negrita,
+    );
     final estatus = Wrap(spacing: 4, runSpacing: 4, children: fila.estatus);
     return Semantics(
+      key: fila.clave == _vista ? _renglonVisto : null,
       button: true,
       selected: abierta,
       expanded: abierta,
@@ -306,7 +345,7 @@ class Tabla extends StatelessWidget {
         color: abierta ? elegido : Colors.white,
         child: InkWell(
           hoverColor: const Color(0xFFF6F9FB),
-          onTap: () => alTocar(fila.clave),
+          onTap: () => widget.alTocar(fila.clave),
           child: _renglon(
             alto: 56,
             celdas: _reducida
@@ -339,7 +378,10 @@ class Tabla extends StatelessWidget {
           spacing: 16,
           children: [
             for (final (i, celda) in celdas.indexed)
-              Expanded(flex: _reducida ? 1 : columnas[i].ancho, child: celda),
+              Expanded(
+                flex: _reducida ? 1 : widget.columnas[i].ancho,
+                child: celda,
+              ),
           ],
         ),
       );

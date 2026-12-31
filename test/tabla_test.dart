@@ -33,4 +33,65 @@ void main() {
       greaterThan(150),
     );
   });
+
+  testWidgets(
+    'VEN-1: al abrir y cerrar un renglón de más abajo, se sigue viendo',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(1280, 600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      String? elegida;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: estiloDeEscritorio,
+          builder: conMedidas,
+          home: StatefulBuilder(
+            builder: (_, cambiar) => Scaffold(
+              body: ConDetalle(
+                alCerrar: () => cambiar(() => elegida = null),
+                detalle: elegida == null
+                    ? null
+                    : Ficha(key: ValueKey(elegida), titulo: 'DETALLE'),
+                tabla: TarjetaConCabecera(
+                  child: Tabla(
+                    deProductos: true,
+                    elegida: elegida,
+                    alTocar: (clave) => cambiar(() => elegida = clave),
+                    columnas: [
+                      columna('Equipo', 4, alReducir: true),
+                      columna('Empresa y obra', 5),
+                      columna('Vence', 3, alReducir: true),
+                    ],
+                    filas: [
+                      for (var i = 0; i < 80; i++)
+                        (
+                          clave: '$i',
+                          titulo: 'ROTOMARTILLO INDUSTRIAL $i',
+                          fecha: null,
+                          empresa: 'CONSTRUCTORA DE NOMBRE LARGO',
+                          obra: null,
+                          estatus: const [Etiqueta('Vence hoy')],
+                          ultimo: null,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final fila = find.text('ROTOMARTILLO INDUSTRIAL 40');
+      await tester.scrollUntilVisible(fila, 200);
+      await tester.tap(fila);
+      await tester.pumpAndSettle();
+      expect(find.text('DETALLE'), findsOneWidget);
+      expect(fila.hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pumpAndSettle();
+      expect(find.text('DETALLE'), findsNothing);
+      expect(fila.hitTestable(), findsOneWidget);
+    },
+  );
 }
