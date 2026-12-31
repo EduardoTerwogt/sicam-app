@@ -303,10 +303,6 @@ class _RegistrarState extends State<Registrar> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(14, 10, 14, 8),
-              child: Text('Pendientes de entregar', style: negrita),
-            ),
             for (final p in _folio.pendientes)
               KeyedSubtree(key: ValueKey(p.id), child: _producto(p)),
           ],
@@ -324,7 +320,7 @@ class _RegistrarState extends State<Registrar> {
     ]),
     if (_folio.entregados.isNotEmpty) ...[
       const SizedBox(height: 16),
-      ListaCompacta('Ya entregado', [
+      ListaCompacta('Ya entregado', tono: Tono.entregado, [
         for (final (nombre, cuantas) in _folio.entregados)
           RenglonCompacto(
             nombre,

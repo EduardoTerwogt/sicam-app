@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/folios.dart';
 import 'package:sicam/entregas/copia.dart';
+import 'package:sicam/estilo.dart';
 
 /// Lo que regresa consultar_folio.
 Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
@@ -91,6 +92,11 @@ Future<void> _ver(
   return tester.pumpWidget(MaterialApp(home: Scaffold(body: Detalle(datos))));
 }
 
+Future<void> _abrirProductos(WidgetTester tester) async {
+  await tester.tap(find.text('4 productos'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('VEN-1: cada archivo aparece una vez, con lo que lo distingue', (
     tester,
@@ -100,8 +106,71 @@ void main() {
     expect(find.text('Comprobante 1.pdf'), findsOneWidget);
     expect(find.text('29-dic-2026 · SR. X'), findsNWidgets(2));
     expect(find.text('Final.pdf'), findsOneWidget);
+    // Los productos se abren y se cierran con su título.
+    expect(find.text('Falta precio'), findsNothing);
+    await _abrirProductos(tester);
     expect(find.text('Falta precio'), findsOneWidget);
+    await _abrirProductos(tester);
+    expect(find.text('Falta precio'), findsNothing);
   });
+
+  testWidgets(
+    'VEN-1: en escritorio el total sigue a la vista con muchos productos',
+    (tester) async {
+      final datos = _folio(costo: 50);
+      final [version as Map] = datos['versiones'] as List;
+      version['partidas'] = [
+        for (var i = 1; i <= 60; i++)
+          {'nombre': 'TUBO $i', 'cantidad': 1, 'unitario': 100, 'costo': 50},
+      ];
+      tester.view
+        ..physicalSize = const Size(1280, 700)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: estiloDeEscritorio,
+          home: Scaffold(body: Detalle(datos)),
+        ),
+      );
+      // Al entrar, cerrado: total, archivos y quién recibió.
+      final total = find.text(r'$6,948.40');
+      expect(find.text('TUBO 1'), findsNothing);
+      expect(total.hitTestable(), findsOneWidget);
+      expect(find.text('Documento final'), findsOneWidget);
+      expect(find.byTooltip('SIC900 Comprobante 1.pdf'), findsOneWidget);
+      expect(find.text('29-dic-2026 10:00'), findsOneWidget);
+      final cerrado = tester.getTopLeft(total);
+
+      await tester.tap(find.textContaining('Productos'));
+      await tester.pumpAndSettle();
+      expect(find.text('TUBO 1').hitTestable(), findsOneWidget);
+      expect(total.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(total).dy, greaterThan(640));
+      final hoja = find.byType(Scrollable).first;
+      await tester.drag(hoja, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(find.text('TUBO 1').hitTestable(), findsNothing);
+      expect(total.hitTestable(), findsOneWidget);
+      // Al final, el total queda bajo el último y siguen los archivos.
+      await tester.drag(hoja, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(total).dy,
+        greaterThan(
+          tester.getBottomLeft(find.text('CEMENTO').hitTestable()).dy,
+        ),
+      );
+      expect(find.text('Final firmado').hitTestable(), findsOneWidget);
+
+      // El título sigue arriba, para cerrarlos.
+      await tester.tap(find.textContaining('Productos'));
+      await tester.pumpAndSettle();
+      expect(find.text('TUBO 60'), findsNothing);
+      expect(tester.getTopLeft(total), cerrado);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('CIE-2: dice si el final se está creando', (tester) async {
     final datos = _folio()..['archivos'] = <dynamic>[];
@@ -153,6 +222,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _ver(tester, _folio(), const Size(360, 2400));
+    await _abrirProductos(tester);
     expect(find.textContaining('350 de 1200'), findsOneWidget);
     // Se entregó y después se quitó de la cotización.
     expect(find.textContaining('Ya no está en la cotización'), findsOneWidget);

@@ -83,9 +83,11 @@ void main() {
     // La última entrega, con su comentario.
     expect(find.text('SE DEJÓ EN BODEGA'), findsOneWidget);
     expect(find.text('5500000009'), findsOneWidget);
-    // Entregó 5 y faltan 5.
-    expect(find.text('Productos entregados'), findsOneWidget);
-    expect(find.text('Pendientes de entregar'), findsOneWidget);
+    // Entregó 5 y faltan 5: cerrados al entrar.
+    expect(find.text('PALA'), findsNothing);
+    await tester.tap(find.text('Productos entregados'));
+    await tester.tap(find.text('Pendientes de entregar'));
+    await tester.pumpAndSettle();
     expect(find.text('PALA'), findsNWidgets(2));
     expect(find.text('5'), findsNWidgets(2));
     expect(find.text('Entrega 1'), findsOneWidget);
@@ -104,21 +106,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
-    expect(find.text('Comprobantes'), findsNothing);
+    expect(find.text('Entregas'), findsNothing);
     await tester.tap(find.text('SIC801'));
     await tester.pumpAndSettle();
-    expect(find.text('Entrega 1 · Sin comprobante'), findsOneWidget);
+    expect(find.text('Entrega 1'), findsOneWidget);
+    expect(find.text('Sin comprobante'), findsOneWidget);
     expect(find.text('Comentarios'), findsNothing); // No escribieron.
     await tester.enterText(find.byType(TextField), 'sic802');
     await tester.pumpAndSettle();
-    expect(find.text('Comprobantes'), findsNothing);
+    expect(find.text('Entregas'), findsNothing);
     // Al quitar la búsqueda no se abre solo.
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
-    expect(find.text('Comprobantes'), findsNothing);
+    expect(find.text('Entregas'), findsNothing);
     await tester.tap(find.text('SIC802'));
     await tester.pumpAndSettle();
-    expect(find.text('Comprobante 2.pdf · SR. Y'), findsOneWidget);
+    expect(find.byTooltip('SIC802 Comprobante 2.pdf'), findsOneWidget);
+    expect(find.text('PALA'), findsNothing);
+    await tester.tap(find.textContaining('Productos entregados'));
+    await tester.pumpAndSettle();
+    expect(find.text('PALA'), findsOneWidget);
     expect(find.text('SE DEJÓ EN BODEGA'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());

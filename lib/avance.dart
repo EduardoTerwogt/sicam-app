@@ -4,7 +4,7 @@ import 'cotizador/campos.dart';
 import 'estilo.dart';
 
 /// Cuánto se ha entregado de un producto, en pocas letras. [enHoja], su columna ya dice que son
-/// entregadas y junto está la cantidad.
+/// entregadas y junto está la cantidad. En el celular solo se dice lo que no es entrega completa.
 class Avance extends StatelessWidget {
   const Avance({
     super.key,
@@ -13,6 +13,7 @@ class Avance extends StatelessWidget {
     required this.cancelado,
     required this.estatus,
     this.enHoja = false,
+    this.conEntregas = false,
   });
 
   /// Nulo si se pidió sin cantidad: se entrega completo.
@@ -23,6 +24,9 @@ class Avance extends StatelessWidget {
   /// El de la base.
   final String estatus;
   final bool enHoja;
+
+  /// Su folio ya tuvo una entrega: lo que no se llevó se marca. Si no, basta el estatus del folio.
+  final bool conEntregas;
 
   static String _escribir(num piezas) => escribirNumero(piezas.toDouble());
 
@@ -36,43 +40,34 @@ class Avance extends StatelessWidget {
         : estatus == 'En parte'
         ? '${_escribir(entregado)} de ${_escribir(pedido!)}'
         : '';
-    final palabras = estatus == 'Cancelado'
-        ? estatus
-        : [
-            if (piezas.isNotEmpty) piezas,
-            if (cancelado > 0)
-              '${_escribir(cancelado)} ${cancelado == 1 ? 'cancelada' : 'canceladas'}',
-          ].join(' · ');
+    final palabras = switch (estatus) {
+      'Cancelado' => estatus,
+      'Pendiente' when !enHoja && conEntregas => estatus,
+      // Sin cantidad no hay número que lo diga.
+      'Entregado' when enHoja && pedido == null => estatus,
+      _ => [
+        if (piezas.isNotEmpty) piezas,
+        if (cancelado > 0)
+          '${_escribir(cancelado)} ${cancelado == 1 ? 'cancelada' : 'canceladas'}',
+      ].join(' · '),
+    };
+    if (palabras.isEmpty) return const SizedBox.shrink();
     final color = switch (estatus) {
-      'Entregado' => verdeListo,
       'En parte' => morado,
+      'Pendiente' when !enHoja => ambar,
       _ => null,
     };
     return FittedBox(
       fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: [
-          if (palabras.isNotEmpty)
-            Text(
-              palabras,
-              style: numeros.copyWith(
-                fontSize: enHoja
-                    ? null
-                    : Theme.of(context).textTheme.bodySmall!.fontSize,
-                color: color ?? (enHoja ? null : textoSuave),
-                fontWeight: color == null ? null : FontWeight.w600,
-              ),
-            ),
-          if (completo && cancelado == 0)
-            const Icon(
-              Icons.check,
-              size: 14,
-              color: verdeListo,
-              semanticLabel: 'Entregado',
-            ),
-        ],
+      child: Text(
+        palabras,
+        style: numeros.copyWith(
+          fontSize: enHoja
+              ? null
+              : Theme.of(context).textTheme.bodySmall!.fontSize,
+          color: color ?? (enHoja ? null : textoSuave),
+          fontWeight: color == null ? null : FontWeight.w600,
+        ),
       ),
     );
   }

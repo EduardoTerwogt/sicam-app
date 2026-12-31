@@ -60,6 +60,9 @@ TextStyle estiloTotal(BuildContext context) =>
         .merge(numeros)
         .copyWith(color: verde);
 
+/// La de sus tarjetas.
+const curvaDeEscritorio = 14.0;
+
 final estiloDeEscritorio = _estilo(
   letra: (chica: 12, normal: 13, media: 15, grande: 20),
   renglon: (chico: 16, normal: 18, medio: 20, grande: 28),
@@ -67,7 +70,7 @@ final estiloDeEscritorio = _estilo(
   boton: 36,
   lista: 36,
   curva: 9,
-  curvaDeTarjeta: 12,
+  curvaDeTarjeta: curvaDeEscritorio,
   barra: 52,
   tituloGrande: true,
   margen: 16,

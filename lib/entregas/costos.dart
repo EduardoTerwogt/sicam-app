@@ -103,41 +103,36 @@ class _DetalleState extends State<_Detalle> {
         captura,
       ]);
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 10,
-      children: [
-        Expanded(
-          child: DetalleEnHoja(
-            titulo: folio,
-            datos: [('Empresa', empresa), if (obra != null) ('Obra', obra)],
-            secciones: [
-              (
-                titulo: 'Sin costo',
-                cuantos: sinCosto.length,
-                columnas: const [(nombre: 'Piezas', ancho: 96, dinero: false)],
-                renglones: [
-                  for (final p in sinCosto)
-                    (
-                      nombre: p.descripcion,
-                      bajo: null,
-                      celdas: [
-                        Text(
-                          escribirNumero(_entregadas(p)?.toDouble()),
-                          style: numeros,
-                        ),
-                      ],
-                      tachado: false,
-                      elegido: p.id == elegido?.id,
-                      alTocar: () => setState(() => _elegido = p.id),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        SizedBox(width: 250, child: SingleChildScrollView(child: captura)),
+    return DetalleEnHoja(
+      titulo: folio,
+      datos: [
+        [('Empresa', empresa), if (obra != null) ('Obra', obra)],
       ],
+      secciones: [
+        (
+          titulo: 'Productos',
+          tono: Tono.neutro,
+          cuantos: sinCosto.length,
+          columnas: const [(nombre: 'Piezas', ancho: 96, dinero: false)],
+          renglones: [
+            for (final p in sinCosto)
+              (
+                nombre: p.descripcion,
+                bajo: null,
+                celdas: [
+                  Text(
+                    escribirNumero(_entregadas(p)?.toDouble()),
+                    style: numeros,
+                  ),
+                ],
+                tachado: false,
+                elegido: p.id == elegido?.id,
+                alTocar: () => setState(() => _elegido = p.id),
+              ),
+          ],
+        ),
+      ],
+      aLado: captura,
     );
   }
 }

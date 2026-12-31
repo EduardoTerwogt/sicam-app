@@ -7,7 +7,6 @@ import 'package:share_plus/share_plus.dart';
 
 import 'barra.dart';
 import 'estilo.dart';
-import 'tabla.dart' show Enlace;
 
 /// Un PDF para verlo, descargarlo y compartirlo. [pedir] lo trae, y se repite si falla.
 /// [enLista], es un renglón entre otros y se pide hasta que se toca; con [enlace], solo ese texto.
@@ -160,14 +159,25 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
   Widget build(BuildContext context) {
     final enLista = widget.enLista;
     if (widget.enlace case final enlace?) {
-      return Enlace(
-        _pidiendo
-            ? 'Abriendo…'
-            : _fallo
-            ? 'No se pudo abrir. Reintentar'
-            : enlace,
-        color: _fallo ? rojo : null,
-        alTocar: _al('Abrir', _ver),
+      return Semantics(
+        button: true,
+        child: Tooltip(
+          message: widget.nombre,
+          child: InkWell(
+            onTap: _al('Abrir', _ver),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                _pidiendo
+                    ? 'Abriendo…'
+                    : _fallo
+                    ? 'No se pudo. Reintentar'
+                    : enlace,
+                style: negrita.copyWith(color: _fallo ? rojo : acento),
+              ),
+            ),
+          ),
+        ),
       );
     }
     final enAndroid = defaultTargetPlatform == TargetPlatform.android;
