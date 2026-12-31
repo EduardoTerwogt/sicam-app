@@ -20,6 +20,9 @@ on:
 permissions:
   contents: write # Para dejarla en Releases.
 
+concurrency:
+  group: app-para-ver # De una en una: dos a la vez crearían dos borradores.
+
 jobs:
   compilar:
     name: ${{ inputs.equipo }}
@@ -60,6 +63,6 @@ jobs:
           EQUIPO: ${{ inputs.equipo }}
         run: |
           mv app.zip "sicam-$EQUIPO.zip"
-          gh release view app-para-ver >/dev/null 2>&1 ||
-            gh release create app-para-ver --draft --title 'App para ver' --notes 'La última que compiló "App para ver". No es una versión publicada.'
+          existe=$(gh release list --json tagName --jq '.[] | select(.tagName == "app-para-ver") | .tagName')
+          [[ $existe ]] || gh release create app-para-ver --draft --title 'App para ver' --notes 'La última que compiló "App para ver". No es una versión publicada.'
           gh release upload app-para-ver "sicam-$EQUIPO.zip" --clobber
