@@ -44,7 +44,11 @@ Future<List<Fila>> buscarFolios(String texto, {Filtro filtro = .todos}) async =>
             .rpc<List<dynamic>>(
               'buscar_folios',
               params: {
-                'texto': texto,
+                // Así se lee en la app; en la base es "En parte".
+                'texto': texto.replaceAll(
+                  RegExp(r'\bparcial(es)?\b', caseSensitive: false),
+                  'en parte',
+                ),
                 'solo': filtro.estatus,
                 'cuantos': _tope,
               },
@@ -183,15 +187,18 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
   );
 }
 
-/// Los más nuevos, para Inicio: tres, o cinco en la tabla de escritorio.
-class UltimosFolios extends StatelessWidget {
-  const UltimosFolios({
-    super.key,
-    required this.enTabla,
-    required this.alAbrir,
-  });
+/// Los más nuevos, que se quedan en el equipo: la próxima vez se ven al momento.
+Future<List<Fila>> _pedirUltimos() async {
+  final quien = quienPide;
+  final filas = await buscarFolios('');
+  unawaited(recordarUltimos(filas, quien));
+  return filas;
+}
 
-  final bool enTabla;
+/// Los cinco más nuevos, para Inicio en escritorio.
+class UltimosFolios extends StatelessWidget {
+  const UltimosFolios({super.key, required this.alAbrir});
+
   final ValueChanged<String> alAbrir;
 
   @override
@@ -200,15 +207,11 @@ class UltimosFolios extends StatelessWidget {
     // Los mismos que muestra Folios: al entrar ahí ya están, igual que el detalle de estos.
     pedir: () async {
       final quien = quienPide;
-      final filas = await buscarFolios('');
-      if (quien != quienPide) return filas; // Ya salió.
-      unawaited(recordarUltimos(filas, quien));
-      unawaited(_adelantar(filas.take(3)));
+      final filas = await _pedirUltimos();
+      if (quien == quienPide) unawaited(_adelantar(filas.take(3)));
       return filas;
     },
-    mostrar: (filas) => enTabla
-        ? _tabla(filas.take(5).toList(), alAbrir: alAbrir)
-        : _Lista(filas.take(3).toList(), alAbrir: alAbrir),
+    mostrar: (filas) => _tabla(filas.take(5).toList(), alAbrir: alAbrir),
   );
 
   static Future<void> _adelantar(Iterable<Fila> filas) async {
@@ -283,7 +286,7 @@ class _FoliosState extends State<Folios> {
     body: ConDetalle(
       tabla: enEscritorio(context) ? _tablaConFiltros() : _enCelular(),
       detalle: switch (_elegido) {
-        final folio? => _Desplazable(DetalleFolio(folio), key: ValueKey(folio)),
+        final folio? => DetalleFolio(folio, key: ValueKey(folio)),
         null => null,
       },
       alCerrar: () => setState(() => _elegido = null),
@@ -310,7 +313,9 @@ class _FoliosState extends State<Folios> {
   Widget _traer(Widget Function(List<Fila>) mostrar) => _Traer(
     key: _lista,
     clave: _claveDe(_texto, _filtro),
-    pedir: () => buscarFolios(_texto, filtro: _filtro),
+    pedir: () => _claveDe(_texto, _filtro) == ultimosFolios
+        ? _pedirUltimos()
+        : buscarFolios(_texto, filtro: _filtro),
     mostrar: mostrar,
   );
 
@@ -375,7 +380,7 @@ class _FoliosState extends State<Folios> {
 }
 
 class _Desplazable extends StatelessWidget {
-  const _Desplazable(this.contenido, {super.key});
+  const _Desplazable(this.contenido);
 
   final Widget contenido;
 
@@ -404,9 +409,10 @@ Widget _tabla(
   columnas: [
     columna('Folio', 2, alReducir: true),
     columna('Fecha', 2),
-    columna('Empresa y obra', 5),
+    columna('Empresa', 4),
+    columna('Obra', 4),
     columna('Estatus', 3, alReducir: true),
-    columna('Total', 2, derecha: true),
+    columna('Total', 2, dinero: true),
   ],
   vacio: const Vacio('Sin folios'),
   elegida: elegido,
@@ -421,11 +427,7 @@ Widget _tabla(
         empresa: fila['empresa'] as String,
         obra: fila['obra'] as String?,
         estatus: _estatus(fila),
-        ultimo: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: Text(pesos(fila['total'] as num), style: numeros),
-        ),
+        ultimo: Dinero((fila['total'] as num).toDouble(), estilo: negrita),
       ),
   ],
 );
@@ -451,14 +453,8 @@ class _Lista extends StatelessWidget {
 
   Widget _tarjeta(BuildContext context, Fila fila) => ListTile(
     title: Text('${fila['folio']} · ${fila['empresa']}', style: negrita),
-    subtitle: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 6,
-      children: [
-        Text([?fila['obra'], fila['fecha']].join(' · ')),
-        Wrap(spacing: 6, runSpacing: 4, children: _estatus(fila)),
-      ],
-    ),
+    subtitle: Text([?fila['obra'], fila['fecha']].join(' · ')),
+    trailing: AlFinal(_estatus(fila)),
     onTap: () => alAbrir(fila['folio'] as String),
   );
 }
@@ -491,7 +487,10 @@ class PantallaFolio extends StatelessWidget {
   final String folio;
 
   @override
-  Widget build(BuildContext context) => _Consulta(folio, DetalleFolio(folio));
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(folio)),
+    body: DetalleFolio(folio),
+  );
 }
 
 /// Estatus, productos, versiones, entregas y archivos de un folio.
@@ -546,104 +545,233 @@ class Detalle extends StatelessWidget {
       _cambios.value++;
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        Ficha(
-          titulo: folio,
-          bajo: cotizacion.empresa,
-          estatus: [Etiqueta(datos['estatus'] as String)],
-          datos: [
-            if (datos['estatus'] != 'Cancelado')
-              (
-                'Utilidad',
-                switch (cotizacion.utilidad) {
-                  final utilidad? => pesos(utilidad),
-                  null => 'Faltan costos',
-                },
-              ),
-            for (final (nombre, valor) in [
-              ('Obra', cotizacion.obra),
-              ('Contacto', cotizacion.contacto),
-              ('Teléfono', cotizacion.telefono),
-              ('Correo', cotizacion.correo),
-            ])
-              if (valor.isNotEmpty) (nombre, valor),
-          ],
-          total: pesos(cotizacion.totales.total),
-        ),
-        Tarjeta([
-          const Titulo('Productos'),
-          for (final p in _lista('productos'))
-            Avance(
-              nombre: p['nombre'] as String,
-              pedido: p['pedido'] as num?,
-              entregado: p['entregado'] as num,
-              cancelado: p['cancelado'] as num? ?? 0,
-              estatus: p['estatus'] as String,
-              faltaPrecio: p['falta_precio'] as bool,
-            ),
-          if (_lista('productos').any((p) => p['falta_precio'] as bool))
-            Accion(
-              TextButton(
-                onPressed: () => cambiar(
-                  'Precios',
-                  _preciosPorCompletar,
-                  (faltan) => _Precios(folio, faltan),
-                ),
-                child: const Text('Completar precios'),
-              ),
-            ),
-        ]),
-        Reticula(
-          minimo: 280,
-          children: [
-            SeccionDeDetalle('Versiones', [
-              for (final version in versiones)
-                ListTile(
-                  title: Text('Versión ${version['numero']}', style: negrita),
-                  subtitle: Text(version['fecha'] as String),
-                  trailing: version['vigente'] as bool
-                      ? const Etiqueta('En uso')
-                      : null,
-                  onTap: () => abrir(
-                    '$folio · Versión ${version['numero']}',
-                    Resumen(Cotizacion.deBorrador(version)),
-                  ),
-                ),
-            ]),
-            if (entregas.isNotEmpty)
-              SeccionDeDetalle('Entregas', [
-                for (final (i, entrega) in entregas.indexed)
-                  ListTile(
-                    title: Text('Entrega ${i + 1}', style: negrita),
-                    subtitle: Text(_resumen(entrega)),
-                    onTap: () =>
-                        abrir('$folio · Entrega ${i + 1}', _Entrega(entrega)),
-                  ),
-              ]),
-            SeccionDeDetalle(
-              'Archivos',
-              _archivos(context, folio, vigente, entregas),
-            ),
-          ],
-        ),
-        if (_lista('productos')
-            .any((p) => const {'Pendiente', 'En parte'}.contains(p['estatus'])))
-          Accion(
-            TextButton(
-              style: botonDeCancelar,
-              onPressed: () => cambiar(
-                'Cancelar',
-                _porCancelar,
-                (faltan) => _Cancelar(folio, faltan),
-              ),
-              child: const Text('Cancelar'),
+    final estatus = datos['estatus'] as String;
+    final productos = _productos(cotizacion);
+    final faltaPrecio = _lista('productos').any((p) => p['falta_precio']);
+    final sePuedeCancelar = _lista('productos')
+        .any((p) => const {'Pendiente', 'En parte'}.contains(p['estatus']));
+    final utilidad = estatus == 'Cancelado'
+        ? null
+        : switch (cotizacion.utilidad) {
+            final utilidad? => pesos(utilidad),
+            null => 'Faltan costos',
+          };
+    void completar() => cambiar(
+      'Precios',
+      _preciosPorCompletar,
+      (faltan) => _Precios(folio, faltan),
+    );
+    void alCancelar() =>
+        cambiar('Cancelar', _porCancelar, (faltan) => _Cancelar(folio, faltan));
+    final deVersiones = [
+      if (versiones.length > 1)
+        for (final version in versiones)
+          (
+            'Versión ${version['numero']}',
+            version['fecha'] as String,
+            version['vigente'] as bool,
+            () => abrir(
+              '$folio · Versión ${version['numero']}',
+              Resumen(Cotizacion.deBorrador(version)),
             ),
           ),
-      ],
-    );
+    ];
+    final deEntregas = [
+      for (final (i, entrega) in entregas.indexed)
+        (
+          'Entrega ${i + 1}',
+          _resumen(entrega),
+          () => abrir('$folio · Entrega ${i + 1}', _Entrega(entrega)),
+        ),
+    ];
+    final archivos = _archivos(context, folio, vigente, entregas);
+
+    if (enEscritorio(context)) {
+      return DetalleEnHoja(
+        titulo: folio,
+        estatus: [Etiqueta(estatus)],
+        acciones: [
+          if (faltaPrecio)
+            TextButton(
+              style: botonSinFondo,
+              onPressed: completar,
+              child: const Text('Completar precios'),
+            ),
+          if (sePuedeCancelar)
+            TextButton(
+              style: botonSinFondo.copyWith(
+                foregroundColor: const WidgetStatePropertyAll(rojo),
+              ),
+              onPressed: alCancelar,
+              child: const Text('Cancelar folio'),
+            ),
+        ],
+        datos: [
+          for (final (nombre, valor) in [
+            ('Empresa', cotizacion.empresa),
+            ('Obra', cotizacion.obra),
+            ('Contacto', cotizacion.contacto),
+            ('Teléfono', cotizacion.telefono),
+            ('Correo', cotizacion.correo),
+          ])
+            if (valor.isNotEmpty) (nombre, valor),
+        ],
+        secciones: [
+          (
+            titulo: 'Productos',
+            columnas: [
+              cantidades,
+              (nombre: 'Entregado', ancho: 112, dinero: false),
+              columnaDeDinero('Precio'),
+              columnaDeDinero('Importe'),
+            ],
+            renglones: [
+              for (final p in productos)
+                (
+                  nombre: p.nombre,
+                  bajo: p.bajo,
+                  celdas: [
+                    if (p.cantidad == null)
+                      null
+                    else
+                      Text(escribirNumero(p.cantidad), style: numeros),
+                    p.avance(enHoja: true),
+                    if (p.faltaPrecio)
+                      const Etiqueta('Falta precio')
+                    else if (p.precio case final precio?)
+                      Dinero(precio)
+                    else
+                      null,
+                    if (p.importe case final importe?)
+                      Dinero(importe, estilo: negrita)
+                    else
+                      null,
+                  ],
+                  tachado: p.cancelado,
+                  elegido: false,
+                  alTocar: null,
+                ),
+            ],
+          ),
+        ],
+        pie: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 110),
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: 24,
+                    runSpacing: 8,
+                    children: [
+                      if (deVersiones.isNotEmpty)
+                        Enlaces('Versiones', [
+                          for (final (nombre, _, enUso, ver) in deVersiones)
+                            Enlace(
+                              enUso ? '$nombre · En uso' : nombre,
+                              alTocar: ver,
+                            ),
+                        ]),
+                      if (deEntregas.isNotEmpty)
+                        Enlaces('Entregas', [
+                          for (final (nombre, detalle, ver) in deEntregas)
+                            Enlace('$nombre · $detalle', alTocar: ver),
+                        ]),
+                      Enlaces('Archivos', archivos),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            SumasEnHoja(cotizacion, utilidad: utilidad, alFinal: 16),
+          ],
+        ),
+      );
+    }
+    return ListaDeDetalle([
+      FichaCompacta(
+        titulo: cotizacion.empresa,
+        lineas: [cotizacion.obra],
+        bajo: [
+          cotizacion.contacto,
+          cotizacion.telefono,
+          cotizacion.correo,
+        ].where((dato) => dato.isNotEmpty).join(' · '),
+        estatus: [Etiqueta(estatus)],
+      ),
+      ListaCompacta(
+        cuantosProductos(productos.where((p) => p.bajo != 'Nota').length),
+        [
+          for (final p in productos)
+            RenglonCompacto(
+              p.nombre,
+              cantidad: p.cantidad == null ? '' : escribirNumero(p.cantidad),
+              marca: p.faltaPrecio
+                  ? Wrap(
+                      spacing: 8,
+                      children: [?p.avance(), faltaPrecioCompacto(context)],
+                    )
+                  : p.bajo != null
+                  ? Text(p.bajo!, style: Theme.of(context).textTheme.bodySmall)
+                  : p.avance(),
+              derecha: p.importe == null ? '' : pesos(p.importe!),
+              tachado: p.cancelado,
+            ),
+        ],
+        pie: SumasCompactas(cotizacion, utilidad: utilidad),
+      ),
+      if (faltaPrecio)
+        TextButton(
+          onPressed: completar,
+          child: const Text('Completar precios'),
+        ),
+      if (deVersiones.isNotEmpty)
+        SeccionDeDetalle('Versiones', [
+          for (final (nombre, detalle, enUso, ver) in deVersiones)
+            ListTile(
+              title: Text(nombre, style: negrita),
+              subtitle: Text(detalle),
+              trailing: enUso ? const Etiqueta('En uso') : null,
+              onTap: ver,
+            ),
+        ]),
+      if (deEntregas.isNotEmpty)
+        SeccionDeDetalle('Entregas', [
+          for (final (nombre, detalle, ver) in deEntregas)
+            ListTile(
+              title: Text(nombre, style: negrita),
+              subtitle: Text(detalle),
+              onTap: ver,
+            ),
+        ]),
+      SeccionDeDetalle('Archivos', archivos),
+      if (sePuedeCancelar)
+        TextButton(
+          style: botonDeCancelar,
+          onPressed: alCancelar,
+          child: const Text('Cancelar folio'),
+        ),
+    ]);
+  }
+
+  /// Lo cotizado, en su orden y con lo entregado de cada producto. Al final, lo que se entregó y
+  /// después se quitó de la cotización.
+  List<_Producto> _productos(Cotizacion cotizacion) {
+    final porUnir = _lista('productos').toList();
+    final productos = <_Producto>[];
+    for (final renglon in cotizacion.renglones) {
+      final iguales = porUnir.where(
+        (p) => !renglon.esNota && p['nombre'] == renglon.nombre,
+      );
+      // El mismo producto puede estar dos veces: primero el de la misma cantidad.
+      final suyo =
+          iguales.where((p) => p['pedido'] == renglon.cantidad).firstOrNull ??
+          iguales.firstOrNull;
+      porUnir.remove(suyo);
+      productos.add(_Producto(renglon, suyo));
+    }
+    return [...productos, for (final p in porUnir) _Producto(null, p)];
   }
 
   static String _resumen(Fila entrega) =>
@@ -661,6 +789,8 @@ class Detalle extends StatelessWidget {
       Future<Uint8List> Function() pedir,
     ) => ArchivoPdf(
       nombre: '$folio $nombre.pdf',
+      titulo: '$nombre.pdf',
+      enlace: enEscritorio(context) ? '$nombre.pdf' : null,
       detalle: detalle,
       pedir: pedir,
       enLista: true,
@@ -672,10 +802,7 @@ class Detalle extends StatelessWidget {
         (e) => e['id'] == guardado['entrega'],
       );
       final (nombre, detalle) = switch (guardado['tipo']) {
-        'cotizacion' => (
-          'Cotización',
-          'Versión ${guardado['version']} · $fecha',
-        ),
+        'cotizacion' => ('Cotización versión ${guardado['version']}', fecha),
         'comprobante' when entrega >= 0 => (
           'Comprobante ${entrega + 1}',
           _resumen(entregas[entrega]),
@@ -715,19 +842,78 @@ class Detalle extends StatelessWidget {
         })
           guardadoEnBase(guardado),
       if (porCrear case final estado?)
-        ListTile(
-          contentPadding: margenConBoton(context),
-          leading: const Icon(Icons.description_outlined, color: textoSuave),
-          title: Text('$folio Final.pdf', style: negrita),
-          subtitle: Text(estado),
-          trailing: IconButton(
-            tooltip: 'Actualizar',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _cambios.value++,
-          ),
-        ),
+        enEscritorio(context)
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Final.pdf · $estado',
+                    style: const TextStyle(color: textoSuave),
+                  ),
+                  SizedBox.square(
+                    dimension: 20,
+                    child: IconButton(
+                      tooltip: 'Actualizar',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      onPressed: () => _cambios.value++,
+                    ),
+                  ),
+                ],
+              )
+            : ListTile(
+                contentPadding: margenConBoton,
+                leading: const Icon(
+                  Icons.description_outlined,
+                  color: textoSuave,
+                ),
+                title: const Text('Final.pdf', style: negrita),
+                subtitle: Text(estado),
+                trailing: IconButton(
+                  tooltip: 'Actualizar',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => _cambios.value++,
+                ),
+              ),
     ];
   }
+}
+
+/// Un producto o una nota de la cotización ([renglon]) y lo que va de su entrega ([entrega]).
+class _Producto {
+  const _Producto(this.renglon, this.entrega);
+
+  final Renglon? renglon;
+  final Fila? entrega;
+
+  String get nombre => renglon?.nombre ?? entrega!['nombre'] as String;
+  double? get cantidad =>
+      renglon?.cantidad ??
+      switch (entrega?['pedido']) {
+        final num pedido when pedido > 0 => pedido.toDouble(),
+        _ => null,
+      };
+  double? get precio => renglon?.precio;
+  double? get importe => renglon?.partida.importe;
+  bool get faltaPrecio => entrega?['falta_precio'] == true;
+  bool get cancelado => entrega?['estatus'] == 'Cancelado';
+
+  String? get bajo => renglon?.esNota == true
+      ? 'Nota'
+      : renglon == null && entrega!['pedido'] == 0
+      ? 'Ya no está en la cotización'
+      : null;
+
+  Widget? avance({bool enHoja = false}) => switch (entrega) {
+    final p? => Avance(
+      pedido: p['pedido'] as num?,
+      entregado: p['entregado'] as num,
+      cancelado: p['cancelado'] as num? ?? 0,
+      estatus: p['estatus'] as String,
+      enHoja: enHoja,
+    ),
+    null => null,
+  };
 }
 
 class _Entrega extends StatelessWidget {
@@ -749,19 +935,14 @@ class _Entrega extends StatelessWidget {
           if (valor case final String valor when valor.isNotEmpty)
             Dato(nombre, valor),
       ]),
-      Tarjeta([
-        const Titulo('Productos'),
+      ListaCompacta('Productos entregados', [
         for (final producto in (entrega['productos'] as List).cast<Fila>())
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(child: Text(producto['nombre'] as String)),
-              if (producto['cantidad'] case final num cantidad)
-                Text(
-                  '${escribirNumero(cantidad.toDouble())} pzas',
-                  style: numeros,
-                ),
-            ],
+          RenglonCompacto(
+            producto['nombre'] as String,
+            derecha: switch (producto['cantidad']) {
+              final num cantidad => escribirNumero(cantidad.toDouble()),
+              _ => '',
+            },
           ),
       ]),
     ],

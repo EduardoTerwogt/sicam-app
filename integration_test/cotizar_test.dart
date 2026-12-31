@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/campos.dart';
 import 'package:sicam/menu.dart';
+import 'package:sicam/tabla.dart' show Segmentos;
 
 import 'apoyo.dart';
 
@@ -61,17 +62,17 @@ void main() {
     expect(find.text('Falta precio'), findsOneWidget);
     await _agregar(tester, 'entregar temprano', 'Usar como nota');
     await tester.scrollUntilVisible(
-      find.text('3. ENTREGAR TEMPRANO'),
+      find.text('ENTREGAR TEMPRANO'),
       100,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Nota'), findsOneWidget);
 
     // Quitar se puede deshacer.
-    await tocar(tester, find.byTooltip('Quitar').last);
-    expect(find.text('3. ENTREGAR TEMPRANO'), findsNothing);
+    await tocar(tester, find.text('Quitar'));
+    expect(find.text('ENTREGAR TEMPRANO'), findsNothing);
     await tocar(tester, find.text('Deshacer'));
-    expect(find.text('3. ENTREGAR TEMPRANO'), findsOneWidget);
+    expect(find.text('ENTREGAR TEMPRANO'), findsOneWidget);
     await tocar(tester, find.text('Siguiente'));
 
     // Total: 10% y el IVA usual del cliente, que se puede quitar.
@@ -90,15 +91,15 @@ void main() {
     await tocar(tester, find.text('Siguiente'));
     expect(find.text('CONSTRUCTORA EJEMPLO'), findsOneWidget);
     expect(find.text('OFICINAS'), findsOneWidget);
-    expect(find.text(r'10 pzas · $200.00'), findsOneWidget);
+    expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
     expect(find.text('ENTREGAR TEMPRANO'), findsOneWidget);
 
     // Al salir y volver sigue ahí, con sus listas; se puede empezar de nuevo.
     for (var i = 0; i < 4; i++) {
       await tocar(tester, find.byType(BackButton));
     }
-    await esperar(tester, find.text('Últimos folios'));
-    await tocar(tester, find.text('Nueva cotización'));
+    await esperar(tester, botonDeNueva);
+    await tocar(tester, botonDeNueva);
     await esperar(tester, _con('OFICINAS'));
     await tocar(tester, find.byTooltip('Empezar de nuevo'));
     expect(_escrito(tester, 'Obra'), '');
@@ -123,6 +124,14 @@ void main() {
     await _enter(tester); // Sin esperar la lista: no se pierde ni elige otra.
     await esperar(tester, _con('BODEGA 1'));
     expect(_escrito(tester, 'Contacto'), 'ARQ. MODELO');
+    // Con la empresa ya puesta, su lista sigue ofreciendo las demás, hacia abajo.
+    await tocar(tester, campo('Empresa'));
+    final otra = find.text('TALLER MODELO');
+    await esperar(tester, otra);
+    expect(
+      tester.getRect(otra).top,
+      greaterThan(tester.getRect(campo('Empresa')).bottom),
+    );
     // Este cliente no usa IVA.
     expect(find.text('El PDF dirá “No incluye IVA”'), findsOneWidget);
 
@@ -134,18 +143,24 @@ void main() {
     await _teclear(tester, '3');
     await _enter(tester);
     await _teclear(tester, '1,000.50');
-    expect(find.text(r'$3,001.50'), findsNWidgets(3));
+    expect(find.text('3,001.50'), findsNWidgets(3));
     await _enter(tester);
     await _escribir(tester, 'Agregar producto', 'llamar antes');
     await esperar(tester, find.text('Usar como nota'));
     await tocar(tester, find.text('Usar como nota'));
-    expect(find.text('LLAMAR ANTES'), findsOneWidget);
+    expect(find.textContaining('LLAMAR ANTES'), findsOneWidget);
 
     // Descuento en pesos.
-    await tocar(tester, find.text(r'$'));
+    await tocar(
+      tester,
+      find.descendant(
+        of: find.byWidgetPredicate((w) => w is Segmentos),
+        matching: find.text(r'$'),
+      ),
+    );
     await tester.enterText(_numero('Monto de descuento'), '1.50');
     await tester.pump();
-    expect(find.text(r'$3,000.00'), findsOneWidget);
+    expect(find.text('3,000.00'), findsOneWidget);
 
     await tocar(tester, find.text('Empezar de nuevo'));
     expect(find.text('PALA CUADRADA'), findsNothing);
@@ -170,17 +185,18 @@ void main() {
     expect(find.text('1 producto sin precio'), findsNothing);
 
     // Una sección debajo de otra, del mismo ancho, y el nombre se lee completo.
-    final [datos, partidas, totales] = [
-      for (final seccion in ['Datos', 'Partidas', 'Totales'])
+    final [datos, partidas] = [
+      for (final deLaSeccion in [campo('Empresa'), campo('Agregar producto')])
         tester.getRect(
-          find
-              .ancestor(of: find.text(seccion), matching: find.byType(Card))
-              .first,
+          find.ancestor(of: deLaSeccion, matching: find.byType(Card)).first,
         ),
     ];
     expect(datos.bottom, lessThan(partidas.top));
-    expect(partidas.bottom, lessThan(totales.top));
-    expect({datos.width, partidas.width, totales.width}, hasLength(1));
+    expect(datos.width, partidas.width);
+    expect(
+      tester.getRect(find.text(largo)).bottom,
+      lessThan(tester.getRect(find.text('Total')).top),
+    );
     final nombre = tester.renderObject<RenderParagraph>(find.text(largo));
     expect(nombre.didExceedMaxLines, isFalse);
     expect(nombre.text.style!.fontWeight, FontWeight.w400);
@@ -188,18 +204,18 @@ void main() {
     await tocar(tester, find.text('%'));
     await tester.enterText(_numero('Porcentaje de descuento'), '10');
     await tester.pumpAndSettle();
-    expect(find.text(r'$365.40'), findsOneWidget);
+    expect(find.text('365.40'), findsOneWidget);
 
     await tester.binding.setSurfaceSize(celular);
     await tester.pumpAndSettle();
     expect(find.byType(Menu), findsNothing);
     expect(_escrito(tester, 'Contacto'), 'ING. PRUEBA');
     await tocar(tester, find.text('Productos'));
-    expect(find.text('1. $largo'), findsOneWidget);
+    expect(find.text(largo), findsOneWidget);
     expect(find.text(r'$365.40'), findsOneWidget);
     await tester.binding.setSurfaceSize(escritorio);
     await tester.pumpAndSettle();
-    expect(find.text(r'$365.40'), findsOneWidget);
+    expect(find.text('365.40'), findsOneWidget);
     await tocar(tester, find.text('Empezar de nuevo'));
     await tocar(tester, enMenu('Inicio'));
   });
@@ -208,7 +224,7 @@ void main() {
 /// Deja la app en Inicio para la prueba que sigue.
 Future<void> _salirSinNada(WidgetTester tester) async {
   await tocar(tester, find.byType(BackButton));
-  await esperar(tester, find.text('Últimos folios'));
+  await esperar(tester, botonDeNueva);
 }
 
 /// Un campo con ese dato escrito.

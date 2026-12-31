@@ -60,7 +60,8 @@ void main() {
                     alTocar: (clave) => cambiar(() => elegida = clave),
                     columnas: [
                       columna('Equipo', 4, alReducir: true),
-                      columna('Empresa y obra', 5),
+                      columna('Empresa', 4),
+                      columna('Obra', 4),
                       columna('Vence', 3, alReducir: true),
                     ],
                     filas: [

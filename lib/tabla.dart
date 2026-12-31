@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'campo.dart' show asterisco;
+import 'cotizador/calculos.dart' show cifra;
 import 'estilo.dart';
 
 /// Una tarjeta con su encabezado: un título, o los filtros de una tabla.
@@ -27,8 +28,8 @@ class TarjetaConCabecera extends StatelessWidget {
       children: [
         if (titulo != null || cabecera != null)
           Container(
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             decoration: const BoxDecoration(
               border: Border(bottom: BorderSide(color: linea)),
             ),
@@ -53,7 +54,7 @@ class TarjetaConCabecera extends StatelessWidget {
 }
 
 /// Una tabla de escritorio a todo lo ancho. Con [detalle], se reduce y el detalle ocupa la
-/// mayor parte. En una ventana angosta queda solo uno de los dos.
+/// mayor parte. Si no caben juntos queda solo uno de los dos.
 class ConDetalle extends StatelessWidget {
   const ConDetalle({
     super.key,
@@ -72,6 +73,7 @@ class ConDetalle extends StatelessWidget {
   Widget build(BuildContext context) {
     final escritorio = enEscritorio(context);
     final detalle = this.detalle;
+    final juntos = MediaQuery.sizeOf(context).width >= 1200;
     return PopScope(
       // En una ventana angosta, regresar cierra el detalle.
       canPop: escritorio || detalle == null,
@@ -79,13 +81,9 @@ class ConDetalle extends StatelessWidget {
         if (!salio) alCerrar();
       },
       child: Padding(
-        padding: EdgeInsets.all(
-          escritorio
-              ? 24
-              : detalle == null
-              ? 0
-              : 16,
-        ),
+        padding: escritorio
+            ? margenDeEscritorio
+            : EdgeInsets.all(detalle == null ? 0 : 16),
         child: LayoutBuilder(
           builder: (context, espacio) => Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -93,13 +91,9 @@ class ConDetalle extends StatelessWidget {
               // Sin lugar para los dos, la tabla se oculta pero sigue ahí: al cerrar no se vuelve
               // a pedir.
               Offstage(
-                offstage: !escritorio && detalle != null,
+                offstage: !juntos && detalle != null,
                 child: SizedBox(
-                  width: detalle == null || !escritorio
-                      ? espacio.maxWidth
-                      : MediaQuery.sizeOf(context).width >= 1200
-                      ? 320
-                      : 300,
+                  width: detalle == null || !juntos ? espacio.maxWidth : 288,
                   child: tabla,
                 ),
               ),
@@ -107,7 +101,7 @@ class ConDetalle extends StatelessWidget {
                 Expanded(
                   key: const ValueKey('detalle'),
                   child: Padding(
-                    padding: EdgeInsets.only(left: escritorio ? 16 : 0),
+                    padding: EdgeInsets.only(left: juntos ? 10 : 0),
                     child: AlLado(
                       alCerrar,
                       child: _Abrir(key: detalle.key, child: detalle),
@@ -192,8 +186,9 @@ class ListaDeDetalle extends StatelessWidget {
   );
 }
 
-/// [ancho] es su parte del renglón; reducida, la tabla solo deja las de [alReducir].
-typedef Columna = ({String nombre, int ancho, bool alReducir, bool derecha});
+/// [ancho] es su parte del renglón; reducida, la tabla solo deja las de [alReducir]. La de
+/// [dinero] mide siempre lo mismo.
+typedef Columna = ({String nombre, int ancho, bool alReducir, bool dinero});
 
 /// Un renglón de [Tabla]. Reducida, solo quedan título, empresa y estatus.
 typedef FilaDeTabla = ({
@@ -208,12 +203,15 @@ typedef FilaDeTabla = ({
   Widget? ultimo,
 });
 
+/// Lo que rodea el contenido de un módulo.
+const margenDeEscritorio = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
+
 Columna columna(
   String nombre,
   int ancho, {
   bool alReducir = false,
-  bool derecha = false,
-}) => (nombre: nombre, ancho: ancho, alReducir: alReducir, derecha: derecha);
+  bool dinero = false,
+}) => (nombre: nombre, ancho: ancho, alReducir: alReducir, dinero: dinero);
 
 class Tabla extends StatefulWidget {
   const Tabla({
@@ -284,14 +282,16 @@ class _TablaState extends State<Tabla> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _renglon(
-          alto: 40,
+          alto: 32,
           celdas: [
             for (final c in widget.columnas)
               if (!_reducida || c.alReducir)
                 Text(
                   c.nombre,
                   style: chica,
-                  textAlign: c.derecha ? TextAlign.right : null,
+                  textAlign: c.dinero || _reducida && c != widget.columnas.first
+                      ? TextAlign.right
+                      : null,
                 ),
           ],
         ),
@@ -307,55 +307,69 @@ class _TablaState extends State<Tabla> {
                     padding: const EdgeInsets.all(16),
                     child: Text(widget.pie!, style: chica),
                   )
-                : _fila(context, widget.filas[i]),
+                : _fila(context, widget.filas[i], par: i.isOdd),
           ),
         ),
       ],
     );
   }
 
-  Widget _fila(BuildContext context, FilaDeTabla fila) {
+  Widget _fila(BuildContext context, FilaDeTabla fila, {required bool par}) {
     final chica = Theme.of(context).textTheme.bodySmall;
     final abierta = fila.clave == widget.elegida;
-    Widget conSub(Widget arriba, String? abajo) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        arriba,
-        if (abajo != null)
-          Text(
-            abajo,
-            style: chica,
-            maxLines: _reducida ? 1 : null,
-            overflow: _reducida ? TextOverflow.ellipsis : null,
-          ),
-      ],
-    );
     final titulo = Text(
       fila.titulo,
       style: widget.deProductos ? null : negrita,
     );
-    final estatus = Wrap(spacing: 4, runSpacing: 4, children: fila.estatus);
+    Widget estatus(WrapAlignment lado) => Wrap(
+      alignment: lado,
+      spacing: 4,
+      runSpacing: 4,
+      children: fila.estatus,
+    );
     return Semantics(
       key: fila.clave == _vista ? _renglonVisto : null,
       button: true,
       selected: abierta,
       expanded: abierta,
       child: Material(
-        color: abierta ? elegido : Colors.white,
+        color: abierta
+            ? abierto
+            : par
+            ? folioPar
+            : Colors.white,
         child: InkWell(
-          hoverColor: const Color(0xFFF6F9FB),
+          hoverColor: abierta ? abierto : alPasar,
           onTap: () => widget.alTocar(fila.clave),
           child: _renglon(
-            alto: 56,
+            alto: 36,
             celdas: _reducida
-                ? [conSub(titulo, fila.empresa), estatus]
+                ? [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        titulo,
+                        Text(
+                          fila.empresa,
+                          style: chica,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                    estatus(WrapAlignment.end),
+                  ]
                 : [
                     titulo,
                     if (fila.fecha case final fecha?)
                       Text(fecha, style: const TextStyle(color: textoSuave)),
-                    conSub(Text(fila.empresa), fila.obra),
-                    estatus,
+                    Text(fila.empresa),
+                    Text(
+                      fila.obra ?? '',
+                      style: const TextStyle(color: textoSuave),
+                    ),
+                    estatus(WrapAlignment.start),
                     ?fila.ultimo,
                   ],
           ),
@@ -368,23 +382,586 @@ class _TablaState extends State<Tabla> {
       Container(
         constraints: BoxConstraints(minHeight: alto),
         padding: EdgeInsets.symmetric(
-          horizontal: _reducida ? 16 : 20,
-          vertical: 8,
+          horizontal: _reducida ? 12 : 16,
+          vertical: 5,
         ),
         decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: linea)),
         ),
         child: Row(
-          spacing: 16,
+          spacing: _reducida ? 8 : 16,
           children: [
             for (final (i, celda) in celdas.indexed)
-              Expanded(
-                flex: _reducida ? 1 : widget.columnas[i].ancho,
-                child: celda,
-              ),
+              if (_reducida && i > 0)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 148),
+                  child: celda,
+                )
+              else if (!_reducida && widget.columnas[i].dinero)
+                SizedBox(width: anchoDeDinero, child: celda)
+              else
+                Expanded(
+                  flex: _reducida ? 1 : widget.columnas[i].ancho,
+                  child: celda,
+                ),
           ],
         ),
       );
+}
+
+const anchoDeDinero = 124.0;
+
+/// Un importe en una columna: el signo a la izquierda y la cifra a la derecha.
+class Dinero extends StatelessWidget {
+  const Dinero(this.importe, {super.key, this.estilo});
+
+  final double importe;
+  final TextStyle? estilo;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 24),
+    child: Row(
+      spacing: 4,
+      children: [
+        Text(
+          importe < 0 ? r'−$' : r'$',
+          style: const TextStyle(color: textoSuave),
+        ),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(cifra(importe.abs()), style: numeros.merge(estilo)),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Una columna de una [Hoja], además de la del producto. Las de [dinero] van a la derecha y
+/// las demás, al centro.
+typedef ColumnaDeHoja = ({String nombre, double ancho, bool dinero});
+
+const ColumnaDeHoja cantidades = (nombre: 'Cantidad', ancho: 96, dinero: false);
+ColumnaDeHoja columnaDeDinero(String nombre) =>
+    (nombre: nombre, ancho: anchoDeDinero, dinero: true);
+
+/// Un renglón de una [Hoja]. [bajo] aclara algo del producto.
+typedef RenglonDeHoja = ({
+  String nombre,
+  String? bajo,
+  List<Widget?> celdas,
+  bool tachado,
+  bool elegido,
+  VoidCallback? alTocar,
+});
+
+typedef SeccionDeHoja = ({
+  String titulo,
+  List<ColumnaDeHoja> columnas,
+  List<RenglonDeHoja> renglones,
+});
+
+/// El encabezado de los productos en escritorio, o uno de sus renglones: así miden lo mismo.
+class FilaDeHoja extends StatelessWidget {
+  const FilaDeHoja({
+    super.key,
+    this.numero,
+    required this.columnas,
+    required this.producto,
+    required this.celdas,
+    this.color,
+    this.alTocar,
+  });
+
+  /// Nulo en el encabezado.
+  final int? numero;
+  final List<ColumnaDeHoja> columnas;
+  final Widget producto;
+  final List<Widget?> celdas;
+  final Color? color;
+  final VoidCallback? alTocar;
+
+  /// El encabezado con los nombres de las columnas.
+  FilaDeHoja.encabezado(this.columnas, this.producto, {super.key})
+    : numero = null,
+      celdas = [for (final c in columnas) Text(c.nombre)],
+      color = Colors.white,
+      alTocar = null;
+
+  @override
+  Widget build(BuildContext context) {
+    final numero = this.numero;
+    final chica = Theme.of(context).textTheme.bodySmall!;
+    final fila = Container(
+      constraints: BoxConstraints(minHeight: numero == null ? 32 : 22),
+      padding: const EdgeInsets.only(right: 16),
+      decoration: numero == null
+          ? const BoxDecoration(
+              border: Border.symmetric(horizontal: BorderSide(color: linea)),
+            )
+          : null,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            child: Text(
+              numero == null ? '#' : '$numero',
+              textAlign: TextAlign.center,
+              style: numero == null
+                  ? chica
+                  : numeros.copyWith(color: textoSuave),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: producto,
+            ),
+          ),
+          for (final (i, columna) in columnas.indexed)
+            SizedBox(
+              width: columna.ancho,
+              child: Align(
+                alignment: columna.dinero
+                    ? Alignment.centerRight
+                    : Alignment.center,
+                heightFactor: 1,
+                child: celdas[i],
+              ),
+            ),
+        ],
+      ),
+    );
+    return Material(
+      color:
+          color ??
+          (numero != null && numero.isEven ? renglonPar : Colors.white),
+      child: numero == null
+          ? DefaultTextStyle.merge(style: chica, child: fila)
+          : alTocar == null
+          ? fila
+          : InkWell(hoverColor: alPasar, onTap: alTocar, child: fila),
+    );
+  }
+}
+
+/// "Productos 30", para el encabezado de una lista.
+class TituloConCuenta extends StatelessWidget {
+  const TituloConCuenta(this.titulo, this.cuantos, {super.key});
+
+  final String titulo;
+  final int cuantos;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      text: titulo,
+      children: [
+        TextSpan(
+          text: ' $cuantos',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    ),
+    style: Theme.of(context).textTheme.titleMedium,
+  );
+}
+
+/// El detalle de un folio en escritorio: una sola tarjeta de todo el alto, con sus datos
+/// arriba, los productos al centro y lo demás abajo.
+class DetalleEnHoja extends StatelessWidget {
+  const DetalleEnHoja({
+    super.key,
+    required this.titulo,
+    this.estatus = const [],
+    this.acciones = const [],
+    required this.datos,
+    required this.secciones,
+    this.pie,
+  });
+
+  final String titulo;
+  final List<Widget> estatus;
+  final List<Widget> acciones;
+
+  /// Nombre y valor.
+  final List<(String, String)> datos;
+  final List<SeccionDeHoja> secciones;
+  final Widget? pie;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: AlLado.de(context) == null ? margenDeEscritorio : EdgeInsets.zero,
+    child: Card(
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, espacio) {
+          // En una ventana baja todo se desplaza junto: si no, no quedaría lugar para productos.
+          final junto = espacio.maxHeight < 420;
+          final arriba = _cabecera(context);
+          final abajo = pie == null
+              ? null
+              : Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 0, 10),
+                  decoration: const BoxDecoration(
+                    border: Border(top: BorderSide(color: linea)),
+                  ),
+                  child: pie,
+                );
+          return Column(
+            children: [
+              if (!junto) arriba,
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
+                    if (junto) SliverToBoxAdapter(child: arriba),
+                    for (final seccion in secciones) _seccion(seccion),
+                    if (junto && abajo != null)
+                      SliverToBoxAdapter(child: abajo),
+                  ],
+                ),
+              ),
+              if (!junto) ?abajo,
+            ],
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _seccion(SeccionDeHoja seccion) => SliverMainAxisGroup(
+    slivers: [
+      PinnedHeaderSliver(
+        child: FilaDeHoja.encabezado(
+          seccion.columnas,
+          TituloConCuenta(seccion.titulo, seccion.renglones.length),
+        ),
+      ),
+      SliverList.builder(
+        itemCount: seccion.renglones.length,
+        itemBuilder: (context, i) {
+          final renglon = seccion.renglones[i];
+          return FilaDeHoja(
+            numero: i + 1,
+            columnas: seccion.columnas,
+            color: renglon.elegido ? abierto : null,
+            alTocar: renglon.alTocar,
+            producto: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(renglon.nombre, style: renglon.tachado ? tachado : null),
+                if (renglon.bajo case final bajo?)
+                  Text(bajo, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+            celdas: renglon.celdas,
+          );
+        },
+      ),
+    ],
+  );
+
+  Widget _cabecera(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 8, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Row(
+          spacing: 10,
+          children: [
+            Text(titulo, style: Theme.of(context).textTheme.titleMedium),
+            Expanded(child: Wrap(spacing: 4, runSpacing: 4, children: estatus)),
+            ...acciones,
+            const BotonDeCerrar(),
+          ],
+        ),
+        Wrap(
+          spacing: 24,
+          runSpacing: 6,
+          children: [
+            for (final (nombre, valor) in datos)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(nombre, style: Theme.of(context).textTheme.bodySmall),
+                  Text(valor, style: numeros),
+                ],
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// Al pie de un detalle de escritorio: un título y sus enlaces.
+class Enlaces extends StatelessWidget {
+  const Enlaces(this.titulo, this.enlaces, {super.key});
+
+  final String titulo;
+  final List<Widget> enlaces;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(titulo, style: Theme.of(context).textTheme.bodySmall),
+      ...enlaces,
+    ],
+  );
+}
+
+class Enlace extends StatelessWidget {
+  const Enlace(this.texto, {super.key, required this.alTocar, this.color});
+
+  final String texto;
+  final VoidCallback? alTocar;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: alTocar,
+      child: Text(texto, style: TextStyle(color: color ?? acento)),
+    ),
+  );
+}
+
+/// La letra de las listas compactas del celular.
+const letraCompacta = TextStyle(fontSize: 14, height: 20 / 14);
+
+const tachado = TextStyle(
+  color: Color(0xFF6B7885),
+  decoration: TextDecoration.lineThrough,
+);
+
+/// Los productos en el celular: uno por renglón, para ver muchos sin desplazarse.
+class ListaCompacta extends StatelessWidget {
+  const ListaCompacta(
+    this.titulo,
+    this.renglones, {
+    super.key,
+    this.alEditar,
+    this.pie,
+  });
+
+  final String titulo;
+  final List<RenglonCompacto> renglones;
+  final VoidCallback? alEditar;
+  final Widget? pie;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: DefaultTextStyle.merge(
+      style: letraCompacta,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+              child: Row(
+                children: [
+                  Expanded(child: Text(titulo, style: negrita)),
+                  if (alEditar case final editar?) _Editar(editar),
+                ],
+              ),
+            ),
+            for (final (i, renglon) in renglones.indexed)
+              Material(
+                color: i.isOdd ? folioPar : Colors.white,
+                child: renglon,
+              ),
+            if (pie case final pie?)
+              Container(
+                margin: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                padding: const EdgeInsets.only(top: 6),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: linea)),
+                ),
+                child: pie,
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// El nombre va en una línea; al tocarlo se lee completo, salvo que [alTocar] haga otra cosa.
+class RenglonCompacto extends StatefulWidget {
+  const RenglonCompacto(
+    this.nombre, {
+    super.key,
+    this.cantidad,
+    this.marca,
+    this.derecha,
+    this.tachado = false,
+    this.alTocar,
+  });
+
+  final String nombre;
+
+  /// A la izquierda. Vacía conserva su lugar.
+  final String? cantidad;
+  final Widget? marca;
+  final String? derecha;
+  final bool tachado;
+  final VoidCallback? alTocar;
+
+  @override
+  State<RenglonCompacto> createState() => _RenglonCompactoState();
+}
+
+class _RenglonCompactoState extends State<RenglonCompacto> {
+  bool _completo = false;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: widget.alTocar ?? () => setState(() => _completo = !_completo),
+    child: Container(
+      constraints: BoxConstraints(minHeight: widget.alTocar == null ? 26 : 40),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      child: Row(
+        spacing: 8,
+        children: [
+          if (widget.cantidad case final cantidad?)
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 26),
+              child: Text(
+                cantidad,
+                textAlign: TextAlign.right,
+                style: numeros.copyWith(color: textoSuave),
+              ),
+            ),
+          Expanded(
+            child: Text(
+              widget.nombre,
+              style: widget.tachado ? tachado : null,
+              maxLines: _completo ? null : 1,
+              overflow: _completo ? null : TextOverflow.ellipsis,
+            ),
+          ),
+          if (widget.marca != null || widget.derecha != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.5,
+              ),
+              // Si no caben en un renglón, van uno debajo del otro.
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  ?widget.marca,
+                  if (widget.derecha case final derecha?)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(derecha, style: numeros),
+                    ),
+                ],
+              ),
+            ),
+          if (widget.alTocar != null)
+            const Icon(Icons.chevron_right, size: 20, color: acento),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Editar extends StatelessWidget {
+  const _Editar(this.alTocar);
+
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    style: botonSinFondo.copyWith(
+      minimumSize: const WidgetStatePropertyAll(Size(44, 28)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.only(left: 12)),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: alTocar,
+    child: const Text('Editar'),
+  );
+}
+
+/// De quién es, en el celular: la empresa, su obra y lo que haga falta.
+class FichaCompacta extends StatelessWidget {
+  const FichaCompacta({
+    super.key,
+    required this.titulo,
+    this.lineas = const [],
+    this.bajo = '',
+    this.estatus = const [],
+    this.datos = const [],
+    this.alEditar,
+    this.contenido,
+  });
+
+  final String titulo;
+  final List<String> lineas;
+  final String bajo;
+  final List<Widget> estatus;
+  final List<(String, String)> datos;
+  final VoidCallback? alEditar;
+  final Widget? contenido;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: DefaultTextStyle.merge(
+      style: letraCompacta,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(titulo, style: negrita),
+                      for (final linea in lineas)
+                        if (linea.isNotEmpty) Text(linea),
+                      if (bajo.isNotEmpty)
+                        Text(
+                          bajo,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+                if (estatus.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: 4,
+                    children: estatus,
+                  ),
+                if (alEditar case final editar?) _Editar(editar),
+                const BotonDeCerrar(),
+              ],
+            ),
+            for (final (nombre, valor) in datos) Dato(nombre, valor),
+            ?contenido,
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Reparte [children] en columnas iguales de al menos [minimo], las que quepan.
@@ -505,7 +1082,7 @@ class Tarjeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: EdgeInsets.all(enEscritorio(context) ? 20 : 16),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -522,15 +1099,17 @@ class Dato extends StatelessWidget {
   final String valor;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 12,
-    children: [
-      Text(nombre, style: const TextStyle(color: textoSuave)),
-      Expanded(
-        child: Text(valor, textAlign: TextAlign.right, style: numeros),
-      ),
-    ],
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    // Si no caben en un renglón, el valor baja al siguiente.
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 12,
+      children: [
+        Text(nombre, style: const TextStyle(color: textoSuave)),
+        Text(valor, style: numeros),
+      ],
+    ),
   );
 }
 
@@ -568,6 +1147,28 @@ class Renglones extends StatelessWidget {
   );
 }
 
+/// Al final de un renglón del celular: sus etiquetas y la flecha de que se abre.
+class AlFinal extends StatelessWidget {
+  const AlFinal(this.etiquetas, {super.key});
+
+  final List<Widget> etiquetas;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 4,
+    children: [
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 3,
+        children: etiquetas,
+      ),
+      const Icon(Icons.chevron_right, color: acento),
+    ],
+  );
+}
+
 /// Lo que se ve en una lista sin nada.
 class Vacio extends StatelessWidget {
   const Vacio(this.texto, {super.key});
@@ -599,7 +1200,7 @@ class SeccionDeDetalle extends StatelessWidget {
       children: [
         Padding(
           padding: enEscritorio(context)
-              ? const EdgeInsets.fromLTRB(20, 16, 20, 8)
+              ? const EdgeInsets.fromLTRB(16, 12, 16, 6)
               : const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Text(titulo, style: Theme.of(context).textTheme.titleMedium),
         ),
@@ -660,7 +1261,7 @@ class Segmentos<T> extends StatelessWidget {
               child: _segmento(
                 nombre,
                 activo: valor == elegida,
-                alto: escritorio ? 32 : 44,
+                alto: escritorio ? 26 : 44,
                 letra: escritorio && !chica
                     ? letra.bodyMedium!
                     : letra.bodySmall!,

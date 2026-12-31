@@ -54,7 +54,7 @@ void main() {
     tester,
   ) async {
     await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Últimos folios'));
+    await esperar(tester, botonDeNueva);
     // El mismo cliente y producto nuevos en todas: tampoco se repiten.
     final datos = {
       'empresa': {'nombre': 'EMPRESA SIMULTÁNEA'},

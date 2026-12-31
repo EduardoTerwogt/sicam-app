@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
+import 'package:sicam/cotizador/cotizar.dart' show Piezas;
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/entrega.dart';
 import 'package:sicam/entregas/registrar.dart';
@@ -39,10 +40,8 @@ void main() {
     expect(fechaYHora(DateTime(2027, 1, 8, 9, 5)), '08-ene-27, 09:05');
   });
 
-  test('ENT-2: entregar todo toma lo pendiente, con o sin cantidad', () {
-    final entrega = Entrega()
-      ..entregarTodo(_folio({'pala': 4, 'flete': null, 'disco': 0}));
-    expect(entrega.piezas, {'pala': 4, 'flete': null});
+  test('ENT-2: pide al menos un producto y cuántas piezas', () {
+    final entrega = Entrega()..piezas.addAll({'pala': 4, 'flete': null});
     expect(entrega.faltaProductos, isNull);
     expect(Entrega().faltaProductos, 'Elige al menos un producto');
     entrega.piezas['pala'] = 0;
@@ -262,7 +261,10 @@ void main() {
         find.text('Cambió lo pendiente. Revisa los productos.'),
         findsOneWidget,
       );
-      expect(find.text('Completo'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is Piezas && w.valor == 2),
+        findsOneWidget,
+      );
 
       servidor = {'huella': 'x', 'folios': <Object>[]};
       await copia.actualizar();

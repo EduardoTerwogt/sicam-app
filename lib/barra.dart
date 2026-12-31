@@ -29,7 +29,7 @@ AppBar barra(
   final escritorio = enEscritorio(context);
   return AppBar(
     automaticallyImplyLeading: usuario == null,
-    titleSpacing: usuario == null ? null : 24,
+    titleSpacing: usuario == null ? null : 16,
     title: Text(titulo),
     actions: [
       for (final accion in [...acciones, ?usuario])
@@ -44,7 +44,7 @@ AppBar barra(
             ),
           ),
         ),
-      SizedBox(width: escritorio ? 24 : 4),
+      SizedBox(width: escritorio ? 16 : 4),
     ],
   );
 }

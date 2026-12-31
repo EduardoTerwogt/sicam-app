@@ -62,7 +62,8 @@ class _MaquinariaState extends State<Maquinaria> {
       child: Tabla(
         columnas: [
           columna('Equipo', 4, alReducir: true),
-          columna('Empresa y obra', 5),
+          columna('Empresa', 4),
+          columna('Obra', 4),
           columna('Vence', 3, alReducir: true),
           columna('Estatus', 3),
         ],
@@ -92,19 +93,8 @@ class _MaquinariaState extends State<Maquinaria> {
     for (final r in rentas)
       ListTile(
         title: Text(r.equipo),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 6,
-          children: [
-            Text('${r.empresa} · ${r.folio}'),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [_Restan(r), Etiqueta(r.estatus)],
-            ),
-          ],
-        ),
-        trailing: const Icon(Icons.chevron_right, color: acento),
+        subtitle: Text('${r.empresa} · ${r.folio} · ${r.estatus}'),
+        trailing: AlFinal([_Restan(r)]),
         onTap: () => _abrir(r.partida),
       ),
   ]);

@@ -35,6 +35,14 @@ class Costos extends StatelessWidget {
       },
     ),
     detalle: (f) => _Detalle(copia, f),
+    tarjeta: (context, f) => ListaCompacta('${f.folio} · ${f.empresa}', [
+      for (final p in f.sinCosto)
+        RenglonCompacto(
+          p.descripcion,
+          cantidad: escribirNumero(_entregadas(p)?.toDouble()),
+          alTocar: () => _abrirCaptura(Navigator.of(context), copia, f, p),
+        ),
+    ]),
     vacio: const Vacio('Sin pendientes'),
   );
 }
@@ -48,8 +56,8 @@ String _piezas(Partida p) => switch (_entregadas(p)) {
   final n => '${escribirNumero(n.toDouble())} piezas',
 };
 
-/// Los productos del folio. Al tocar uno se captura su costo: aquí mismo si está junto a la
-/// tabla, y en otra pantalla en el celular.
+/// Los productos del folio, junto a la tabla de escritorio. Al tocar uno se captura su costo ahí
+/// mismo.
 class _Detalle extends StatefulWidget {
   const _Detalle(this.copia, this.folio);
 
@@ -65,53 +73,71 @@ class _DetalleState extends State<_Detalle> {
 
   @override
   Widget build(BuildContext context) {
-    final Folio(:sinCosto, :empresa, :folio) = widget.folio;
-    final aqui = AlLado.de(context) != null;
+    final Folio(:sinCosto, :empresa, :obra, :folio) = widget.folio;
     // El primero se queda elegido: si llega otro, no cambia lo que se está capturando.
-    if (aqui) _elegido ??= sinCosto.first.id;
-    final elegido = !aqui
-        ? null
-        : sinCosto.where((p) => p.id == _elegido).firstOrNull;
-    return ListaDeDetalle([
-      Ficha(titulo: empresa, bajo: folio),
-      Reticula(
-        minimo: 280,
-        children: [
-          SeccionDeDetalle('Entregados sin costo', [
-            for (final p in sinCosto)
-              ListTile(
-                title: Text(p.descripcion),
-                subtitle: Text(_piezas(p)),
-                trailing: aqui
-                    ? null
-                    : const Icon(Icons.chevron_right, color: acento),
-                selected: p.id == elegido?.id,
-                onTap: () => aqui
-                    ? setState(() => _elegido = p.id)
-                    : _abrirCaptura(
-                        Navigator.of(context),
-                        widget.copia,
-                        widget.folio,
-                        p,
-                      ),
+    _elegido ??= sinCosto.first.id;
+    final elegido = sinCosto.where((p) => p.id == _elegido).firstOrNull;
+    final captura = elegido == null
+        ? const Text('Ese costo ya se registró. Elige otro producto.')
+        : _Captura(
+            key: ValueKey(elegido.id),
+            widget.copia,
+            widget.folio,
+            elegido,
+            // Sigue el próximo.
+            alGuardar: () {
+              if (mounted) setState(() => _elegido = null);
+            },
+          );
+    if (!enEscritorio(context)) {
+      return ListaDeDetalle([
+        FichaCompacta(titulo: empresa, lineas: [obra ?? ''], bajo: folio),
+        ListaCompacta('Sin costo', [
+          for (final p in sinCosto)
+            RenglonCompacto(
+              p.descripcion,
+              cantidad: escribirNumero(_entregadas(p)?.toDouble()),
+              alTocar: () => setState(() => _elegido = p.id),
+            ),
+        ]),
+        captura,
+      ]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Expanded(
+          child: DetalleEnHoja(
+            titulo: folio,
+            datos: [('Empresa', empresa), if (obra != null) ('Obra', obra)],
+            secciones: [
+              (
+                titulo: 'Sin costo',
+                columnas: const [(nombre: 'Piezas', ancho: 96, dinero: false)],
+                renglones: [
+                  for (final p in sinCosto)
+                    (
+                      nombre: p.descripcion,
+                      bajo: null,
+                      celdas: [
+                        Text(
+                          escribirNumero(_entregadas(p)?.toDouble()),
+                          style: numeros,
+                        ),
+                      ],
+                      tachado: false,
+                      elegido: p.id == elegido?.id,
+                      alTocar: () => setState(() => _elegido = p.id),
+                    ),
+                ],
               ),
-          ]),
-          if (elegido != null)
-            _Captura(
-              key: ValueKey(elegido.id),
-              widget.copia,
-              widget.folio,
-              elegido,
-              // Sigue el próximo.
-              alGuardar: () {
-                if (mounted) setState(() => _elegido = null);
-              },
-            )
-          else if (aqui)
-            const Text('Ese costo ya se registró. Elige otro producto.'),
-        ],
-      ),
-    ]);
+            ],
+          ),
+        ),
+        SizedBox(width: 250, child: SingleChildScrollView(child: captura)),
+      ],
+    );
   }
 }
 

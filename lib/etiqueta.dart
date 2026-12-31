@@ -31,13 +31,13 @@ class Etiqueta extends StatelessWidget {
           _ => _gris,
         };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
         color: claro,
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
-        estatus,
+        estatus == 'En parte' ? 'Parcial' : estatus,
         style: Theme.of(context).textTheme.bodySmall
             ?.merge(negrita)
             .copyWith(color: oscuro),

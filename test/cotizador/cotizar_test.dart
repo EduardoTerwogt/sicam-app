@@ -244,6 +244,7 @@ void main() {
   ) async {
     await _abrir(tester, _celular, borrador: _llena(precio: 129.3103448275862));
     await _tocar(tester, find.text('Productos'));
+    await _tocar(tester, find.text('CEMENTO'));
     final precio = find
         .descendant(
           of: find.byWidgetPredicate(
@@ -257,6 +258,31 @@ void main() {
       tester.widget<EditableText>(precio).controller.text,
       '129.310344827586',
     );
+  });
+
+  testWidgets('COT-2: en escritorio se ven 20 partidas o más sin bajar', (
+    tester,
+  ) async {
+    final larga = _llena()..renglones.clear();
+    for (var i = 1; i <= 30; i++) {
+      larga.agregar(Renglon(nombre: 'PRODUCTO $i', cantidad: 1, precio: 1));
+    }
+    await _abrir(tester, const Size(1470, 850), borrador: larga);
+    expect(find.text('PRODUCTO 1').hitTestable(), findsOneWidget);
+    expect(find.text('PRODUCTO 20').hitTestable(), findsOneWidget);
+    // Los totales siguen a la vista, y las demás están al bajar.
+    expect(find.text('Total').hitTestable(), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('PRODUCTO 30'),
+      100,
+      scrollable: find
+          .ancestor(
+            of: find.text('PRODUCTO 1'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('PRODUCTO 30').hitTestable(), findsOneWidget);
   });
 
   testWidgets('COT-2: al salir se quita el aviso de deshacer', (tester) async {
@@ -286,7 +312,8 @@ void main() {
     final conUno = _llena()..renglones.removeLast();
     await _abrir(tester, _celular, borrador: conUno);
     await _tocar(tester, find.text('Siguiente'));
-    await _tocar(tester, find.byTooltip('Quitar'));
+    await _tocar(tester, find.text('CEMENTO'));
+    await _tocar(tester, find.text('Quitar'));
     await _agregarCemento(tester);
     expect(find.text('Deshacer'), findsOneWidget);
   });

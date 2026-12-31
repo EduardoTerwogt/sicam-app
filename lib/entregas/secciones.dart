@@ -6,7 +6,7 @@ import 'historial.dart';
 import 'maquinaria.dart';
 import 'pendientes.dart';
 
-/// Un módulo de entregas: el operador lo abre en el menú de abajo y el vendedor, en Inicio.
+/// Un módulo de entregas: se abre desde Inicio, el menú de escritorio o la barra del celular.
 typedef Seccion = ({
   String nombre,
   String titulo,
@@ -33,7 +33,7 @@ const List<Seccion> secciones = [
   ),
   (
     nombre: 'Costos',
-    titulo: 'Registro de costos',
+    titulo: 'Registrar costos',
     icono: Icons.receipt_long_outlined,
     color: Color(0xFFD6336C),
     abrir: Costos.new,

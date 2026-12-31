@@ -106,12 +106,6 @@ class Entrega {
     }),
   );
 
-  void entregarTodo(Folio folio) {
-    for (final p in folio.pendientes) {
-      piezas[p.id] = p.falta?.toDouble();
-    }
-  }
-
   /// Baja lo elegido a lo que hoy falta. Regresa si algo cambió.
   bool ajustar(Folio folio) {
     final falta = {for (final p in folio.pendientes) p.id: p.falta?.toDouble()};

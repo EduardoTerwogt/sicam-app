@@ -12,6 +12,14 @@ const rojoClaro = Color(0xFFFFE3E1);
 const grisClaro = Color(0xFFEFF3F7);
 const riel = Color(0xFFE4EAF0);
 const elegido = Color(0xFFE3F4F7);
+
+/// Los renglones pares: de los productos y, más claro, de las listas de folios.
+const renglonPar = Color(0xFFEDF6F9);
+const folioPar = Color(0xFFF6FAFC);
+const alPasar = Color(0xFFDFF0F4);
+const abierto = Color(0xFFCBE8EE);
+const morado = Color(0xFF5B3BD1);
+const verdeListo = Color(0xFF0B7038);
 const ambar = Color(0xFF7D4A00);
 const ambarClaro = Color(0xFFFFEBB5);
 const listo = Color(0xFF1E9E54);
@@ -53,20 +61,24 @@ TextStyle estiloTotal(BuildContext context) =>
         .copyWith(color: verde);
 
 final estiloDeEscritorio = _estilo(
-  letra: (chica: 12, normal: 14, media: 16),
-  renglon: (chico: 16, normal: 20, medio: 24),
-  alto: 36,
+  letra: (chica: 12, normal: 13, media: 15, grande: 20),
+  renglon: (chico: 16, normal: 18, medio: 20, grande: 28),
+  alto: 32,
+  boton: 36,
+  lista: 36,
   curva: 9,
   curvaDeTarjeta: 12,
-  barra: 64,
+  barra: 52,
   tituloGrande: true,
-  margen: 20,
+  margen: 16,
 );
 
 final estiloDeCelular = _estilo(
-  letra: (chica: 13, normal: 16, media: 18),
-  renglon: (chico: 18, normal: 22, medio: 24),
+  letra: (chica: 13, normal: 16, media: 18, grande: 24),
+  renglon: (chico: 18, normal: 22, medio: 24, grande: 32),
   alto: 48,
+  boton: 48,
+  lista: 52,
   curva: 12,
   curvaDeTarjeta: 14,
   barra: 60,
@@ -75,9 +87,11 @@ final estiloDeCelular = _estilo(
 );
 
 ThemeData _estilo({
-  required ({double chica, double normal, double media}) letra,
-  required ({double chico, double normal, double medio}) renglon,
+  required ({double chica, double normal, double media, double grande}) letra,
+  required ({double chico, double normal, double medio, double grande}) renglon,
   required double alto,
+  required double boton,
+  required double lista,
   required double curva,
   required double curvaDeTarjeta,
   required double barra,
@@ -95,12 +109,16 @@ ThemeData _estilo({
   final chica = de(letra.chica, renglon.chico).copyWith(color: textoSuave);
   final normal = de(letra.normal, renglon.normal);
   final media = de(letra.media, renglon.medio, fuerte: true);
-  final grande = de(24, 32, fuerte: true).copyWith(letterSpacing: -0.36);
+  final grande = de(
+    letra.grande,
+    renglon.grande,
+    fuerte: true,
+  ).copyWith(letterSpacing: -0.015 * letra.grande);
   final fuerte = normal.merge(negrita);
   final esquinas = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(curva),
   );
-  final minimo = Size(0, alto);
+  final minimo = Size(0, boton);
   OutlineInputBorder borde(Color color) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(curva),
     borderSide: BorderSide(color: color),
@@ -152,23 +170,8 @@ ThemeData _estilo({
       leadingAndTrailingTextStyle: chica,
       selectedColor: texto,
       selectedTileColor: elegido,
-      minTileHeight: alto + 16,
+      minTileHeight: lista,
       contentPadding: EdgeInsets.symmetric(horizontal: margen),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      height: 64,
-      backgroundColor: Colors.white,
-      indicatorColor: Colors.transparent,
-      iconTheme: WidgetStateProperty.resolveWith(
-        (estados) => IconThemeData(
-          color: estados.contains(WidgetState.selected) ? verde : textoSuave,
-        ),
-      ),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (estados) => estados.contains(WidgetState.selected)
-            ? chica.merge(negrita).copyWith(color: verde)
-            : chica,
-      ),
     ),
     // Verde para avanzar.
     filledButtonTheme: FilledButtonThemeData(
@@ -239,9 +242,43 @@ ThemeData _estilo({
   );
 }
 
+/// Campos más bajos, donde se ve mucho a la vez en escritorio.
+class CamposBajos extends StatelessWidget {
+  const CamposBajos({super.key, this.enHoja = false, required this.child});
+
+  /// En una celda: 22 de alto y sin fondo mientras no se escribe.
+  final bool enHoja;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final alto = enHoja ? 22.0 : 26.0;
+    return Theme(
+      data: tema.copyWith(
+        inputDecorationTheme: tema.inputDecorationTheme.copyWith(
+          constraints: BoxConstraints(minHeight: alto),
+          prefixIconConstraints: BoxConstraints(minWidth: 32, minHeight: alto),
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: enHoja ? 6 : 10,
+            vertical: (alto - 18) / 2,
+          ),
+          fillColor: enHoja
+              ? WidgetStateColor.resolveWith(
+                  (estados) => estados.contains(WidgetState.focused)
+                      ? Colors.white
+                      : Colors.transparent,
+                )
+              : null,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// De un renglón con botones a la derecha, que ya traen su espacio.
-EdgeInsets margenConBoton(BuildContext context) =>
-    EdgeInsets.only(left: enEscritorio(context) ? 20 : 16, right: 4);
+const margenConBoton = EdgeInsets.only(left: 16, right: 4);
 
 /// Para acciones discretas, como "Editar".
 final botonSinFondo = TextButton.styleFrom(

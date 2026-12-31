@@ -17,6 +17,9 @@ double aCentavos(double valor) =>
 String pesos(num valor) => '\$${aCentavos(valor.toDouble()).toStringAsFixed(2)}'
     .replaceAllMapped(RegExp(r'\B(?=(\d{3})+\.)'), (_) => ',');
 
+/// Sin el signo, que en las tablas va aparte.
+String cifra(num valor) => pesos(valor).substring(1);
+
 class Partida {
   const Partida({
     this.cantidad,

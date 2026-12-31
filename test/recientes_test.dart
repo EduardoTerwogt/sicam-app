@@ -92,7 +92,7 @@ void main() {
   Future<void> abrirInicio(WidgetTester tester) => tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: UltimosFolios(key: UniqueKey(), enTabla: false, alAbrir: (_) {}),
+        body: UltimosFolios(key: UniqueKey(), alAbrir: (_) {}),
       ),
     ),
   );

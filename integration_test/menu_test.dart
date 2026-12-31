@@ -33,7 +33,7 @@ void main() {
       ('Folios', 'Folios', 'SIC804'),
       ('Pendientes', 'Entregas pendientes', 'SIC801'),
       ('Historial', 'Historial de entregas', 'SIC801'),
-      ('Costos', 'Registro de costos', 'SIC801'),
+      ('Costos', 'Registrar costos', 'SIC801'),
       ('Maquinaria', 'Control de maquinaria', 'ROTOMARTILLO'),
     ]) {
       await tocar(tester, enMenu(modulo));
@@ -71,6 +71,7 @@ void main() {
     final numero = tester.widget<Text>(folio).data!;
     await tocar(tester, folio);
     seEstaEn('Folios');
-    await esperar(tester, find.text('$numero Cotización.pdf'));
+    await esperar(tester, find.text('Cotización.pdf'));
+    expect(find.text(numero), findsNWidgets(2)); // En la tabla y en el detalle.
   });
 }

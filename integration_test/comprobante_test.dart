@@ -32,8 +32,7 @@ void main() {
     // Todo sin señal: el comprobante se crea en el celular.
     sinSenal = true;
     await tocar(tester, find.textContaining(folio));
-    await tocar(tester, find.text('Registrar entrega'));
-    await tocar(tester, find.text('Entregar todo'));
+    await elegirTodo(tester);
     await terminarEntrega(tester, () async {});
 
     final archivo = '$folio Comprobante 1.pdf';
@@ -57,7 +56,7 @@ void main() {
     // El mismo archivo llegó al servidor, y el vendedor lo puede abrir.
     await salir(tester);
     await entrar(tester, 'vendedor');
-    await esperar(tester, find.text('Nueva cotización'));
+    await esperar(tester, botonDeNueva);
     final base = Supabase.instance.client;
     final guardado = await base
         .from('archivos')
@@ -79,7 +78,6 @@ void main() {
     fingirCamara();
     final folio = await folioPorEntregar(tester);
     await tocar(tester, find.textContaining(folio));
-    await tocar(tester, find.text('Registrar entrega'));
     await tocar(tester, find.text('PALA CUADRADA'));
     await terminarEntrega(tester, () async {});
     await tocar(tester, find.text('Más entregas'));
@@ -88,8 +86,11 @@ void main() {
     Future<List<int>> compartirDesdeHistorial() async {
       menu.compartido = null;
       await tocar(tester, find.text('$folio · GRUPO DEMO'));
-      expect(find.text('10 de 10 entregadas'), findsOneWidget);
-      expect(find.text('0 de 4 entregadas'), findsOneWidget);
+      expect(find.text('PALA CUADRADA'), findsOneWidget);
+      expect(find.text('10'), findsOneWidget);
+      expect(find.text('Pendientes de entregar'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('Comentarios'), findsNothing); // No escribió.
       expect(find.textContaining(r'$'), findsNothing);
       await tocar(tester, find.byTooltip('Compartir'));
       for (var i = 0; i < 100 && menu.compartido == null; i++) {
@@ -102,7 +103,7 @@ void main() {
 
     // Sin señal: el de este celular.
     sinSenal = true;
-    await tocar(tester, find.text('Historial'));
+    await irA(tester, 'Historial de entregas');
     await tester.enterText(find.byType(TextField), folio.toLowerCase());
     await tester.pumpAndSettle();
     final pdf = await compartirDesdeHistorial();
@@ -122,7 +123,9 @@ void main() {
     await esperar(tester, enMenu('Historial'));
     await tocar(tester, enMenu('Historial'));
     await tocarFila(tester, 'SIC801');
-    expect(find.text('5 de 12 entregadas'), findsOneWidget);
+    expect(find.textContaining('Productos entregados'), findsOneWidget);
+    expect(find.textContaining('Pendientes de entregar'), findsOneWidget);
+    expect(find.text('CEMENTO GRIS 50 KG'), findsNWidgets(2));
     expect(find.textContaining('SR. RECIBE · Sin comprobante'), findsOneWidget);
   });
 }

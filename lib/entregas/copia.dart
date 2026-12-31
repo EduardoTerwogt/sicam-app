@@ -9,7 +9,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
-import '../cotizador/campos.dart';
 import '../archivos.dart';
 import 'envio.dart';
 import 'renta.dart';
@@ -237,10 +236,6 @@ class Partida {
   String get estatus => pendiente
       ? (conEntrega ? 'En parte' : 'Pendiente')
       : (conEntrega ? 'Entregado' : 'Cancelado');
-
-  String get loPendiente => falta == null
-      ? 'Pendiente'
-      : 'Pendientes: ${escribirNumero(falta!.toDouble())}';
 }
 
 /// Una entrega ya registrada, con la ruta de su comprobante si lo tiene.
@@ -248,10 +243,14 @@ class EntregaHecha {
   EntregaHecha(Map<String, dynamic> datos)
     : fecha = DateTime.tryParse(datos['fecha'] as String? ?? '')?.toLocal(),
       recibe = datos['recibe'] as String?,
+      telefono = datos['telefono'] as String?,
+      comentarios = datos['comentarios'] as String?,
       comprobante = datos['comprobante'] as String?;
 
   final DateTime? fecha;
   final String? recibe;
+  final String? telefono;
+  final String? comentarios;
   final String? comprobante;
 }
 
