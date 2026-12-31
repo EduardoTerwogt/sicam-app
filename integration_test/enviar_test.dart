@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/administracion/acceso.dart' show quienEntro;
+import 'package:sicam/archivos.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/envio.dart';

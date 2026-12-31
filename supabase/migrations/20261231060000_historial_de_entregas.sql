@@ -6,7 +6,7 @@ create policy leer_comprobantes on storage.objects for select to authenticated
     where a.ruta = objects.name and a.tipo = 'comprobante'));
 create index on archivos (ruta);
 
--- Igual que antes, más "con_entrega" en cada producto y "comprobante", dónde está el de cada entrega.
+-- Igual que antes, más "con_entrega" y "estatus_en" en cada producto y "comprobante", dónde está el de cada entrega.
 create or replace function datos_sin_senal(conocida text default null) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare datos jsonb; huella text;
@@ -36,6 +36,8 @@ begin
           -- Lo que pide Control de maquinaria: el equipo en renta y su último estatus.
           'categoria', pr.categoria,
           'estatus', (select estatus from public.maquinaria_estatus m where m.partida_id = pe.partida_id
+            order by registrado_en desc nulls last, id limit 1),
+          'estatus_en', (select registrado_en from public.maquinaria_estatus m where m.partida_id = pe.partida_id
             order by registrado_en desc nulls last, id limit 1)
         ) order by pe.orden, pe.partida_id) as partidas
         from public.partidas_estado pe left join public.productos pr on pr.id = pe.producto_id
@@ -45,7 +47,7 @@ begin
         select coalesce(jsonb_agg(jsonb_build_object(
           'id', en.id, 'fecha', en.entregada_en, 'recibe', en.recibe, 'telefono', en.telefono,
           'comentarios', en.comentarios,
-          'comprobante', (select ruta from public.archivos where entrega_id = en.id and tipo = 'comprobante'
+          'comprobante', (select ruta from public.archivos where folio_id = f.id and entrega_id = en.id and tipo = 'comprobante'
             order by creado_en, id limit 1),
           'partidas', (select coalesce(jsonb_agg(jsonb_build_object('id', partida_id, 'cantidad', cantidad)
               order by partida_id), '[]')

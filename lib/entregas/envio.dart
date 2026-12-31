@@ -39,35 +39,9 @@ class Envio {
 bool esComprobante(String ruta) =>
     ruta.split('/').last.startsWith('comprobante-');
 
-Future<void> subirArchivo(String ruta, Uint8List contenido) async {
-  try {
-    await Supabase.instance.client.storage
-        .from('archivos')
-        .uploadBinary(
-          ruta,
-          contenido,
-          fileOptions: FileOptions(
-            contentType: switch (ruta.split('.').last) {
-              'png' => 'image/png',
-              'pdf' => 'application/pdf',
-              _ => 'image/jpeg',
-            },
-          ),
-        )
-        .timeout(const Duration(minutes: 1));
-  } on StorageException catch (error) {
-    // Ya había llegado en un intento anterior.
-    if (error.statusCode != '409') rethrow;
-  }
-}
-
-Future<Uint8List> descargarArchivo(String ruta) => Supabase
-    .instance
-    .client
-    .storage
-    .from('archivos')
-    .download(ruta)
-    .timeout(const Duration(seconds: 20));
+/// Dónde queda en el servidor un archivo de una entrega.
+String rutaDeArchivo(String folio, String clave, String nombre) =>
+    '$folio/entrega-$clave/$nombre';
 
 Future<void> registrarEnvio(Envio envio) => Supabase.instance.client
     .rpc<void>(

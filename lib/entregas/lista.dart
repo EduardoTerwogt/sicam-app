@@ -32,6 +32,9 @@ class ListaDeFolios extends StatefulWidget {
 }
 
 class _ListaDeFoliosState extends State<ListaDeFolios> {
+  /// Solo donde se puede buscar lo demás.
+  int get _tope => widget.conBusqueda ? 100 : widget.copia.folios!.length;
+
   String? _elegido;
   String _busca = '';
 
@@ -121,7 +124,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
         ...ListTile.divideTiles(
           color: linea,
           tiles: [
-            for (final f in folios)
+            for (final f in folios.take(_tope))
               ListTile(
                 title: Text(
                   '${f.folio} · ${f.empresa}',
@@ -151,6 +154,14 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               ),
           ],
         ),
+        if (folios.length > _tope)
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              'Solo se muestran $_tope. Busca para encontrar otro.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
       ],
     ),
   );

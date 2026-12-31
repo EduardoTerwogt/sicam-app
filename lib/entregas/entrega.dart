@@ -197,7 +197,7 @@ Future<Envio> prepararEnvio(String folio, Entrega entrega) async {
     },
     archivos: {
       for (final MapEntry(key: nombre, value: contenido) in archivos.entries)
-        '$folio/entrega-${entrega.clave}/$nombre': contenido,
+        rutaDeArchivo(folio, entrega.clave, nombre): contenido,
     },
   );
 }

@@ -111,9 +111,7 @@ void main() {
     sinSenal = false;
     final guardado = BaseLocal();
     addTearDown(guardado.close);
-    await guardado.customStatement(
-      "delete from borradores where de = 'comprobantes'",
-    );
+    await guardado.customStatement('delete from comprobantes');
     expect(await compartirDesdeHistorial(), pdf);
   });
 

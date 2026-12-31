@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
 import '../cotizador/campos.dart';
+import '../archivos.dart';
 import 'envio.dart';
 
 /// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
@@ -31,7 +32,7 @@ class BaseLocal extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -54,6 +55,11 @@ class BaseLocal extends GeneratedDatabase {
     await customStatement(
       'create table if not exists envios (lugar integer primary key autoincrement, '
       'clave text not null unique, de text not null, funcion text not null, datos text not null)',
+    );
+    // Se quedan aquí para compartirlos otra vez sin señal.
+    // ponytail: no se borran; son pocos y de menos de 1 MB. Quitar los viejos si llegan a pesar.
+    await customStatement(
+      'create table if not exists comprobantes (ruta text primary key, pdf blob not null)',
     );
   }
 
@@ -112,17 +118,16 @@ class BaseLocal extends GeneratedDatabase {
         if (borrador != null) await quitarBorrador(borrador);
       });
 
-  /// Se quedan en el celular para compartirlos otra vez sin señal.
-  // ponytail: no se borran; son pocos y de menos de 1 MB. Quitar los viejos si llegan a pesar.
   Future<void> guardarComprobante(String ruta, Uint8List pdf) =>
-      guardarBorrador(_comprobantes, ruta, pdf);
+      customStatement('insert or replace into comprobantes values (?, ?)', [
+        ruta,
+        pdf,
+      ]);
 
   Future<Uint8List?> leerComprobante(String ruta) async => (await customSelect(
-    'select contenido from borradores where de = ? and parte = ?',
-    variables: [const Variable(_comprobantes), Variable(ruta)],
-  ).getSingleOrNull())?.read<Uint8List>('contenido');
-
-  static const _comprobantes = 'comprobantes';
+    'select pdf from comprobantes where ruta = ?',
+    variables: [Variable(ruta)],
+  ).getSingleOrNull())?.read<Uint8List>('pdf');
 
   /// Cada uno con quien lo hizo.
   Future<List<(String, Envio)>> leerEnvios() async => [
@@ -200,12 +205,10 @@ class Partida {
 /// Una entrega ya registrada, con la ruta de su comprobante si lo tiene.
 class EntregaHecha {
   EntregaHecha(Map<String, dynamic> datos)
-    : id = datos['id'] as String,
-      fecha = DateTime.tryParse(datos['fecha'] as String? ?? '')?.toLocal(),
+    : fecha = DateTime.tryParse(datos['fecha'] as String? ?? '')?.toLocal(),
       recibe = datos['recibe'] as String?,
       comprobante = datos['comprobante'] as String?;
 
-  final String id;
   final DateTime? fecha;
   final String? recibe;
   final String? comprobante;
@@ -534,13 +537,13 @@ class Copia extends ChangeNotifier {
             'partidas',
           ])
             dato: entrega[dato],
-          'comprobante': switch ((entrega['archivos'] as List? ?? const [])
-              .cast<String>()
-              .where(esComprobante)
-              .firstOrNull) {
-            final archivo? => '${folio['folio']}/entrega-$clave/$archivo',
-            null => null,
-          },
+          for (final String archivo in entrega['archivos'] as List? ?? const [])
+            if (esComprobante(archivo))
+              'comprobante': rutaDeArchivo(
+                folio['folio'] as String,
+                clave,
+                archivo,
+              ),
         });
         final partidas = (folio['partidas'] as List).cast<Map>();
         for (final Map dada in entrega['partidas'] as List) {

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../avance.dart';
 import '../cotizador/cotizar.dart';
-import '../cotizador/folios.dart' show Avance;
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../pdf.dart';
