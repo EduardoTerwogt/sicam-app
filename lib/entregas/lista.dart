@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../estilo.dart';
 import '../etiqueta.dart';
+import 'comprobante.dart' show rutaDeEntrega;
 import 'copia.dart';
+import 'entrega.dart' show dosCifras;
 import 'por_enviar.dart';
 
 /// Los folios guardados en el equipo que cumplen [cuales], también sin señal. Al tocar uno se
@@ -34,6 +36,9 @@ class ListaDeFolios extends StatefulWidget {
 }
 
 class _ListaDeFoliosState extends State<ListaDeFolios> {
+  /// Solo donde se puede buscar lo demás.
+  int get _tope => widget.conBusqueda ? 100 : widget.copia.folios!.length;
+
   String? _elegido;
   String _busca = '';
 
@@ -55,7 +60,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
           final folios = _copia.folios
               ?.where((f) => widget.cuales(f) && _encontrado(f))
               .toList();
-          if (folios == null) return _sinCopia();
+          if (folios == null) return SinCopia(_copia);
           final elegido = !ancha
               ? null
               : _elegido == null
@@ -67,7 +72,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
-                _Aviso(_copia),
+                AvisoDeSenal(_copia),
                 PorEnviar(_copia),
                 if (folios.isEmpty)
                   widget.vacio
@@ -116,22 +121,6 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     },
   );
 
-  Widget _sinCopia() => Center(
-    child: _copia.aviso == null
-        ? const CircularProgressIndicator()
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 16,
-            children: [
-              Text(_copia.aviso!, style: const TextStyle(color: rojo)),
-              TextButton(
-                onPressed: _copia.actualizar,
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
-  );
-
   Widget _lista(List<Folio> folios, Folio? elegido, bool ancha) => Card(
     clipBehavior: Clip.antiAlias,
     child: Column(
@@ -139,7 +128,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
         ...ListTile.divideTiles(
           color: linea,
           tiles: [
-            for (final f in folios)
+            for (final f in folios.take(_tope))
               ListTile(
                 title: Text(
                   '${f.folio} · ${f.empresa}',
@@ -170,6 +159,14 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               ),
           ],
         ),
+        if (folios.length > _tope)
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              'Solo se muestran $_tope. Busca para encontrar otro.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
       ],
     ),
   );
@@ -178,6 +175,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   void _abrir(Folio folio) => Navigator.push(
     context,
     MaterialPageRoute<void>(
+      settings: rutaDeEntrega,
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(folio.folio)),
         body: ListenableBuilder(
@@ -194,9 +192,33 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   );
 }
 
+/// Todavía no hay nada guardado en el equipo.
+class SinCopia extends StatelessWidget {
+  const SinCopia(this.copia, {super.key});
+
+  final Copia copia;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: copia.aviso == null
+        ? const CircularProgressIndicator()
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              Text(copia.aviso!, style: const TextStyle(color: rojo)),
+              TextButton(
+                onPressed: copia.actualizar,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+  );
+}
+
 /// Qué tan reciente es lo que se ve, solo si no se pudo actualizar.
-class _Aviso extends StatelessWidget {
-  const _Aviso(this.copia);
+class AvisoDeSenal extends StatelessWidget {
+  const AvisoDeSenal(this.copia, {super.key});
 
   final Copia copia;
 
@@ -226,9 +248,8 @@ class _Aviso extends StatelessWidget {
 }
 
 String _hora(DateTime cuando) {
-  String dos(int n) => '$n'.padLeft(2, '0');
-  final hora = '${dos(cuando.hour)}:${dos(cuando.minute)}';
+  final hora = '${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';
   return DateUtils.isSameDay(cuando, DateTime.now())
       ? hora
-      : '${dos(cuando.day)}/${dos(cuando.month)} $hora';
+      : '${dosCifras(cuando.day)}/${dosCifras(cuando.month)} $hora';
 }

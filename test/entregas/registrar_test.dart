@@ -26,6 +26,7 @@ Folio _folio(Map<String, num?> falta) => Folio({
         'pendiente': value != 0,
       },
   ],
+  'entregas': <Object>[],
 });
 
 void main() {
@@ -110,7 +111,6 @@ void main() {
     late BaseLocal base;
     late Map<String, dynamic> servidor;
     late Copia copia;
-    String? aviso;
 
     Map<String, dynamic> datos(num falta) => {
       'huella': '$falta',
@@ -142,7 +142,6 @@ void main() {
 
     /// Abre la captura con [borrador] en el equipo.
     Future<void> abrir(WidgetTester tester, Entrega borrador) async {
-      aviso = null;
       base = BaseLocal(NativeDatabase.memory());
       await base.guardarBorrador('yo-f1', Entrega.datos, borrador.borrador());
       for (final i in [0, 1]) {
@@ -167,9 +166,9 @@ void main() {
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
-                onPressed: () async => aviso = await Navigator.push<String>(
+                onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
+                  MaterialPageRoute<void>(
                     builder: (_) => Registrar(copia, copia.folios!.first),
                   ),
                 ),
@@ -183,12 +182,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    /// La imagen de la firma se dibuja fuera del reloj de la prueba.
+    /// Dibujar la firma y el PDF pide tiempo real.
     Future<void> guardar(WidgetTester tester) async {
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Guardar entrega'));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
+      await tester.tap(find.text('Guardar entrega'));
+      await tester.pump();
+      final limite = DateTime.now().add(const Duration(seconds: 10));
+      while (find.text('Guardando…').evaluate().isNotEmpty &&
+          DateTime.now().isBefore(limite)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await tester.pumpAndSettle();
     }
 
@@ -199,17 +204,25 @@ void main() {
     }
 
     testWidgets(
-      'ENT-7: guarda sin señal: descuenta, y lo capturado queda por enviar',
+      'ENT-4, ENT-7: guarda sin señal, descuenta y ofrece el comprobante',
       (tester) async {
         servidor = datos(4);
         await abrir(tester, llena());
         await guardar(tester);
-        expect(aviso, 'Entrega guardada');
+        expect(find.text('Entrega guardada'), findsOneWidget);
+        expect(find.text('Se envía sola al volver la señal'), findsOneWidget);
+        expect(find.text('SIC801 Comprobante 1.pdf'), findsOneWidget);
         final envio = copia.porEnviar.single;
         expect(envio.datos['folio'], 'SIC801');
-        expect(await base.leerBorrador(envio.clave), hasLength(3));
+        final archivos = await base.leerBorrador(envio.clave);
+        expect(archivos, hasLength(4));
+        final pdf = archivos.keys.singleWhere((ruta) => ruta.endsWith('.pdf'));
+        expect(utf8.decode(archivos[pdf]!.sublist(0, 5)), '%PDF-');
         expect(copia.folios!.first.pendientes.single.falta, 1);
         expect(await base.leerBorrador('yo-f1'), isEmpty);
+        await tester.tap(find.text('Más entregas'));
+        await tester.pumpAndSettle();
+        expect(find.text('ABRIR'), findsOneWidget);
         await cerrar(tester);
       },
     );

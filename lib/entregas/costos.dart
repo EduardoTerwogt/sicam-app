@@ -55,7 +55,10 @@ class _SinPendientes extends StatelessWidget {
   );
 }
 
-String _piezas(SinCosto p) => switch (p.piezas) {
+/// Lo que se entregó. Nulo si se pidió sin cantidad.
+num? _entregadas(Partida p) => p.pedido == null ? null : p.entregado;
+
+String _piezas(Partida p) => switch (_entregadas(p)) {
   null => 'Entregado',
   1 => '1 pieza',
   final n => '${escribirNumero(n.toDouble())} piezas',
@@ -145,7 +148,7 @@ void _abrirCaptura(
   NavigatorState navegador,
   Copia copia,
   Folio folio,
-  SinCosto producto, {
+  Partida producto, {
   _Costo? anterior,
 }) {
   // El aviso del costo anterior taparía "Guardar".
@@ -185,7 +188,7 @@ class _Captura extends StatefulWidget {
 
   final Copia copia;
   final Folio folio;
-  final SinCosto producto;
+  final Partida producto;
 
   /// El que se corrige.
   final _Costo? anterior;
@@ -364,7 +367,7 @@ class _CapturaState extends State<_Captura> {
         ),
         Dato('IVA por pieza', pesos((unitario ?? 0) * tasaIva)),
         Dato('Unitario con IVA', pesos(conIva)),
-        if (widget.producto.piezas case final piezas?) ...[
+        if (_entregadas(widget.producto) case final piezas?) ...[
           const Divider(height: 1, color: linea),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

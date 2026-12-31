@@ -9,6 +9,7 @@ import '../campo.dart';
 import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
 import '../estilo.dart';
+import 'comprobante.dart';
 import 'copia.dart';
 import 'entrega.dart';
 
@@ -217,6 +218,13 @@ class _RegistrarState extends State<Registrar> {
       _guardando = true;
     });
     try {
+      _entrega.comprobante = await crearComprobante(_folio, _entrega);
+    } catch (error, pila) {
+      // La entrega ya ocurrió: se guarda sin él, y al terminar se avisa.
+      debugPrint('Comprobante: $error\n$pila');
+      _entrega.comprobante = null;
+    }
+    try {
       await widget.copia.encolar(
         await prepararEnvio(_folio.folio, _entrega),
         borrador: _borrador,
@@ -229,9 +237,16 @@ class _RegistrarState extends State<Registrar> {
       return _alActualizar(); // Lo que llegó mientras tanto.
     }
     // Si justo estaba saliendo, no cierra también el folio.
-    if (mounted && ModalRoute.of(context)!.isCurrent) {
-      Navigator.pop(context, 'Entrega guardada');
-    }
+    if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
+    unawaited(
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute<void>(
+          settings: rutaDeEntrega,
+          builder: (_) => EntregaGuardada(widget.copia, _folio, _entrega),
+        ),
+      ),
+    );
   }
 
   // Pantalla -----------------------------------------------------------------

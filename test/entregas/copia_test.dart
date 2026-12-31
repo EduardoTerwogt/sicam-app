@@ -476,33 +476,20 @@ void main() {
             {'id': 'p', 'nombre': 'CASA', 'ubicacion': null},
           ];
         final folio = (datos['folios'] as List).first as Map;
-        folio['entregas'] = [
-          {
-            'id': 'x',
-            'partidas': [
-              {'id': 'pala', 'cantidad': 1.1},
-              {'id': 'flete', 'cantidad': null},
-            ],
-          },
-          {
-            'id': 'y',
-            'partidas': [
-              {'id': 'pala', 'cantidad': 2.2},
-            ],
-          },
-        ];
-        ((folio['partidas'] as List).last as Map)['con_costo'] = costo;
+        ((folio['partidas'] as List).last as Map)
+          ..['con_entrega'] = true
+          ..['con_costo'] = costo;
         return datos;
       }
 
-      List<(String, num?)> sinCosto(Copia copia) => [
+      List<String> sinCosto(Copia copia) => [
         for (final f in copia.folios!)
-          for (final p in f.sinCosto) (p.id, p.piezas),
+          for (final p in f.sinCosto) p.id,
       ];
 
       servidor = () => con(costo: false);
       final copia = await abrirCon();
-      expect(sinCosto(copia), [('pala', 3.3), ('flete', null)]);
+      expect(sinCosto(copia), ['flete']);
 
       hayRed = false;
       await copia.encolar(
@@ -512,25 +499,80 @@ void main() {
           datos: {'folio': 'SIC802', 'partida': 'flete', 'proveedor': 'NUEVA '},
         ),
       );
-      expect(sinCosto(copia), [('pala', 3.3)]);
+      expect(sinCosto(copia), isEmpty);
       expect(copia.proveedores, {'CASA', 'NUEVA'});
+      // Lo que se acaba de entregar también lo pide.
+      await copia.encolar(entrega('a'));
+      expect(sinCosto(copia), ['pala']);
       // Al volver a abrir sigue contado, aunque el servidor aún no lo tenga.
       cerrar(copia);
       final otra = await abrirCon();
-      expect(sinCosto(otra), [('pala', 3.3)]);
+      expect(sinCosto(otra), ['pala']);
       hayRed = true;
+      await otra.actualizar();
+      expect(sinCosto(otra), ['pala']);
       servidor = () => con(costo: true);
       await otra.enviar();
       await otra.actualizarDeNuevo();
-      expect(llegaron, ['c']);
-      expect(sinCosto(otra), [('pala', 3.3)]);
+      expect(llegaron, contains('c'));
+      expect(sinCosto(otra), ['pala']);
+    });
 
-      // Lo que se acaba de entregar también pide costo.
-      servidor = () => _datos('SIC802');
-      hayRed = false;
-      final nueva = await abrirCon();
-      await nueva.encolar(entrega('a'));
-      expect(sinCosto(nueva), [('pala', 6.3)]);
+    test(
+      'ENT-6: el comprobante sigue en el celular después de enviarlo',
+      () async {
+        final copia = await abrirCon();
+        hayRed = false;
+        final pdf = Uint8List.fromList([1, 2, 3]);
+        const ruta = 'SIC802/entrega-a/comprobante-x.pdf';
+        await copia.encolar(
+          Envio(
+            clave: 'a',
+            funcion: 'guardar_entrega',
+            datos: {
+              'folio': 'SIC802',
+              'fecha': '2026-12-30T16:00:00Z',
+              'recibe': 'SR. X',
+              'partidas': [
+                {'id': 'pala', 'cantidad': 3},
+              ],
+              'archivos': ['firma-x.png', 'comprobante-x.pdf'],
+            },
+            archivos: {'SIC802/entrega-a/firma-x.png': Uint8List(1), ruta: pdf},
+          ),
+        );
+        final folio = copia.folios!.first;
+        expect(folio.entregas.single.recibe, 'SR. X');
+        expect(folio.entregas.single.comprobante, ruta);
+        expect(folio.partidas.first.entregado, 3);
+        expect(folio.partidas.first.estatus, 'En parte');
+
+        await pumpEventQueue(); // Lo intenta sin señal.
+
+        hayRed = true;
+        await copia.enviar();
+        expect(llegaron, contains('a'));
+        hayRed = false;
+        expect(await copia.comprobante(ruta), pdf);
+      },
+    );
+
+    test('ENT-6: el de otro celular se descarga una vez', () async {
+      var descargas = 0;
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (_) async => _datos('SIC802'),
+        descargar: (_) async {
+          if (descargas++ > 0) throw const SocketException('');
+          return Uint8List.fromList([7]);
+        },
+      );
+      addTearDown(copia.dispose);
+      expect(await copia.comprobante('b'), [7]);
+      expect(await copia.comprobante('b'), [7]);
+      expect(descargas, 1);
+      await expectLater(copia.comprobante('c'), throwsA(anything));
     });
 
     test('ENT-7: dice qué se entregó de más', () async {

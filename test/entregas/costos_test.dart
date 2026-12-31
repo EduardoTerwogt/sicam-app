@@ -35,19 +35,15 @@ void main() {
               {
                 'id': 'pala',
                 'descripcion': 'PALA',
+                'pedido': 2,
+                'entregado': 2,
                 'falta': 0,
+                'con_entrega': true,
                 'pendiente': false,
                 'con_costo': false,
               },
             ],
-            'entregas': [
-              {
-                'id': 'e',
-                'partidas': [
-                  {'id': 'pala', 'cantidad': 2},
-                ],
-              },
-            ],
+            'entregas': <Object>[],
           },
         ],
       },
