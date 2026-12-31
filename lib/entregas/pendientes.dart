@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
+import 'comprobante.dart';
 import 'copia.dart';
+import 'entrega.dart';
 import 'por_enviar.dart';
 import 'registrar.dart';
 
@@ -144,6 +146,7 @@ class _PendientesState extends State<Pendientes> {
   void _abrir(Folio folio) => Navigator.push(
     context,
     MaterialPageRoute<void>(
+      settings: rutaDeEntrega,
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(folio.folio)),
         body: ListenableBuilder(
@@ -192,11 +195,10 @@ class _Aviso extends StatelessWidget {
 }
 
 String _hora(DateTime cuando) {
-  String dos(int n) => '$n'.padLeft(2, '0');
-  final hora = '${dos(cuando.hour)}:${dos(cuando.minute)}';
+  final hora = '${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';
   return DateUtils.isSameDay(cuando, DateTime.now())
       ? hora
-      : '${dos(cuando.day)}/${dos(cuando.month)} $hora';
+      : '${dosCifras(cuando.day)}/${dosCifras(cuando.month)} $hora';
 }
 
 class _TodoEntregado extends StatelessWidget {
@@ -224,19 +226,13 @@ class _Detalle extends StatelessWidget {
   final Copia copia;
   final Folio folio;
 
-  Future<void> _entregar(BuildContext context) async {
-    // El aviso de la entrega anterior taparía "Siguiente".
-    final avisos = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
-    final aviso = await Navigator.push<String>(
+  void _entregar(BuildContext context) {
+    // Un aviso del comprobante anterior taparía "Siguiente".
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => Registrar(copia, folio)),
+      MaterialPageRoute<void>(builder: (_) => Registrar(copia, folio)),
     );
-    if (aviso == null) return;
-    avisos
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text(aviso), behavior: SnackBarBehavior.floating),
-      );
   }
 
   @override

@@ -191,6 +191,7 @@ void fingirCamara() {
 }
 
 /// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
+/// Termina en "Entrega guardada", con el comprobante.
 Future<void> terminarEntrega(
   WidgetTester tester,
   Future<void> Function() tomarFoto,
@@ -228,6 +229,7 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
   await tester.tap(find.text('Guardar entrega'));
   await esperarQueSeVaya(tester, find.byType(Registrar));
   await esperar(tester, find.text('Entrega guardada'));
+  await esperar(tester, find.text('Sin precios')); // El comprobante ya está.
 }
 
 /// A la pantalla anterior, sin que se vean las dos a la vez.

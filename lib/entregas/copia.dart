@@ -183,7 +183,8 @@ class Folio {
       partidas = [
         for (final p in datos['partidas'] as List)
           Partida(p as Map<String, dynamic>),
-      ];
+      ],
+      entregas = (datos['entregas'] as List).length;
 
   final String id;
   final String folio;
@@ -193,6 +194,9 @@ class Folio {
   final String? contacto;
   final String? telefono;
   final List<Partida> partidas;
+
+  /// Cuántas lleva.
+  final int entregas;
 
   List<Partida> get pendientes => partidas.where((p) => p.pendiente).toList();
 }
