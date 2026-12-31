@@ -91,6 +91,9 @@ void main() {
     await esperar(tester, enMenu('Pendientes'));
     await tocar(tester, enMenu('Pendientes'));
     await filaDe(tester, 'SIC801');
+    // Uno recién cotizado aparece solo, sin tocar Actualizar.
+    await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
+    await esperar(tester, find.text(await folioNuevo()));
     expect(find.text('ING. PRUEBA'), findsNothing);
     await tocarFila(tester, 'SIC801');
     // El detalle va junto a la tabla.

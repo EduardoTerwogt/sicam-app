@@ -58,6 +58,9 @@ final foliosRecientes = Recientes(200);
 /// Lo que se busca al cotizar.
 final busquedasRecientes = Recientes(200);
 
+/// Avisa que se guardó algo desde aquí: las entregas se piden otra vez, sin esperar.
+final seGuardo = ValueNotifier(0);
+
 /// Los PDF ya guardados, que no cambian: no se bajan dos veces.
 final archivosRecientes = Recientes(20);
 

@@ -46,6 +46,7 @@ Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   } finally {
     // Quizá cambió un precio o hay clientes nuevos, aunque no haya llegado la respuesta.
     busquedasRecientes.vaciar();
+    seGuardo.value++;
   }
 }
 

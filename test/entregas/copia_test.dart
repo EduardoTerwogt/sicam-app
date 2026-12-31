@@ -4,9 +4,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+// ignore: depend_on_referenced_packages
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/envio.dart';
+import 'package:sicam/recientes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Map<String, dynamic> _datos(String folio) => {
@@ -49,6 +53,20 @@ Map<String, dynamic> _datos(String folio) => {
 
 List<Folio> _pendientes(Copia copia) =>
     copia.folios!.where((f) => f.pendientes.isNotEmpty).toList();
+
+/// La de verdad contesta fuera del reloj fingido.
+class _BaseVacia extends Fake implements BaseLocal {
+  @override
+  Future<(Map<String, dynamic>, DateTime)?> leerCopia() async => null;
+  @override
+  Future<List<(String, Envio)>> leerEnvios() async => [];
+  @override
+  Future<void> guardarCopia(
+    Map<String, dynamic>? datos,
+    DateTime cuando, {
+    List<Map<String, dynamic>>? folios,
+  }) async {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -105,6 +123,46 @@ void main() {
     expect(datos, antes.$1);
     expect(hora.isBefore(antes.$2), isFalse);
   });
+
+  test('ENT-1: al guardar algo, lo nuevo aparece sin esperar', () async {
+    var folio = 'SIC802';
+    final copia = await abrir((_) async => _datos(folio));
+    folio = 'SIC806';
+    seGuardo.value++;
+    await pumpEventQueue();
+    expect(_pendientes(copia).single.folio, 'SIC806');
+  });
+
+  test(
+    'ENT-1: lo que se hizo en otro equipo aparece solo; oculta, no pide',
+    () {
+      fakeAsync((reloj) {
+        var veces = 0;
+        final copia = Copia(
+          usuario: 'yo',
+          base: _BaseVacia(),
+          pedir: (_) async => _datos('SIC80${++veces}'),
+        );
+        reloj.flushMicrotasks();
+        expect(_pendientes(copia).single.folio, 'SIC801');
+        reloj.elapse(const Duration(seconds: 31));
+        expect(_pendientes(copia).single.folio, 'SIC802');
+
+        final equipo = TestWidgetsFlutterBinding.instance;
+        for (final estado in <AppLifecycleState>[.inactive, .hidden]) {
+          equipo.handleAppLifecycleStateChanged(estado);
+        }
+        reloj.elapse(const Duration(minutes: 10));
+        expect(veces, 2);
+        for (final estado in <AppLifecycleState>[.inactive, .resumed]) {
+          equipo.handleAppLifecycleStateChanged(estado);
+        }
+        reloj.flushMicrotasks();
+        expect(veces, 3);
+        copia.dispose();
+      });
+    },
+  );
 
   test('ENT-7: una falla no borra lo guardado, y se dice cuál fue', () async {
     await abrir((_) async => _datos('SIC802'));
