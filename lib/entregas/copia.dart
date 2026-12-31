@@ -294,8 +294,11 @@ class Copia extends ChangeNotifier {
   /// Lo que se está mostrando.
   Map<String, dynamic>? _datos;
 
-  /// Las entregas que quizá no vengan en lo que manda el servidor, por su clave.
-  final Map<String, Map<String, dynamic>> _recientes = {};
+  /// Lo que quizá no venga en lo que manda el servidor, por su clave y en orden.
+  final Map<String, Envio> _recientes = {};
+
+  /// De [_recientes], los que ya llegaron: lo que se pida después los trae.
+  final Set<String> _llegaron = {};
 
   /// Lo que falta enviar, en orden.
   List<Envio> porEnviar = [];
@@ -368,8 +371,13 @@ class Copia extends ChangeNotifier {
       falla = 'No se pudo leer lo guardado en este equipo';
       await _leerCola();
       falla = null;
+      final antes = {..._llegaron};
       final datos = await pedir(_huella);
       if (_cerrada) return; // Otra ya guarda lo suyo.
+      _llegaron.removeAll(antes);
+      _recientes.removeWhere(
+        (clave, e) => antes.contains(clave) && e.funcion != 'guardar_entrega',
+      );
       llego = true;
       final ahora = DateTime.now();
       if (datos != null) {
@@ -446,6 +454,7 @@ class Copia extends ChangeNotifier {
       try {
         if (!await _enviar(envio)) break;
         porEnviar.removeAt(i);
+        _llegaron.add(envio.clave);
         llegaron = true;
       } catch (error, pila) {
         debugPrint('Enviar ${envio.funcion}: $error\n$pila');
@@ -490,19 +499,26 @@ class Copia extends ChangeNotifier {
     return true;
   }
 
-  void _recordar(Envio envio) {
-    if (envio.funcion == 'guardar_entrega') {
-      _recientes[envio.clave] = envio.datos;
-    }
-  }
+  /// Sin los archivos, que ocupan memoria.
+  void _recordar(Envio envio) => _recientes[envio.clave] = Envio(
+    clave: envio.clave,
+    funcion: envio.funcion,
+    datos: envio.datos,
+  );
 
   /// Agrega las [_recientes] a [datos] como las mandaría `datos_sin_senal`.
   void _descontar(Map<String, dynamic> datos, {bool delServidor = false}) {
     for (final Map folio in datos['folios'] as List) {
       final entregas = folio['entregas'] as List;
-      for (final MapEntry(key: clave, value: entrega)
-          in _recientes.entries.toList()) {
+      for (final envio in _recientes.values.toList()) {
+        final Envio(:clave, datos: entrega) = envio;
         if (entrega['folio'] != folio['folio']) continue;
+        if (envio.funcion != 'guardar_entrega') {
+          _anotar(envio, folio);
+          // Ya no es lo que mandó el servidor: la próxima vez se pide todo.
+          datos['huella'] = '';
+          continue;
+        }
         if (entregas.any((e) => (e as Map)['id'] == clave)) {
           // Ya viene contada.
           if (delServidor) _recientes.remove(clave);
@@ -548,6 +564,9 @@ class Copia extends ChangeNotifier {
       }
     }
   }
+
+  /// Lo que no es una entrega, un caso por función.
+  void _anotar(Envio envio, Map folio) {}
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
     _datos = datos;
