@@ -679,7 +679,8 @@ class Detalle extends StatelessWidget {
               ),
           ]),
         _Seccion('Archivos', _archivos(context, folio, vigente, entregas)),
-        if (Filtro.pendientes.estatus!.contains(datos['estatus']))
+        if (_lista('productos')
+            .any((p) => const {'Pendiente', 'En parte'}.contains(p['estatus'])))
           TextButton(
             style: botonDeCancelar,
             onPressed: () => cambiar(
@@ -850,6 +851,11 @@ mixin _Guarda<T extends StatefulWidget> on State<T> {
     }
   }
 
+  List<Widget> get _aviso => [
+    if (_error case final error?)
+      Text(error, style: const TextStyle(color: rojo)),
+  ];
+
   Widget _contenido(BuildContext context);
 
   @override
@@ -920,8 +926,7 @@ class _PreciosState extends State<_Precios> with _Guarda {
             ],
           ),
       ]),
-      if (_error case final error?)
-        Text(error, style: const TextStyle(color: rojo)),
+      ..._aviso,
       FilledButton(
         onPressed: _guardando || _precios.isEmpty
             ? null
@@ -988,48 +993,43 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
-            children: [
-              ...ListTile.divideTiles(
-                color: linea,
-                tiles: [
-                  for (final partida in faltan)
-                    CheckboxListTile(
-                      title: Text(partida['descripcion'] as String),
-                      subtitle: switch (partida['falta']) {
-                        final num falta => Text(
-                          'Pendientes: ${escribirNumero(falta.toDouble())}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        _ => null,
-                      },
-                      value: _elegidos.contains(partida),
-                      onChanged: _guardando
-                          ? null
-                          : (elegido) => setState(() {
-                              elegido!
-                                  ? _elegidos.add(partida)
-                                  : _elegidos.remove(partida);
-                            }),
-                    ),
-                ],
-              ),
-            ],
+            children: ListTile.divideTiles(
+              color: linea,
+              tiles: [
+                for (final partida in faltan)
+                  CheckboxListTile(
+                    title: Text(partida['descripcion'] as String),
+                    subtitle: switch (partida['falta']) {
+                      final num falta => Text(
+                        'Pendientes: ${escribirNumero(falta.toDouble())}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      _ => null,
+                    },
+                    value: _elegidos.contains(partida),
+                    onChanged: _guardando
+                        ? null
+                        : (elegido) => setState(() {
+                            elegido!
+                                ? _elegidos.add(partida)
+                                : _elegidos.remove(partida);
+                          }),
+                  ),
+              ],
+            ).toList(),
           ),
         ),
-        if (_error case final error?)
-          Text(error, style: const TextStyle(color: rojo)),
+        ..._aviso,
         TextButton(
           style: botonDeCancelar,
           onPressed: _guardando || cuantos == 0
               ? null
               : () => _confirmar('¿Cancelar $elegidos?', _elegidos),
-          child: Text(
-            _guardando
-                ? 'Cancelando…'
-                : cuantos == 0
-                ? 'Elige qué cancelar'
-                : 'Cancelar $elegidos',
-          ),
+          child: Text(switch (cuantos) {
+            _ when _guardando => 'Cancelando…',
+            0 => 'Elige qué cancelar',
+            _ => 'Cancelar $elegidos',
+          }),
         ),
         TextButton(
           onPressed: _guardando

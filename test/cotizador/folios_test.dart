@@ -138,4 +138,13 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('VEN-2: solo se cancela si falta entregar algo', (tester) async {
+    final datos = _folio();
+    await _ver(tester, datos);
+    expect(find.text('Cancelar'), findsOneWidget);
+    (datos['productos'] as List).removeLast();
+    await _ver(tester, {...datos});
+    expect(find.text('Cancelar'), findsNothing);
+  });
 }
