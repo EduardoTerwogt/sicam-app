@@ -23,6 +23,22 @@ Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
       'estatus': 'Entregado',
       'falta_precio': false,
     },
+    {
+      'nombre': 'CEMENTO',
+      'pedido': 0,
+      'entregado': 5,
+      'cancelado': 0,
+      'estatus': 'Entregado',
+      'falta_precio': false,
+    },
+    {
+      'nombre': 'VARILLA',
+      'pedido': 1200,
+      'entregado': 350,
+      'cancelado': 800,
+      'estatus': 'En parte',
+      'falta_precio': false,
+    },
   ],
   'versiones': [
     {
@@ -89,5 +105,25 @@ void main() {
     expect(find.text('Faltan costos'), findsOneWidget);
     await _ver(tester, _folio(estatus: 'Cancelado'));
     expect(find.text('Utilidad'), findsNothing);
+  });
+
+  testWidgets('VEN-1: el avance cabe en un celular con letra grande', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _ver(tester, _folio());
+    expect(
+      find.text('350 de 1200 entregadas · 800 canceladas'),
+      findsOneWidget,
+    );
+    // Se entregó y después se quitó de la cotización.
+    expect(
+      find.text('5 entregadas · Ya no está en la cotización'),
+      findsOneWidget,
+    );
   });
 }

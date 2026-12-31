@@ -10,7 +10,7 @@ void main() {
       final tester = $.tester;
       await abrirApp(tester);
       final folio = await folioPorEntregar(tester);
-      await tocar(tester, find.textContaining(folio));
+      await abrirFolio(tester, folio);
 
       await tocar(tester, find.text('Registrar entrega'));
       await tocar(tester, find.text('PALA CUADRADA'));

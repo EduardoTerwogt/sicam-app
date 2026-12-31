@@ -63,6 +63,14 @@ select is_empty($$select folio from buscar_folios('') where consultar_folio(foli
 select throws_ok($$select consultar_folio('SIC999')$$, 'P0002', null, 'VEN-1: un folio que no existe da error');
 
 set local role postgres;
+insert into folios (id, numero, version_vigente_id) values (md5('900')::uuid, 900, md5('v900')::uuid);
+insert into versiones (id, folio_id, numero, empresa_id) values (md5('v900')::uuid, md5('900')::uuid, 1, md5('demo')::uuid);
+insert into version_precios (version_id, con_iva) values (md5('v900')::uuid, true);
+select pg_temp.entrar('vendedor');
+select ok(consultar_folio('SIC900') @> '{"productos": [], "versiones": [{"partidas": []}]}',
+  'VEN-1: un folio sin productos también se abre');
+
+set local role postgres;
 create function pg_temp.sin_permiso(quien text) returns setof text language plpgsql as $f$
 begin
   perform pg_temp.entrar(quien);
