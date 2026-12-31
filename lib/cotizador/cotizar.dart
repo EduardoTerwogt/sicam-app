@@ -1269,7 +1269,7 @@ class _Total extends StatelessWidget {
               side: BorderSide.none,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               textStyle: const TextStyle(
-                fontFamily: 'Roboto',
+                fontFamily: 'Inter',
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),

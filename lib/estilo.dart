@@ -26,13 +26,13 @@ OutlineInputBorder _borde(Color color) => OutlineInputBorder(
 
 // Un botón no hereda la letra del tema.
 const _textoBoton = TextStyle(
-  fontFamily: 'Roboto',
+  fontFamily: 'Inter',
   fontSize: 15,
   fontWeight: FontWeight.w500,
 );
 
 final estilo = ThemeData(
-  fontFamily: 'Roboto',
+  fontFamily: 'Inter',
   // En escritorio los botones también miden 48.
   visualDensity: VisualDensity.standard,
   scaffoldBackgroundColor: fondo,

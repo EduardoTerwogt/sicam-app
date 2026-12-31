@@ -365,7 +365,7 @@ class _Filtros extends StatelessWidget {
                       : Colors.transparent,
                   foregroundColor: filtro == actual ? verde : textoSuave,
                   textStyle: const TextStyle(
-                    fontFamily: 'Roboto',
+                    fontFamily: 'Inter',
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
