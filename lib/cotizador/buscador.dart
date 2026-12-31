@@ -61,17 +61,12 @@ List<({Elegido elegido, String etiqueta})> nuevosDe(
 }
 
 /// Lo mismo no se vuelve a pedir durante un minuto, por ejemplo al borrar una letra.
-Future<List<Map<String, dynamic>>> buscarEn(
-  Catalogo catalogo,
-  String texto,
-) async {
-  final clave = (catalogo, texto);
-  return busquedasRecientes.leer<List<Map<String, dynamic>>>(
-        clave,
-        hasta: const Duration(minutes: 1),
-      ) ??
-      await busquedasRecientes.traer(clave, () => _pedir(catalogo, texto));
-}
+Future<List<Map<String, dynamic>>> buscarEn(Catalogo catalogo, String texto) =>
+    busquedasRecientes.leerOTraer(
+      (catalogo, texto),
+      () => _pedir(catalogo, texto),
+      hasta: const Duration(minutes: 1),
+    );
 
 Future<List<Map<String, dynamic>>> _pedir(
   Catalogo catalogo,
@@ -130,7 +125,7 @@ class _BuscadorState extends State<Buscador> {
     _turno++;
     setState(() => _texto = texto);
     _pausa?.cancel();
-    _pausa = Timer(const Duration(milliseconds: 120), _buscar);
+    _pausa = Timer(const Duration(milliseconds: 150), _buscar);
   }
 
   Future<void> _buscar() async {

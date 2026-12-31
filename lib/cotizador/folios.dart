@@ -109,6 +109,7 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
         ..showSnackBar(
           const SnackBar(
             content: Text('Sin conexión. Es lo último que se vio.'),
+            behavior: SnackBarBehavior.floating,
           ),
         );
       return visto;
@@ -188,8 +189,7 @@ class UltimosFolios extends StatelessWidget {
     try {
       for (final fila in filas) {
         final folio = fila['folio'] as String;
-        if (foliosRecientes.leer<Fila>(folio) != null) continue;
-        await foliosRecientes.traer(folio, () => _traerFolio(folio));
+        await foliosRecientes.leerOTraer(folio, () => _traerFolio(folio));
       }
     } catch (error) {
       debugPrint('Adelantar folios: $error'); // Al abrirlo se pide otra vez.
@@ -220,7 +220,7 @@ class _FoliosState extends State<Folios> {
   void _alEscribir(String valor) {
     _pausa?.cancel();
     _pausa = Timer(
-      const Duration(milliseconds: 150),
+      const Duration(milliseconds: 200),
       () => setState(() => _texto = valor.trim()),
     );
   }

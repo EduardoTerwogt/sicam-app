@@ -29,12 +29,10 @@ Future<void> subirArchivo(String ruta, Uint8List contenido) async {
 }
 
 /// Un archivo guardado no cambia: el que lo reemplaza lleva otra ruta.
-Future<Uint8List> descargarArchivo(String ruta) async =>
-    archivosRecientes.leer<Uint8List>(ruta) ??
-    await archivosRecientes.traer(
-      ruta,
-      () => Supabase.instance.client.storage
-          .from('archivos')
-          .download(ruta)
-          .timeout(const Duration(seconds: 20)),
-    );
+Future<Uint8List> descargarArchivo(String ruta) => archivosRecientes.leerOTraer(
+  ruta,
+  () => Supabase.instance.client.storage
+      .from('archivos')
+      .download(ruta)
+      .timeout(const Duration(seconds: 20)),
+);

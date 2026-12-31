@@ -15,6 +15,8 @@ import 'envio.dart';
 import 'renta.dart';
 
 /// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
+// ponytail: los folios se leen todos al abrir; con 6,000 tarda unos 0.3 s. Si llega a pesar, que cada
+// pantalla consulte solo los suyos.
 class BaseLocal extends GeneratedDatabase {
   BaseLocal([QueryExecutor? donde])
     : super(
@@ -496,6 +498,10 @@ class Copia extends ChangeNotifier {
         datos['siguen'] == true &&
         (!parcial || anteriores['incompleta'] == true);
     if (!parcial) return null;
+    // Lo que no viene, como los proveedores, sigue igual.
+    for (final MapEntry(:key, :value) in anteriores.entries) {
+      datos.putIfAbsent(key, () => value);
+    }
     final nuevos = (datos['folios'] as List).cast<Map<String, dynamic>>();
     final cambiaron = {for (final folio in nuevos) folio['id']};
     datos['folios'] = [

@@ -73,6 +73,10 @@ select pg_temp.mover('un proveedor nuevo no baja folios', $$insert into proveedo
 select pg_temp.mover('cancelar lo saca', $$insert into cancelaciones (folio_id, partida_id)
   select folio_id, partida_id from partidas_estado where folio_id = md5('SIC802')::uuid and pendiente$$, 'solo 802 fuera');
 
+select ok((select not llego ? 'proveedores' from equipo), 'ENT-7: sin cambios en los proveedores, no los repite');
+select pg_temp.mover('otro proveedor', $$insert into proveedores (nombre) values ('OTRO MÁS')$$, 'solo');
+select ok((select llego -> 'proveedores' @> '[{"nombre": "OTRO MÁS"}]' from equipo), 'ENT-7: si cambian, sí llegan');
+
 -- La huella de otra base, o una rota, empieza de nuevo.
 select matches((select cambios_sin_senal(h) ->> 'parcial'), 'false', format('ENT-7: con "%s" manda todo', h))
   from unnest(array['', 'x', '1 ' || md5('ajena')::uuid || ' abc',

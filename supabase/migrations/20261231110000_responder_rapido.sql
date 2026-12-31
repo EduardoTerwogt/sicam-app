@@ -225,6 +225,8 @@ begin
     raise exception 'No tienes permiso para ver folios' using errcode = '42501';
   end if;
   if buscadas = '{}' and btrim(texto) <> '' then return; end if; -- Un signo suelto no trae todo.
+  -- ponytail: compara con las palabras de todos los folios: 0.1 s con 6,000 y 0.5 s con 30,000. Si llega
+  -- a pesar, guardar aparte cada palabra una sola vez, con índice.
   -- Primero cuáles y después sus datos: junto, la base a veces calcula mal cuántos serán y tarda segundos.
   if buscadas <> '{}' then
     with parecidas as materialized (
@@ -273,6 +275,8 @@ begin
   join public.version_totales t on t.version_id = v.id
   order by x.lugar;
 end $$;
+
+drop function diferencia(text[], text); -- La reemplaza "parecido".
 
 -- Todo lo de un folio, y si su PDF final está por crearse o ha fallado, en una sola consulta.
 create function abrir_folio(folio_pedido text) returns jsonb
@@ -374,7 +378,8 @@ begin
   if cuales is null and desde is not null and huella_resto = suya[3] then return null; end if;
   select folio_id, movimiento into ultimo from public.folios_indice where folio_id = cuales[cardinality(cuales)];
 
-  return resto || jsonb_build_object(
+  -- Proveedores y avisos, solo si cambiaron.
+  return case when desde is null or huella_resto is distinct from suya[3] then resto else '{}' end || jsonb_build_object(
     'folios', public.folios_sin_senal(coalesce(cuales, '{}')),
     'parcial', desde is not null, -- Se suman a los que ya tiene; si no, los reemplazan.
     'siguen', exists (select from public.folios_indice where movimiento > ultimo.movimiento),

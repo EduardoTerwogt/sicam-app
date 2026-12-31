@@ -30,11 +30,8 @@ Future<Widget> generar(Cotizacion cotizacion) async {
 }
 
 /// El PDF de la [version] vigente. El servidor lo crea la primera vez y lo guarda.
-Future<Uint8List> pdfDeCotizacion(String folio, int version) async {
-  final clave = (folio, version);
-  return archivosRecientes.leer<Uint8List>(clave) ??
-      await archivosRecientes.traer(clave, () => _pedirPdf(folio));
-}
+Future<Uint8List> pdfDeCotizacion(String folio, int version) =>
+    archivosRecientes.leerOTraer((folio, version), () => _pedirPdf(folio));
 
 Future<Uint8List> _pedirPdf(String folio) async {
   final respuesta = await Supabase.instance.client.functions

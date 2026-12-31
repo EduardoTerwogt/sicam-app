@@ -36,6 +36,13 @@ class Recientes {
     return dato;
   }
 
+  /// Lo que ya se tiene; solo si falta, lo pide.
+  Future<T> leerOTraer<T extends Object>(
+    Object clave,
+    Future<T> Function() pedir, {
+    Duration? hasta,
+  }) async => leer<T>(clave, hasta: hasta) ?? await traer(clave, pedir);
+
   void _poner(Object clave, Object dato) =>
       _datos[clave] = (dato, DateTime.now());
 

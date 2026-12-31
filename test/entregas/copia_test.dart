@@ -234,6 +234,25 @@ void main() {
       expect(vistos(await sinRed()), esperado);
     });
 
+    test('los proveedores que no vienen siguen iguales', () async {
+      final proveedores = [
+        {'id': 'x', 'nombre': 'FERRETERÍA', 'ubicacion': null},
+      ];
+      final copia = await abrir(
+        (h) async => switch (h) {
+          null => {
+            ...parte('1', [1], parcial: false),
+            'proveedores': proveedores,
+          },
+          '1' => parte('2', [2]),
+          _ => null,
+        },
+      );
+      await copia.actualizar();
+      expect(vistos(copia), hasLength(2));
+      expect((await base.leerCopia())!.$1['proveedores'], proveedores);
+    });
+
     test(
       'por partes, nada se muestra hasta tener todo, y sigue donde se quedó',
       () async {
