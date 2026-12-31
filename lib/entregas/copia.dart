@@ -19,8 +19,10 @@ class BaseLocal extends GeneratedDatabase {
         donde ??
             driftDatabase(
               name: 'sicam',
-              native: const DriftNativeOptions(
+              native: DriftNativeOptions(
                 databaseDirectory: getApplicationSupportDirectory,
+                // Si está ocupada, espera en vez de fallar.
+                setup: (base) => base.execute('pragma busy_timeout = 5000'),
               ),
             ),
       );
@@ -240,12 +242,19 @@ class Copia extends ChangeNotifier {
 
   String? _huella;
 
+  /// Lo que se está mostrando.
+  Map<String, dynamic>? _datos;
+
   /// Las entregas que quizá no vengan en lo que manda el servidor, por su clave.
   final Map<String, Map<String, dynamic>> _recientes = {};
 
   /// Lo que falta enviar, en orden.
   List<Envio> porEnviar = [];
   bool enviando = false;
+  bool _colaLeida = false;
+
+  /// Cuántos dejó otra persona en este celular.
+  int deOtros = 0;
 
   /// Las que nadie ha atendido.
   List<Repetida> repetidas = [];
@@ -259,11 +268,7 @@ class Copia extends ChangeNotifier {
 
   Future<void> _abrir() async {
     try {
-      // Las de otra persona no se mandan, pero en este celular ya se entregaron.
-      for (final (de, envio) in await base.leerEnvios()) {
-        _recordar(envio);
-        if (de == usuario) porEnviar.add(envio);
-      }
+      await _leerCola();
       if (await base.leerCopia() case (final guardado, final cuando)?) {
         aviso = _actualizando;
         final datos = jsonDecode(guardado) as Map<String, dynamic>;
@@ -274,19 +279,46 @@ class Copia extends ChangeNotifier {
       // Se sigue con lo del servidor, que la reemplaza.
       debugPrint('Leer la copia: $error\n$pila');
     }
-    unawaited(enviar());
     await actualizar();
+  }
+
+  /// Sin esto no se muestra nada nuevo: se ofrecería otra vez lo que ya se entregó.
+  Future<void> _leerCola() async {
+    if (_colaLeida) return;
+    final envios = await base.leerEnvios();
+    if (_colaLeida) return;
+    _colaLeida = true;
+    for (final (de, envio) in envios) {
+      if (_recientes.containsKey(envio.clave)) continue; // Se acaba de encolar.
+      _recordar(envio);
+      // Lo de otra persona no se manda, pero en este celular ya se entregó.
+      if (de == usuario) {
+        porEnviar.add(envio);
+      } else {
+        deOtros++;
+      }
+    }
+    unawaited(enviar());
   }
 
   /// Si ya se está actualizando, espera a esa misma vez.
   Future<void> actualizar() =>
       _enCurso ??= _actualizar().whenComplete(() => _enCurso = null);
 
+  /// Después de cambiar algo: lo que ya venía en camino no lo trae.
+  Future<void> actualizarDeNuevo() async {
+    await _enCurso;
+    if (!_cerrada) await actualizar();
+  }
+
   Future<void> _actualizar() async {
     _siguiente?.cancel();
     var llego = false;
     String? falla;
     try {
+      falla = 'No se pudo leer lo guardado en este equipo';
+      await _leerCola();
+      falla = null;
       final datos = await pedir(_huella);
       if (_cerrada) return; // Otra ya guarda lo suyo.
       llego = true;
@@ -325,8 +357,7 @@ class Copia extends ChangeNotifier {
     _recordar(envio);
     // Se cuenta sin esperar al servidor, para no ofrecer otra vez lo mismo.
     try {
-      if (await base.leerCopia() case (final guardado, final cuando)?) {
-        final datos = jsonDecode(guardado) as Map<String, dynamic>;
+      if ((_datos, recibida) case (final datos?, final cuando?)) {
         _descontar(datos);
         _mostrar(datos, cuando);
         await base.guardarCopia(jsonEncode(datos), cuando);
@@ -377,7 +408,7 @@ class Copia extends ChangeNotifier {
     if (porEnviar.isNotEmpty && !_oculta) {
       _siguienteEnvio = Timer(sinRed ? _siFalla : _siLlega, enviar);
     }
-    if (llegaron) unawaited(actualizar());
+    if (llegaron) unawaited(actualizarDeNuevo());
   }
 
   /// Regresa si llegó. Si alguien salió a la mitad, se detiene: lo que siga iría a nombre de
@@ -445,6 +476,7 @@ class Copia extends ChangeNotifier {
   }
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
+    _datos = datos;
     folios = [
       for (final f in datos['folios'] as List) Folio(f as Map<String, dynamic>),
     ];

@@ -343,6 +343,7 @@ void main() {
       final copia = await abrirCon();
       await copia.actualizar();
       expect(copia.porEnviar, isEmpty);
+      expect(copia.deOtros, 1);
       expect(falta(copia), 1);
       expect(llegaron, isEmpty);
       expect(await base.leerEnvios(), hasLength(1));
@@ -406,6 +407,66 @@ void main() {
       await copia.actualizar();
       expect(falta(copia), 4);
     });
+
+    test(
+      'ENT-7: si no puede leer lo que falta enviar, lo dice y no ofrece de más',
+      () async {
+        hayRed = false;
+        final antes = await abrirCon();
+        await antes.encolar(entrega('a'));
+        cerrar(antes);
+        await base.customStatement('alter table envios rename to otra');
+        hayRed = true;
+        final copia = await abrirCon();
+        await copia.actualizar();
+        expect(copia.aviso, 'No se pudo leer lo guardado en este equipo');
+        expect(copia.folios, isNull);
+        await base.customStatement('alter table otra rename to envios');
+        await copia.actualizar();
+        await pumpEventQueue();
+        expect(llegaron, contains('a'));
+        expect(falta(copia), 1);
+      },
+    );
+
+    test(
+      'ENT-7: después de un cambio no se queda con lo que venía en camino',
+      () async {
+        var veces = 0;
+        final primera = Completer<Map<String, dynamic>?>();
+        final copia = Copia(
+          usuario: 'yo',
+          base: base,
+          pedir: (_) =>
+              veces++ == 0 ? primera.future : Future.value(_datos('SIC803')),
+        );
+        addTearDown(copia.dispose);
+        await pumpEventQueue();
+        final nueva = copia.actualizarDeNuevo();
+        primera.complete(_datos('SIC802'));
+        await nueva;
+        expect(_pendientes(copia).single.folio, 'SIC803');
+      },
+    );
+
+    test(
+      'ENT-7: un celular con la versión anterior conserva lo suyo',
+      () async {
+        final anterior = BaseLocal(
+          NativeDatabase.memory(
+            setup: (db) => db.execute(
+              'create table borradores (de text not null, parte text not null, '
+              "contenido blob not null, primary key (de, parte)); "
+              "insert into borradores values ('yo', 'datos', x'01'); "
+              'pragma user_version = 2;',
+            ),
+          ),
+        );
+        addTearDown(anterior.close);
+        expect(await anterior.leerEnvios(), isEmpty);
+        expect(await anterior.leerBorrador('yo'), hasLength(1));
+      },
+    );
 
     test('ENT-7: dice qué se entregó de más', () async {
       servidor = () => _datos('SIC802')

@@ -20,6 +20,14 @@ class PorEnviar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (copia.porEnviar.isNotEmpty) _faltan(context),
+        if (copia.deOtros > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Text(
+              'De otra persona: ${copia.deOtros} por enviar. Se envía cuando entre aquí.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         for (final r in copia.repetidas)
           _Repetida(copia, r, key: ValueKey(r.id)),
       ],
@@ -133,7 +141,7 @@ class _Repetida extends StatelessWidget {
       await Supabase.instance.client
           .rpc<void>('atender_aviso', params: {'aviso': repetida.id})
           .timeout(const Duration(seconds: 15));
-      await copia.actualizar();
+      await copia.actualizarDeNuevo();
     } catch (error, pila) {
       debugPrint('Atender aviso: $error\n$pila');
       avisos
