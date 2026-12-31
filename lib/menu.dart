@@ -60,7 +60,8 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
     if (previousTopRoute == null) return; // Apenas se abre la app.
     if (topRoute.isFirst) {
       modulo = null;
-      vueltas++;
+      // Cerrar una hoja, como "Por enviar", no es regresar.
+      if (previousTopRoute is PageRoute) vueltas++;
     } else if (topRoute.settings.arguments case final Modulo abierto) {
       modulo = abierto;
     }
@@ -77,8 +78,9 @@ class ConMenu extends StatelessWidget {
   final Widget menu;
   final Widget child;
 
+  /// El operador nunca lo tiene.
   static bool de(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_HayMenu>()!.hay;
+      context.dependOnInheritedWidgetOfExactType<_HayMenu>()?.hay ?? false;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -123,7 +125,7 @@ class Menu extends StatelessWidget {
         arriba.isFirst == (modulo == null)) {
       return;
     }
-    // Mientras se genera un folio no se sale: si falla, hay que decirlo.
+    // Mientras se guarda no se sale: si falla, hay que decirlo.
     if (arriba.popDisposition == RoutePopDisposition.doNotPop) {
       navegador.maybePop();
       return;
@@ -159,9 +161,7 @@ class Menu extends StatelessWidget {
                 minTileHeight: 48,
                 horizontalTitleGap: 12,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                shape: esquinas,
                 selected: m == recorrido.modulo,
                 selectedTileColor: const Color(0xFFEAF2F4),
                 selectedColor: verde,
