@@ -66,7 +66,7 @@ class Campo extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 5,
+      spacing: 4,
       children: [
         Text.rich(
           TextSpan(text: nombre, children: [if (obligatorio) asterisco]),

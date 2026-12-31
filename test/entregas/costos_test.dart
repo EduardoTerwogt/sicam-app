@@ -82,6 +82,9 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
       await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing); // Nada abierto al entrar.
+      await tester.tap(find.text('SIC001'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '10');
       await tester.pumpAndSettle();
 
@@ -111,6 +114,52 @@ void main() {
       await base.close();
     },
   );
+
+  testWidgets('CIE-3: cambiar el ancho a media captura no pierde nada', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final base = BaseLocal(NativeDatabase.memory());
+    final copia = Copia(
+      usuario: 'yo',
+      base: base,
+      pedir: (_) async => {
+        'huella': 'x',
+        'proveedores': <Object>[],
+        'folios': [
+          _folio('SIC001', {'pala': false, 'pico': false}),
+          _folio('SIC002', {'cable': false}),
+        ],
+      },
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SIC001'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pico'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.pumpAndSettle();
+
+    // Angosta, solo queda lo que se está capturando; ancha, vuelve la tabla.
+    for (final (ancho, tabla) in [(700.0, findsNothing), (1280.0, findsOne)]) {
+      tester.view.physicalSize = Size(ancho, 800);
+      await tester.pumpAndSettle();
+      expect(find.text('SIC001 · 2 piezas'), findsOneWidget);
+      expect(find.text(r'$23.20'), findsOneWidget);
+      expect(find.text('SIC002'), tabla);
+    }
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Total costo'), findsNothing);
+    expect(find.text('2 productos'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    copia.dispose();
+    await base.close();
+  });
 
   testWidgets('CIE-3: salir sin guardar la corrección lo dice y deja seguir', (
     tester,

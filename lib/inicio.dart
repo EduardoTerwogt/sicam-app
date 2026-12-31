@@ -6,6 +6,7 @@ import 'entregas/copia.dart';
 import 'entregas/por_enviar.dart';
 import 'estilo.dart';
 import 'menu.dart';
+import 'tabla.dart';
 
 /// Lo primero que ve el vendedor.
 class Inicio extends StatelessWidget {
@@ -17,75 +18,103 @@ class Inicio extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Expanded(child: _lista(context)),
+      Expanded(child: ConMenu.de(context) ? _tabla(context) : _lista(context)),
       // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
       SafeArea(top: false, child: PorEnviar(copia)),
     ],
   );
 
+  Widget _tabla(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(24),
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: TarjetaConCabecera(
+        titulo: 'Últimos folios',
+        cabecera: _verTodos(context),
+        child: _ultimos(
+          enTabla: true,
+          alAbrir: (folio) => Navigator.push(
+            context,
+            rutaDe(folios, copia, pantalla: Folios(copia, abierto: folio)),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _lista(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      if (!ConMenu.de(context)) ...[
-        FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
-          onPressed: () => _abrir(context, cotizacionNueva),
-          icon: Icon(cotizacionNueva.icono),
-          label: Text(cotizacionNueva.titulo),
+      nuevaCotizacion(context, copia),
+      const SizedBox(height: 12),
+      GridView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisExtent: MediaQuery.textScalerOf(context).scale(64),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
         ),
-        const SizedBox(height: 14),
-        GridView(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisExtent: MediaQuery.textScalerOf(context).scale(60),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-          ),
-          children: [for (final m in modulosDeEntregas) _acceso(context, m)],
-        ),
-        const SizedBox(height: 14),
-      ],
+        children: [for (final m in modulosDeEntregas) _acceso(context, m)],
+      ),
+      const SizedBox(height: 16),
       Row(
         children: [
           const Expanded(child: Titulo('Últimos folios')),
-          TextButton(
-            style: botonSinFondo,
-            onPressed: () => _abrir(context, folios),
-            child: const Text('Ver todos'),
-          ),
+          _verTodos(context),
         ],
       ),
-      // Al regresar pueden ser otros.
-      ListenableBuilder(
-        listenable: recorrido,
-        builder: (context, _) => UltimosFolios(
-          key: ValueKey(recorrido.vueltas),
-          alAbrir: (folio) => Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => PantallaFolio(folio)),
-          ),
+      _ultimos(
+        alAbrir: (folio) => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => PantallaFolio(folio)),
         ),
       ),
     ],
   );
 
-  void _abrir(BuildContext context, Modulo modulo) =>
-      Navigator.push(context, rutaDe(modulo, copia));
+  Widget _verTodos(BuildContext context) => TextButton(
+    style: botonSinFondo,
+    onPressed: () => Navigator.push(context, rutaDe(folios, copia)),
+    child: const Text('Ver todos'),
+  );
 
-  Widget _acceso(BuildContext context, Modulo modulo) => TextButton.icon(
-    style: TextButton.styleFrom(
-      alignment: Alignment.centerLeft,
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: linea),
+  /// Al regresar pueden ser otros.
+  Widget _ultimos({
+    bool enTabla = false,
+    required ValueChanged<String> alAbrir,
+  }) => ListenableBuilder(
+    listenable: recorrido,
+    builder: (context, _) => UltimosFolios(
+      key: ValueKey(recorrido.vueltas),
+      enTabla: enTabla,
+      alAbrir: alAbrir,
     ),
-    onPressed: () => _abrir(context, modulo),
-    icon: Icon(modulo.icono),
-    label: Text(
-      modulo.titulo,
-      style: const TextStyle(color: texto, fontWeight: FontWeight.w400),
+  );
+
+  Widget _acceso(BuildContext context, Modulo modulo) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => Navigator.push(context, rutaDe(modulo, copia)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          spacing: 10,
+          children: [
+            IconoDeModulo(modulo.icono, modulo.color, lado: 32),
+            Expanded(
+              child: Text(
+                modulo.titulo,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.merge(negrita)
+                    .copyWith(color: texto),
+              ),
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }

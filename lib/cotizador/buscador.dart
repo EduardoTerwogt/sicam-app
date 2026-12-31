@@ -172,7 +172,7 @@ class _BuscadorState extends State<Buscador> {
             onChanged: _alEscribir,
           ),
           SizedBox(
-            height: 14,
+            height: 12,
             child: alDia || _error != null
                 ? null
                 : const Center(child: LinearProgressIndicator(minHeight: 2)),
@@ -187,7 +187,7 @@ class _BuscadorState extends State<Buscador> {
             else ...[
               Text(
                 buscado.isEmpty ? catalogo.sinTexto : 'Parecidos',
-                style: const TextStyle(fontWeight: FontWeight.w500),
+                style: negrita,
               ),
               const SizedBox(height: 14),
               Card(
@@ -230,8 +230,10 @@ class _BuscadorState extends State<Buscador> {
     final nombre = fila['nombre'] as String;
     final detalle = widget.catalogo.detalle(fila);
     return ListTile(
-      minTileHeight: 60,
-      title: Text(nombre, style: const TextStyle(fontWeight: FontWeight.w500)),
+      title: Text(
+        nombre,
+        style: widget.catalogo == Catalogo.empresas ? negrita : null,
+      ),
       subtitle: detalle.isEmpty
           ? null
           : Text(detalle, style: Theme.of(context).textTheme.bodySmall),

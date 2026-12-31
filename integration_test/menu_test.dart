@@ -13,15 +13,13 @@ void main() {
       of: find.byType(Menu),
       matching: find.byType(ListTile),
     );
-    Finder enMenu(String modulo) =>
-        find.descendant(of: filas, matching: find.text(modulo));
-    void seEstaEn(String modulo) {
+    void seEstaEn(String modulo, [String? titulo]) {
       final marcados = tester
           .widgetList<ListTile>(filas)
           .where((fila) => fila.selected)
           .map((fila) => (fila.title! as Text).data);
       expect(marcados, [modulo]);
-      expect(find.widgetWithText(AppBar, modulo), findsOneWidget);
+      expect(find.widgetWithText(AppBar, titulo ?? modulo), findsOneWidget);
     }
 
     seEstaEn('Nueva cotización');
@@ -31,16 +29,18 @@ void main() {
     await tester.enterText(campo('Agregar producto'), 'pala cuad');
     await tester.pump();
 
-    for (final (modulo, contenido) in [
-      ('Folios', 'SIC804'),
-      ('Entregas pendientes', 'SIC801 · CONSTRUCTORA EJEMPLO'),
-      ('Historial de entregas', 'SIC801 · CONSTRUCTORA EJEMPLO'),
-      ('Registro de costos', 'SIC801 · CONSTRUCTORA EJEMPLO'),
-      ('Control de maquinaria', 'ROTOMARTILLO'),
+    for (final (modulo, titulo, contenido) in [
+      ('Folios', 'Folios', 'SIC804'),
+      ('Pendientes', 'Entregas pendientes', 'SIC801'),
+      ('Historial', 'Historial de entregas', 'SIC801'),
+      ('Costos', 'Registro de costos', 'SIC801'),
+      ('Maquinaria', 'Control de maquinaria', 'ROTOMARTILLO'),
     ]) {
       await tocar(tester, enMenu(modulo));
-      seEstaEn(modulo);
-      await esperar(tester, find.text(contenido).first);
+      seEstaEn(modulo, titulo);
+      await esperar(tester, find.text(contenido));
+      // Nada abierto al entrar.
+      expect(find.byTooltip('Cerrar'), findsNothing);
     }
 
     await tocar(tester, enMenu('Nueva cotización'));
@@ -52,18 +52,25 @@ void main() {
     // Con la ventana chica sigue ahí, sin menú; atrás regresa a Inicio.
     await tester.binding.setSurfaceSize(celular);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Inicio'), findsNothing);
+    expect(find.byType(Menu), findsNothing);
     expect(find.text('TALLER MODELO'), findsOneWidget);
     await tocar(tester, find.byTooltip('Empezar de nuevo'));
     await volver(tester);
     expect(find.text('Control de maquinaria'), findsOneWidget);
 
-    // El logo regresa a Inicio desde cualquier módulo.
+    // Inicio está en el menú, y su tabla abre Folios con ese folio.
     await tester.binding.setSurfaceSize(escritorio);
     await tester.pumpAndSettle();
     await tocar(tester, enMenu('Folios'));
-    await tocar(tester, find.byTooltip('Inicio'));
+    await tocar(tester, enMenu('Inicio'));
+    seEstaEn('Inicio');
     await esperar(tester, find.text('Últimos folios'));
     expect(find.byType(BackButton), findsNothing);
+    final folio = find.textContaining(RegExp(r'^SIC\d+$')).first;
+    await esperar(tester, folio);
+    final numero = tester.widget<Text>(folio).data!;
+    await tocar(tester, folio);
+    seEstaEn('Folios');
+    await esperar(tester, find.text('$numero Cotización.pdf'));
   });
 }

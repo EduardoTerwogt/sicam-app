@@ -58,7 +58,8 @@ Future<void> _abrir(
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     MaterialApp(
-      theme: estilo,
+      theme: estiloDeCelular,
+      builder: conMedidas,
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
@@ -155,10 +156,10 @@ Future<http.Response> _base(http.Request pedido) async {
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    for (final peso in ['Regular', 'Medium']) {
+    for (final peso in ['Regular', 'SemiBold']) {
       await (FontLoader(
-        'Roboto',
-      )..addFont(rootBundle.load('assets/Roboto-$peso.ttf'))).load();
+        'Inter',
+      )..addFont(rootBundle.load('assets/Inter-$peso.otf'))).load();
     }
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(

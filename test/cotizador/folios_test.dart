@@ -1,6 +1,8 @@
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/folios.dart';
+import 'package:sicam/entregas/copia.dart';
 
 /// Lo que regresa consultar_folio.
 Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
@@ -176,9 +178,14 @@ void main() {
       tester.view.physicalSize = Size(ancho, 340);
       tester.view.viewInsets = const FakeViewPadding(bottom: 240);
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(const MaterialApp(home: Folios()));
+      final base = BaseLocal(NativeDatabase.memory());
+      final copia = Copia(usuario: 'yo', base: base, pedir: (_) async => {});
+      await tester.pumpWidget(MaterialApp(home: Folios(copia)));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      copia.dispose();
+      await base.close();
     });
   }
 }

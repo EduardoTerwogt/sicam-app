@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'administracion/acceso.dart';
+import 'barra.dart';
 import 'entregas/copia.dart';
-import 'entregas/por_enviar.dart';
 import 'entregas/secciones.dart';
 import 'estilo.dart';
 import 'inicio.dart';
@@ -19,7 +19,8 @@ class SicamApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'SICAM',
-      theme: estilo,
+      theme: estiloDeCelular,
+      builder: conMedidas,
       debugShowCheckedModeBanner: false,
       home: Acceso(abrir: (permiso) => Principal(permiso: permiso)),
     );
@@ -71,39 +72,40 @@ class _PrincipalState extends State<Principal> {
   /// Las pantallas se abren dentro, para que en escritorio el menú se quede.
   Widget _conMenu() => ConMenu(
     menu: Menu(_recorrido, _copia),
+    usuario: MenuDeUsuario(_copia),
     child: NavigatorPopHandler(
       onPopWithResult: (_) => _recorrido.navigator!.maybePop(),
       child: Navigator(
         observers: [_recorrido],
         onGenerateRoute: (_) => MaterialPageRoute<void>(
-          builder: (context) => _pantalla(
-            'Inicio',
-            Inicio(_copia, _recorrido),
-            conLogo: !ConMenu.de(context),
-          ),
+          builder: (context) => ConMenu.de(context)
+              ? Scaffold(
+                  appBar: barra(
+                    context,
+                    'Inicio',
+                    acciones: [nuevaCotizacion(context, _copia)],
+                  ),
+                  body: Inicio(_copia, _recorrido),
+                )
+              : _pantalla('Inicio', Inicio(_copia, _recorrido)),
         ),
       ),
     ),
   );
 
-  Widget _pantalla(
-    String titulo,
-    Widget contenido, {
-    Widget? menu,
-    bool conLogo = true,
-  }) => Scaffold(
+  Widget _pantalla(String titulo, Widget contenido, {Widget? menu}) => Scaffold(
     appBar: AppBar(
-      leading: conLogo
-          ? const Padding(padding: EdgeInsets.only(left: 16), child: Logo(32))
-          : null,
+      leadingWidth: 98,
+      leading: const Padding(
+        padding: EdgeInsets.only(left: 16, right: 6),
+        child: Logo(76),
+      ),
       title: Text(titulo),
       actions: [
         IconButton(
           tooltip: 'Salir',
-          icon: const Icon(Icons.logout),
-          onPressed: () async {
-            if (await puedeSalir(context, _copia)) await salir();
-          },
+          icon: const Icon(Icons.logout, color: textoSuave),
+          onPressed: () => pedirSalir(context, _copia),
         ),
       ],
     ),

@@ -11,6 +11,7 @@ typedef Seccion = ({
   String nombre,
   String titulo,
   IconData icono,
+  Color color,
   Widget Function(Copia) abrir,
 });
 
@@ -20,24 +21,28 @@ const List<Seccion> secciones = [
     nombre: 'Entregas',
     titulo: 'Entregas pendientes',
     icono: Icons.local_shipping_outlined,
+    color: Color(0xFFDB7200),
     abrir: Pendientes.new,
   ),
   (
     nombre: 'Historial',
     titulo: 'Historial de entregas',
-    icono: Icons.format_list_bulleted,
+    icono: Icons.history,
+    color: Color(0xFF1E9E54),
     abrir: Historial.new,
   ),
   (
     nombre: 'Costos',
     titulo: 'Registro de costos',
-    icono: Icons.calculate_outlined,
+    icono: Icons.receipt_long_outlined,
+    color: Color(0xFFD6336C),
     abrir: Costos.new,
   ),
   (
     nombre: 'Maquinaria',
     titulo: 'Control de maquinaria',
     icono: Icons.agriculture_outlined,
+    color: Color(0xFFA9780A),
     abrir: Maquinaria.new,
   ),
 ];

@@ -2,9 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'estilo.dart';
 
-const _gris = (Color(0xFFEEF1F3), Color(0xFF4A565D));
-const _azul = (Color(0xFFEDF3FD), Color(0xFF24539F));
-const _verde = (Color(0xFFEAF5F0), Color(0xFF1D6148));
+const _gris = (Color(0xFFE6EBF0), Color(0xFF465361));
+const _azul = (Color(0xFFDCEBFF), Color(0xFF1257C9));
+const _morado = (Color(0xFFEAE3FF), Color(0xFF5B3BD1));
+const enVerde = (Color(0xFFD2F5DF), Color(0xFF0B7038));
+const enAmbar = (ambarClaro, ambar);
+const enRojo = (Color(0xFFFFE0DE), Color(0xFFB81F17));
 
 /// Un estatus con su color de la guía de pantallas.
 class Etiqueta extends StatelessWidget {
@@ -20,19 +23,25 @@ class Etiqueta extends StatelessWidget {
     final (claro, oscuro) =
         colores ??
         switch (estatus) {
-          'Entregado' || 'Sin pendientes' || 'En uso' => _verde,
-          'En parte' => _azul,
-          'Falta precio' => (ambarClaro, ambar),
-          'Cancelado' => (rojoClaro, rojo),
+          'Entregado' || 'Sin pendientes' || 'En uso' => enVerde,
+          'Pendiente' || 'En obra' => _azul,
+          'En parte' => _morado,
+          'Falta precio' => enAmbar,
+          'Cancelado' => enRojo,
           _ => _gris,
         };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: claro,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(99),
       ),
-      child: Text(estatus, style: TextStyle(fontSize: 12, color: oscuro)),
+      child: Text(
+        estatus,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.merge(negrita)
+            .copyWith(color: oscuro),
+      ),
     );
   }
 }

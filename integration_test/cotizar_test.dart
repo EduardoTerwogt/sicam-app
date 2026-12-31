@@ -1,7 +1,9 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/campos.dart';
+import 'package:sicam/menu.dart';
 
 import 'apoyo.dart';
 
@@ -95,7 +97,7 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tocar(tester, find.byType(BackButton));
     }
-    await esperar(tester, find.text('Inicio'));
+    await esperar(tester, find.text('Últimos folios'));
     await tocar(tester, find.text('Nueva cotización'));
     await esperar(tester, _con('OFICINAS'));
     await tocar(tester, find.byTooltip('Empezar de nuevo'));
@@ -137,14 +139,66 @@ void main() {
 
     await tocar(tester, find.text('Empezar de nuevo'));
     expect(find.text('PALA CUADRADA'), findsNothing);
-    await _salirSinNada(tester);
+    await tocar(tester, enMenu('Inicio'));
+  });
+
+  prueba('COT-2 en escritorio: partidas a todo lo ancho, totales abajo y nada '
+      'se pierde al angostar', (tester) async {
+    await abrirCotizacion(tester, escritorio);
+    await _escribir(tester, 'Empresa', 'constructora ejem');
+    await _enter(tester);
+    await esperar(tester, _con('EDIFICIO MUESTRA'));
+    const largo =
+        'ANDAMIO TUBULAR CERTIFICADO 2.00 X 1.56 M CON CRUCETAS, RUEDAS CON FRENO Y PLATAFORMA ANTIDERRAPANTE';
+    await _escribir(tester, 'Agregar producto', largo);
+    await esperar(tester, find.text('Agregar “$largo”'));
+    await tocar(tester, find.text('Agregar “$largo”'));
+    // Falta su precio: se dice junto a Partidas.
+    expect(find.text('1 producto sin precio'), findsOneWidget);
+    await tester.enterText(_numero('Precio unitario'), '350');
+    await tester.pumpAndSettle();
+    expect(find.text('1 producto sin precio'), findsNothing);
+
+    // Una sección debajo de otra, del mismo ancho, y el nombre se lee completo.
+    final [datos, partidas, totales] = [
+      for (final seccion in ['Datos', 'Partidas', 'Totales'])
+        tester.getRect(
+          find
+              .ancestor(of: find.text(seccion), matching: find.byType(Card))
+              .first,
+        ),
+    ];
+    expect(datos.bottom, lessThan(partidas.top));
+    expect(partidas.bottom, lessThan(totales.top));
+    expect({datos.width, partidas.width, totales.width}, hasLength(1));
+    final nombre = tester.renderObject<RenderParagraph>(find.text(largo));
+    expect(nombre.didExceedMaxLines, isFalse);
+    expect(nombre.text.style!.fontWeight, FontWeight.w400);
+
+    await tocar(tester, find.text('%'));
+    await tester.enterText(_numero('Porcentaje de descuento'), '10');
+    await tester.pumpAndSettle();
+    expect(find.text(r'$365.40'), findsOneWidget);
+
+    await tester.binding.setSurfaceSize(celular);
+    await tester.pumpAndSettle();
+    expect(find.byType(Menu), findsNothing);
+    expect(_escrito(tester, 'Contacto'), 'ING. PRUEBA');
+    await tocar(tester, find.text('Productos'));
+    expect(find.text('1. $largo'), findsOneWidget);
+    expect(find.text(r'$365.40'), findsOneWidget);
+    await tester.binding.setSurfaceSize(escritorio);
+    await tester.pumpAndSettle();
+    expect(find.text(r'$365.40'), findsOneWidget);
+    await tocar(tester, find.text('Empezar de nuevo'));
+    await tocar(tester, enMenu('Inicio'));
   });
 }
 
 /// Deja la app en Inicio para la prueba que sigue.
 Future<void> _salirSinNada(WidgetTester tester) async {
   await tocar(tester, find.byType(BackButton));
-  await esperar(tester, find.text('Inicio'));
+  await esperar(tester, find.text('Últimos folios'));
 }
 
 /// Un campo con ese dato escrito.

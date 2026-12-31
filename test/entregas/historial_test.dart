@@ -59,7 +59,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        theme: estilo,
+        theme: estiloDeCelular,
+        builder: conMedidas,
         home: Scaffold(body: Historial(copia)),
       ),
     );
@@ -84,14 +85,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sin resultados'), findsOneWidget);
 
-    // En escritorio, el detalle sigue a la búsqueda aunque antes se eligiera otro.
+    // En escritorio nada está abierto hasta que se toca, y buscar otro lo cierra.
     tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('SIC801'));
+    expect(find.text('Comprobantes'), findsNothing);
+    await tester.tap(find.text('SIC801'));
     await tester.pumpAndSettle();
     expect(find.text('Sin comprobante'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'sic802');
+    await tester.pumpAndSettle();
+    expect(find.text('Comprobantes'), findsNothing);
+    await tester.tap(find.text('SIC802'));
     await tester.pumpAndSettle();
     expect(find.text('SIC802 Comprobante 2.pdf'), findsOneWidget);
 

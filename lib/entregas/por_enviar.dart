@@ -97,7 +97,6 @@ class _Lista extends StatelessWidget {
                       DateTime.parse(envio.datos['fecha'] as String).toLocal(),
                     ),
                 style: TextStyle(
-                  fontSize: 13,
                   color: envio.error == null ? textoSuave : rojo,
                 ),
               ),
@@ -173,10 +172,7 @@ class _Repetida extends StatelessWidget {
     color: ambarClaro,
     margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     child: ListTile(
-      title: Text(
-        '${repetida.folio} · Se entregó de más',
-        style: const TextStyle(fontWeight: FontWeight.w500),
-      ),
+      title: Text('${repetida.folio} · Se entregó de más', style: negrita),
       subtitle: Text(
         repetida.detalle,
         style: Theme.of(context).textTheme.bodySmall,

@@ -7,10 +7,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../administracion/acceso.dart';
 import '../archivos.dart';
 import '../avance.dart';
+import '../barra.dart';
 import '../estilo.dart';
+import '../entregas/copia.dart' show Copia;
 import '../etiqueta.dart';
+import '../menu.dart' show nuevaCotizacion;
 import '../pdf.dart';
 import '../recientes.dart';
+import '../tabla.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
@@ -147,18 +151,22 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
       }
       if (respuesta.error case final error?) {
         debugPrint('Folios: $error\n${respuesta.stackTrace}');
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 14,
-          children: [
-            Text(switch (error) {
-              _ when sinConexion(error) => 'Sin conexión.',
-              PostgrestException(:final code) =>
-                'No se pudo consultar. Error $code.',
-              _ => 'No se pudo consultar.',
-            }),
-            TextButton(onPressed: _recargar, child: const Text('Reintentar')),
-          ],
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(switch (error) {
+                _ when sinConexion(error) => 'Sin conexión.',
+                PostgrestException(:final code) =>
+                  'No se pudo consultar. Error $code.',
+                _ => 'No se pudo consultar.',
+              }),
+              TextButton(onPressed: _recargar, child: const Text('Reintentar')),
+            ],
+          ),
         );
       }
       return widget.mostrar(respuesta.requireData);
@@ -166,10 +174,15 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
   );
 }
 
-/// Los tres más nuevos, para Inicio.
+/// Los más nuevos, para Inicio: tres, o cinco en la tabla de escritorio.
 class UltimosFolios extends StatelessWidget {
-  const UltimosFolios({super.key, required this.alAbrir});
+  const UltimosFolios({
+    super.key,
+    required this.enTabla,
+    required this.alAbrir,
+  });
 
+  final bool enTabla;
   final ValueChanged<String> alAbrir;
 
   @override
@@ -184,7 +197,9 @@ class UltimosFolios extends StatelessWidget {
       unawaited(_adelantar(filas.take(3)));
       return filas;
     },
-    mostrar: (filas) => _Lista(filas.take(3).toList(), alAbrir: alAbrir),
+    mostrar: (filas) => enTabla
+        ? _tabla(filas.take(5).toList(), alAbrir: alAbrir)
+        : _Lista(filas.take(3).toList(), alAbrir: alAbrir),
   );
 
   static Future<void> _adelantar(Iterable<Fila> filas) async {
@@ -201,126 +216,149 @@ class UltimosFolios extends StatelessWidget {
 
 /// Busca un folio por número, empresa, obra, fecha o estatus.
 class Folios extends StatefulWidget {
-  const Folios({super.key});
+  const Folios(this.copia, {super.key, this.abierto});
+
+  final Copia copia;
+
+  /// En escritorio, el que se ve al entrar.
+  final String? abierto;
 
   @override
   State<Folios> createState() => _FoliosState();
 }
 
 class _FoliosState extends State<Folios> {
+  final _busca = TextEditingController();
   Timer? _pausa;
   String _texto = '';
   Filtro _filtro = .todos;
-  String? _elegido;
+  late String? _elegido = widget.abierto;
 
   @override
   void dispose() {
     _pausa?.cancel();
+    _busca.dispose();
     super.dispose();
   }
 
   void _alEscribir(String valor) {
     _pausa?.cancel();
-    _pausa = Timer(
-      const Duration(milliseconds: 200),
-      () => setState(() => _texto = valor.trim()),
-    );
+    _pausa = Timer(const Duration(milliseconds: 200), () {
+      final texto = valor.trim();
+      if (texto != _texto) _buscar(() => _texto = texto);
+    });
   }
+
+  /// Con otra búsqueda, el que estaba abierto quizá ya no está en la lista.
+  void _buscar(VoidCallback cambio) => setState(() {
+    cambio();
+    _elegido = null;
+  });
 
   @override
   Widget build(BuildContext context) => Scaffold(
     // En una ventana baja, el teclado no dejaría lugar ni para buscar: tapa la lista.
     resizeToAvoidBottomInset: false,
-    appBar: AppBar(title: const Text('Folios')),
-    body: LayoutBuilder(
-      builder: (_, espacio) {
-        final enEscritorio = espacio.maxWidth >= anchoDeEscritorio;
-        final buscar = TextField(
-          autocorrect: false,
-          decoration: const InputDecoration(
-            hintText: 'Folio, empresa, obra o fecha',
-            prefixIcon: Icon(Icons.search, color: textoSuave),
-          ),
-          onChanged: _alEscribir,
-        );
-        final filtros = _Filtros(
-          _filtro,
-          alElegir: (filtro) => setState(() => _filtro = filtro),
-        );
-        // Con otra búsqueda es otra lista: lo que llegue tarde de la anterior no se usa.
-        final lista = _Traer(
-          key: ValueKey((_texto, _filtro)),
-          clave: _claveDe(_texto, _filtro),
-          pedir: () => buscarFolios(_texto, filtro: _filtro),
-          mostrar: (filas) => enEscritorio
-              ? _conDetalle(filas)
-              : _Desplazable(
-                  _Lista(
-                    filas,
-                    alAbrir: (folio) => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => PantallaFolio(folio),
-                      ),
-                    ),
-                  ),
-                ),
-        );
-        final margen = enEscritorio ? 32.0 : 16.0;
-        // Buscar se queda fijo: si se fuera con la lista, perdería lo escrito.
-        return Padding(
-          padding: EdgeInsets.fromLTRB(margen, 16, margen, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              if (enEscritorio)
-                Row(
-                  spacing: 20,
-                  children: [
-                    Expanded(child: buscar),
-                    SizedBox(width: 400, child: filtros),
-                  ],
-                )
-              else ...[
-                buscar,
-                filtros,
-              ],
-              Expanded(child: lista),
-            ],
-          ),
-        );
+    appBar: barra(
+      context,
+      'Folios',
+      acciones: [
+        if (enEscritorio(context)) nuevaCotizacion(context, widget.copia),
+      ],
+    ),
+    body: ConDetalle(
+      tabla: enEscritorio(context) ? _tablaConFiltros() : _enCelular(),
+      detalle: switch (_elegido) {
+        final folio? => _Desplazable(DetalleFolio(folio), key: ValueKey(folio)),
+        null => null,
       },
+      alCerrar: () => setState(() => _elegido = null),
     ),
   );
 
-  Widget _conDetalle(List<Fila> filas) {
-    final folios = filas.map((fila) => fila['folio'] as String);
-    final elegido = folios.contains(_elegido) ? _elegido : folios.firstOrNull;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 20,
+  Widget _campo(String sugerencia) => TextField(
+    controller: _busca,
+    autocorrect: false,
+    decoration: InputDecoration(
+      hintText: sugerencia,
+      prefixIcon: const Icon(Icons.search, color: textoSuave),
+    ),
+    onChanged: _alEscribir,
+  );
+
+  Widget _filtros({bool chica = false}) => Segmentos(
+    {for (final filtro in Filtro.values) filtro: filtro.nombre},
+    elegida: _filtro,
+    chica: chica,
+    alElegir: (filtro) => _buscar(() => _filtro = filtro),
+  );
+
+  // Con otra búsqueda es otra lista: lo que llegue tarde de la anterior no se usa.
+  Widget _traer(Widget Function(List<Fila>) mostrar) => _Traer(
+    key: ValueKey((_texto, _filtro)),
+    clave: _claveDe(_texto, _filtro),
+    pedir: () => buscarFolios(_texto, filtro: _filtro),
+    mostrar: mostrar,
+  );
+
+  Widget _tablaConFiltros() {
+    final reducida = _elegido != null;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: TarjetaConCabecera(
+        // Siempre el mismo acomodo, para no perder el cursor al abrir un folio.
+        cabecera: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            SizedBox(
+              width: reducida ? double.infinity : 400,
+              child: _filtros(chica: reducida),
+            ),
+            SizedBox(
+              width: reducida ? double.infinity : 260,
+              child: _campo('Buscar'),
+            ),
+          ],
+        ),
+        child: _traer(
+          (filas) => _tabla(
+            filas,
+            elegido: _elegido,
+            alAbrir: (folio) =>
+                setState(() => _elegido = folio == _elegido ? null : folio),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Buscar se queda fijo: si se fuera con la lista, perdería lo escrito.
+  Widget _enCelular() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
       children: [
-        // Cada lado se mueve solo: el detalle se ve aunque el folio esté muy abajo.
+        _campo('Folio, empresa, obra o fecha'),
+        _filtros(),
         Expanded(
-          child: _Desplazable(
-            _Lista(
-              filas,
-              enTabla: true,
-              elegido: elegido,
-              alAbrir: (folio) => setState(() => _elegido = folio),
+          child: _traer(
+            (filas) => _Desplazable(
+              _Lista(
+                filas,
+                alAbrir: (folio) => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => PantallaFolio(folio)),
+                ),
+              ),
             ),
           ),
         ),
-        SizedBox(
-          width: 400,
-          child: elegido == null
-              ? null
-              : _Desplazable(DetalleFolio(elegido), key: ValueKey(elegido)),
-        ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 class _Desplazable extends StatelessWidget {
@@ -338,204 +376,93 @@ class _Desplazable extends StatelessWidget {
   );
 }
 
-class _Filtros extends StatelessWidget {
-  const _Filtros(this.actual, {required this.alElegir});
+const _soloCien = 'Solo se muestran $_tope. Busca para encontrar otro.';
 
-  final Filtro actual;
-  final ValueChanged<Filtro> alElegir;
+class _SinFolios extends StatelessWidget {
+  const _SinFolios();
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(2),
-    decoration: BoxDecoration(
-      color: grisClaro,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      children: [
-        for (final filtro in Filtro.values)
-          Expanded(
-            child: Semantics(
-              selected: filtro == actual,
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  backgroundColor: filtro == actual
-                      ? Colors.white
-                      : Colors.transparent,
-                  foregroundColor: filtro == actual ? verde : textoSuave,
-                  textStyle: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                onPressed: () => alElegir(filtro),
-                child: Text(filtro.nombre, maxLines: 1),
-              ),
-            ),
-          ),
-      ],
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(24),
+    child: Center(
+      child: Text('Sin folios', style: TextStyle(color: textoSuave)),
     ),
   );
 }
 
+List<Widget> _estatus(Fila fila) => [
+  Etiqueta(fila['estatus'] as String),
+  if (fila['falta_precio'] as bool) const Etiqueta('Falta precio'),
+];
+
+Widget _tabla(
+  List<Fila> filas, {
+  required ValueChanged<String> alAbrir,
+  String? elegido,
+}) => Tabla(
+  columnas: const ['Folio', 'Fecha', 'Empresa y obra', 'Estatus', 'Total'],
+  vacio: const _SinFolios(),
+  elegida: elegido,
+  alTocar: alAbrir,
+  pie: filas.length == _tope ? _soloCien : null,
+  filas: [
+    for (final fila in filas)
+      (
+        clave: fila['folio'] as String,
+        titulo: fila['folio'] as String,
+        fecha: fila['fecha'] as String,
+        empresa: fila['empresa'] as String,
+        obra: fila['obra'] as String?,
+        estatus: _estatus(fila),
+        ultimo: Text(
+          pesos(fila['total'] as num),
+          textAlign: TextAlign.right,
+          style: numeros,
+        ),
+      ),
+  ],
+);
+
+/// Los folios en el celular.
 class _Lista extends StatelessWidget {
-  const _Lista(
-    this.filas, {
-    required this.alAbrir,
-    this.enTabla = false,
-    this.elegido,
-  });
+  const _Lista(this.filas, {required this.alAbrir});
 
   final List<Fila> filas;
   final ValueChanged<String> alAbrir;
-  final bool enTabla;
-  final String? elegido;
 
   @override
-  Widget build(BuildContext context) {
-    if (filas.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(
-          child: Text('Sin folios', style: TextStyle(color: textoSuave)),
-        ),
-      );
-    }
-    return Column(
-      spacing: 14,
-      children: [
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (enTabla)
-                const DefaultTextStyle(
-                  style: TextStyle(fontSize: 12, color: textoSuave),
-                  child: _Columnas(
-                    alto: 38,
-                    folio: Text('Folio'),
-                    fecha: Text('Fecha'),
-                    empresa: Text('Empresa y obra'),
-                    estatus: Text('Estatus'),
-                    total: Text('Total'),
+  Widget build(BuildContext context) => filas.isEmpty
+      ? const _SinFolios()
+      : Column(
+          spacing: 12,
+          children: [
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ...ListTile.divideTiles(
+                    color: linea,
+                    tiles: [for (final fila in filas) _tarjeta(context, fila)],
                   ),
-                ),
-              ...ListTile.divideTiles(
-                color: linea,
-                tiles: [
-                  for (final fila in filas)
-                    enTabla ? _renglon(context, fila) : _tarjeta(context, fila),
                 ],
               ),
-            ],
-          ),
-        ),
-        if (filas.length == _tope)
-          Text(
-            'Solo se muestran $_tope. Busca para encontrar otro.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-      ],
-    );
-  }
-
-  static Widget _estatus(Fila fila) => Wrap(
-    spacing: 6,
-    runSpacing: 4,
-    children: [
-      Etiqueta(fila['estatus'] as String),
-      if (fila['falta_precio'] as bool) const Etiqueta('Falta precio'),
-    ],
-  );
+            ),
+            if (filas.length == _tope)
+              Text(_soloCien, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        );
 
   Widget _tarjeta(BuildContext context, Fila fila) => ListTile(
-    title: Text(
-      '${fila['folio']} · ${fila['empresa']}',
-      style: const TextStyle(fontWeight: FontWeight.w500),
-    ),
+    title: Text('${fila['folio']} · ${fila['empresa']}', style: negrita),
     subtitle: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 5,
+      spacing: 6,
       children: [
-        Text(
-          [?fila['obra'], fila['fecha']].join(' · '),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        _estatus(fila),
+        Text([?fila['obra'], fila['fecha']].join(' · ')),
+        Wrap(spacing: 6, runSpacing: 4, children: _estatus(fila)),
       ],
     ),
     onTap: () => alAbrir(fila['folio'] as String),
-  );
-
-  Widget _renglon(BuildContext context, Fila fila) => Semantics(
-    selected: fila['folio'] == elegido,
-    button: true,
-    child: Material(
-      color: fila['folio'] == elegido ? const Color(0xFFEEF5F6) : Colors.white,
-      child: InkWell(
-        onTap: () => alAbrir(fila['folio'] as String),
-        child: _Columnas(
-          alto: 50,
-          folio: Text(
-            fila['folio'] as String,
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
-          fecha: Text(
-            fila['fecha'] as String,
-            style: const TextStyle(color: textoSuave),
-          ),
-          empresa: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(fila['empresa'] as String),
-              if (fila['obra'] case final String obra)
-                Text(obra, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-          estatus: _estatus(fila),
-          total: Text(pesos(fila['total'] as num), style: numeros),
-        ),
-      ),
-    ),
-  );
-}
-
-class _Columnas extends StatelessWidget {
-  const _Columnas({
-    required this.alto,
-    required this.folio,
-    required this.fecha,
-    required this.empresa,
-    required this.estatus,
-    required this.total,
-  });
-
-  final double alto;
-  final Widget folio;
-  final Widget fecha;
-  final Widget empresa;
-  final Widget estatus;
-  final Widget total;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(minHeight: alto),
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-    child: Row(
-      spacing: 14,
-      children: [
-        SizedBox(width: 70, child: folio),
-        SizedBox(width: 95, child: fecha),
-        Expanded(child: empresa),
-        SizedBox(width: 90, child: estatus),
-        SizedBox(
-          width: 100,
-          child: Align(alignment: Alignment.centerRight, child: total),
-        ),
-      ],
-    ),
   );
 }
 
@@ -624,47 +551,31 @@ class Detalle extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
+      spacing: 16,
       children: [
-        Tarjeta([
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(folio, style: Theme.of(context).textTheme.titleLarge),
-                    Text(
-                      cotizacion.empresa,
-                      style: const TextStyle(color: textoSuave),
-                    ),
-                  ],
-                ),
+        Ficha(
+          titulo: folio,
+          bajo: cotizacion.empresa,
+          estatus: [Etiqueta(datos['estatus'] as String)],
+          datos: [
+            if (datos['estatus'] != 'Cancelado')
+              (
+                'Utilidad',
+                switch (cotizacion.utilidad) {
+                  final utilidad? => pesos(utilidad),
+                  null => 'Faltan costos',
+                },
               ),
-              Etiqueta(datos['estatus'] as String),
-            ],
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Total', style: TextStyle(color: textoSuave)),
-              Text(pesos(cotizacion.totales.total), style: estiloTotal),
-            ],
-          ),
-          if (datos['estatus'] != 'Cancelado')
-            Dato('Utilidad', switch (cotizacion.utilidad) {
-              final utilidad? => pesos(utilidad),
-              null => 'Faltan costos',
-            }),
-          if (cotizacion.obra.isNotEmpty) Dato('Obra', cotizacion.obra),
-          if (cotizacion.contacto.isNotEmpty)
-            Dato('Contacto', cotizacion.contacto),
-          if (cotizacion.telefono.isNotEmpty)
-            Dato('Teléfono', cotizacion.telefono),
-          if (cotizacion.correo.isNotEmpty) Dato('Correo', cotizacion.correo),
-        ]),
+            for (final (nombre, valor) in [
+              ('Obra', cotizacion.obra),
+              ('Contacto', cotizacion.contacto),
+              ('Teléfono', cotizacion.telefono),
+              ('Correo', cotizacion.correo),
+            ])
+              if (valor.isNotEmpty) (nombre, valor),
+          ],
+          total: pesos(cotizacion.totales.total),
+        ),
         Tarjeta([
           const Titulo('Productos'),
           for (final p in _lista('productos'))
@@ -677,56 +588,68 @@ class Detalle extends StatelessWidget {
               faltaPrecio: p['falta_precio'] as bool,
             ),
           if (_lista('productos').any((p) => p['falta_precio'] as bool))
-            TextButton(
-              onPressed: () => cambiar(
-                'Precios',
-                _preciosPorCompletar,
-                (faltan) => _Precios(folio, faltan),
-              ),
-              child: const Text('Completar precios'),
-            ),
-        ]),
-        _Seccion('Versiones', [
-          for (final version in versiones)
-            ListTile(
-              title: Text('Versión ${version['numero']}'),
-              subtitle: Text(
-                version['fecha'] as String,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              trailing: version['vigente'] as bool
-                  ? const Etiqueta('En uso')
-                  : null,
-              onTap: () => abrir(
-                '$folio · Versión ${version['numero']}',
-                Resumen(Cotizacion.deBorrador(version)),
-              ),
-            ),
-        ]),
-        if (entregas.isNotEmpty)
-          _Seccion('Entregas', [
-            for (final (i, entrega) in entregas.indexed)
-              ListTile(
-                title: Text('Entrega ${i + 1}'),
-                subtitle: Text(
-                  _resumen(entrega),
-                  style: Theme.of(context).textTheme.bodySmall,
+            Accion(
+              TextButton(
+                onPressed: () => cambiar(
+                  'Precios',
+                  _preciosPorCompletar,
+                  (faltan) => _Precios(folio, faltan),
                 ),
-                onTap: () =>
-                    abrir('$folio · Entrega ${i + 1}', _Entrega(entrega)),
+                child: const Text('Completar precios'),
               ),
-          ]),
-        _Seccion('Archivos', _archivos(context, folio, vigente, entregas)),
+            ),
+        ]),
+        Reticula(
+          minimo: 280,
+          children: [
+            SeccionDeDetalle('Versiones', [
+              for (final version in versiones)
+                ListTile(
+                  title: Text('Versión ${version['numero']}', style: negrita),
+                  subtitle: Text(
+                    version['fecha'] as String,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  trailing: version['vigente'] as bool
+                      ? const Etiqueta('En uso')
+                      : null,
+                  onTap: () => abrir(
+                    '$folio · Versión ${version['numero']}',
+                    Resumen(Cotizacion.deBorrador(version)),
+                  ),
+                ),
+            ]),
+            if (entregas.isNotEmpty)
+              SeccionDeDetalle('Entregas', [
+                for (final (i, entrega) in entregas.indexed)
+                  ListTile(
+                    title: Text('Entrega ${i + 1}', style: negrita),
+                    subtitle: Text(
+                      _resumen(entrega),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    onTap: () =>
+                        abrir('$folio · Entrega ${i + 1}', _Entrega(entrega)),
+                  ),
+              ]),
+            SeccionDeDetalle(
+              'Archivos',
+              _archivos(context, folio, vigente, entregas),
+            ),
+          ],
+        ),
         if (_lista('productos')
             .any((p) => const {'Pendiente', 'En parte'}.contains(p['estatus'])))
-          TextButton(
-            style: botonDeCancelar,
-            onPressed: () => cambiar(
-              'Cancelar',
-              _porCancelar,
-              (faltan) => _Cancelar(folio, faltan),
+          Accion(
+            TextButton(
+              style: botonDeCancelar,
+              onPressed: () => cambiar(
+                'Cancelar',
+                _porCancelar,
+                (faltan) => _Cancelar(folio, faltan),
+              ),
+              child: const Text('Cancelar'),
             ),
-            child: const Text('Cancelar'),
           ),
       ],
     );
@@ -802,10 +725,9 @@ class Detalle extends StatelessWidget {
           guardadoEnBase(guardado),
       if (porCrear case final estado?)
         ListTile(
-          minTileHeight: 60,
-          contentPadding: const EdgeInsets.only(left: 16, right: 4),
+          contentPadding: margenConBoton(context),
           leading: const Icon(Icons.description_outlined, color: textoSuave),
-          title: Text('$folio Final.pdf'),
+          title: Text('$folio Final.pdf', style: negrita),
           subtitle: Text(estado, style: Theme.of(context).textTheme.bodySmall),
           trailing: IconButton(
             tooltip: 'Actualizar',
@@ -817,29 +739,6 @@ class Detalle extends StatelessWidget {
   }
 }
 
-/// Una lista con su título, donde cada renglón se abre.
-class _Seccion extends StatelessWidget {
-  const _Seccion(this.titulo, this.renglones);
-
-  final String titulo;
-  final List<Widget> renglones;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Titulo(titulo),
-        ),
-        ...ListTile.divideTiles(color: linea, tiles: renglones),
-      ],
-    ),
-  );
-}
-
 class _Entrega extends StatelessWidget {
   const _Entrega(this.entrega);
 
@@ -847,7 +746,7 @@ class _Entrega extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    spacing: 14,
+    spacing: 16,
     children: [
       Tarjeta([
         for (final (nombre, valor) in [
@@ -930,7 +829,7 @@ class _PreciosState extends State<_Precios> with _Guarda {
   @override
   Widget _contenido(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 14,
+    spacing: 16,
     children: [
       Tarjeta([
         if (widget.faltan.isEmpty) const Text('Ya no falta ningún precio'),
@@ -1037,7 +936,7 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
     final elegidos = cuantos == 1 ? '1 producto' : '$cuantos productos';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
+      spacing: 16,
       children: [
         Card(
           clipBehavior: Clip.antiAlias,

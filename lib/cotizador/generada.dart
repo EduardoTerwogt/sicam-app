@@ -57,7 +57,7 @@ class Generada extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListoParaEnviar(
-    barra: 'Cotización',
+    modulo: 'Cotización',
     titulo: '$folio lista',
     datos: [
       Text(
@@ -65,14 +65,7 @@ class Generada extends StatelessWidget {
         textAlign: TextAlign.center,
         style: const TextStyle(color: textoSuave),
       ),
-      Text(
-        pesos(total),
-        style: const TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w500,
-          color: verde,
-        ),
-      ),
+      Text(pesos(total), style: estiloTotal(context)),
     ],
     archivo: ArchivoPdf(
       nombre: '$folio Cotización.pdf',

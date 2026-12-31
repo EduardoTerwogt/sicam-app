@@ -29,7 +29,7 @@ class EntregaGuardada extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListoParaEnviar(
-    barra: 'Entrega',
+    modulo: 'Entrega',
     titulo: 'Entrega guardada',
     datos: [
       ListenableBuilder(
