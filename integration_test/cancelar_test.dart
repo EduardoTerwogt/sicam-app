@@ -41,6 +41,9 @@ void main() {
       sinSenal = false;
       await tocar(tester, find.text('Cancelar 1 producto'));
       await tester.tap(find.text('Sí, cancelar'));
+      final productos = find.text('2 productos');
+      await esperar(tester, productos);
+      await tocar(tester, productos);
       await esperar(tester, find.text('Cancelado'));
       await volver(tester);
       await salir(tester);
@@ -61,6 +64,7 @@ void main() {
       // El folio y sus dos productos.
       await esperarQueSeVaya(tester, find.text('Cancelar todo lo que falta'));
       await esperarQueSeVaya(tester, find.text('Cancelar folio'));
+      await tocar(tester, productos);
       expect(find.text('Cancelado'), findsNWidgets(3));
       expect(find.text('Cancelar folio'), findsNothing);
       expect(find.text('Final.pdf'), findsNothing);

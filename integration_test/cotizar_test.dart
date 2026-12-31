@@ -93,6 +93,12 @@ void main() {
     expect(find.text('OFICINAS'), findsOneWidget);
     expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
     expect(find.text('ENTREGAR TEMPRANO'), findsOneWidget);
+    // El total, una sola vez. "Atrás" regresa sin perder nada.
+    expect(find.text('Total'), findsNWidgets(2)); // El paso y el importe.
+    await tocar(tester, find.text('Atrás'));
+    expect(find.text(r'$2,088.00'), findsOneWidget);
+    await tocar(tester, find.text('Siguiente'));
+    expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
 
     // Al salir y volver sigue ahí, con sus listas; se puede empezar de nuevo.
     for (var i = 0; i < 4; i++) {
@@ -143,7 +149,8 @@ void main() {
     await _teclear(tester, '3');
     await _enter(tester);
     await _teclear(tester, '1,000.50');
-    expect(find.text('3,001.50'), findsNWidgets(3));
+    expect(find.text('3,001.50'), findsOneWidget);
+    expect(find.text(r'$3,001.50'), findsNWidgets(2)); // Subtotal y total.
     await _enter(tester);
     await _escribir(tester, 'Agregar producto', 'llamar antes');
     await esperar(tester, find.text('Usar como nota'));
@@ -160,7 +167,7 @@ void main() {
     );
     await tester.enterText(_numero('Monto de descuento'), '1.50');
     await tester.pump();
-    expect(find.text('3,000.00'), findsOneWidget);
+    expect(find.text(r'$3,000.00'), findsOneWidget);
 
     await tocar(tester, find.text('Empezar de nuevo'));
     expect(find.text('PALA CUADRADA'), findsNothing);
@@ -204,7 +211,7 @@ void main() {
     await tocar(tester, find.text('%'));
     await tester.enterText(_numero('Porcentaje de descuento'), '10');
     await tester.pumpAndSettle();
-    expect(find.text('365.40'), findsOneWidget);
+    expect(find.text(r'$365.40'), findsOneWidget);
 
     await tester.binding.setSurfaceSize(celular);
     await tester.pumpAndSettle();
@@ -215,7 +222,7 @@ void main() {
     expect(find.text(r'$365.40'), findsOneWidget);
     await tester.binding.setSurfaceSize(escritorio);
     await tester.pumpAndSettle();
-    expect(find.text('365.40'), findsOneWidget);
+    expect(find.text(r'$365.40'), findsOneWidget);
     await tocar(tester, find.text('Empezar de nuevo'));
     await tocar(tester, enMenu('Inicio'));
   });

@@ -42,11 +42,13 @@ class Avance extends StatelessWidget {
         : '';
     final palabras = switch (estatus) {
       'Cancelado' => estatus,
-      'Pendiente' when !enHoja && conEntregas => estatus,
       // Sin cantidad no hay número que lo diga.
       'Entregado' when enHoja && pedido == null => estatus,
       _ => [
-        if (piezas.isNotEmpty) piezas,
+        if (piezas.isNotEmpty)
+          piezas
+        else if (estatus == 'Pendiente' && conEntregas)
+          estatus,
         if (cancelado > 0)
           '${_escribir(cancelado)} ${cancelado == 1 ? 'cancelada' : 'canceladas'}',
       ].join(' · '),
@@ -54,7 +56,7 @@ class Avance extends StatelessWidget {
     if (palabras.isEmpty) return const SizedBox.shrink();
     final color = switch (estatus) {
       'En parte' => morado,
-      'Pendiente' when !enHoja => ambar,
+      'Pendiente' when conEntregas => ambar,
       _ => null,
     };
     return FittedBox(

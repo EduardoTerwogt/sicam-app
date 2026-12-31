@@ -1574,6 +1574,7 @@ class _Descuento extends StatelessWidget {
         maximo: porcentaje ? 100 : 999999999,
         alineado: escritorio ? TextAlign.right : TextAlign.left,
         decoracion: InputDecoration(
+          fillColor: escritorio ? Colors.white : null,
           hintText: escritorio
               ? '0'
               : porcentaje

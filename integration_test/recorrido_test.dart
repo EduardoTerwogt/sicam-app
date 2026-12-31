@@ -121,8 +121,12 @@ void main() {
     await irA(tester, 'Folios');
     await esperar(tester, enLista);
     await tocar(tester, enLista);
-    await esperar(tester, find.text('7 de 10'));
-    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    // Los productos están cerrados; solo se marca lo que falta entregar.
+    await esperar(tester, find.text('Entregado a'));
+    expect(find.text('7 de 10'), findsNothing);
+    await tocar(tester, find.text('3 productos'));
+    expect(find.text('7 de 10'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsNothing);
     await bajarA(tester, find.text('Cancelar folio'));
     await tocar(tester, find.text('Cancelar folio'));
     await esperar(tester, find.text('Cancelar todo lo que falta'));
@@ -150,7 +154,7 @@ void main() {
     await esperarQueSeVaya(tester, enLista);
     await tocar(tester, find.text('Historial'));
     await tocar(tester, find.text('$folio · GRUPO DEMO'));
-    expect(find.text('Productos entregados'), findsOneWidget);
+    await tocar(tester, find.text('Productos entregados'));
     expect(find.text('7'), findsOneWidget);
     expect(find.text('Pendientes de entregar'), findsNothing);
     expect(find.text('Comprobante 1.pdf'), findsOneWidget);

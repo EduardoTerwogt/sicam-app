@@ -86,9 +86,11 @@ void main() {
     Future<List<int>> compartirDesdeHistorial() async {
       menu.compartido = null;
       await tocar(tester, find.text('$folio · GRUPO DEMO'));
+      expect(find.text('PALA CUADRADA'), findsNothing); // Cerrados.
+      await tocar(tester, find.text('Productos entregados'));
       expect(find.text('PALA CUADRADA'), findsOneWidget);
       expect(find.text('10'), findsOneWidget);
-      expect(find.text('Pendientes de entregar'), findsOneWidget);
+      await tocar(tester, find.text('Pendientes de entregar'));
       expect(find.text('4'), findsOneWidget);
       expect(find.text('Comentarios'), findsNothing); // No escribió.
       expect(find.textContaining(r'$'), findsNothing);
@@ -123,8 +125,8 @@ void main() {
     await esperar(tester, enMenu('Historial'));
     await tocar(tester, enMenu('Historial'));
     await tocarFila(tester, 'SIC801');
-    expect(find.textContaining('Productos entregados'), findsOneWidget);
-    expect(find.textContaining('Pendientes de entregar'), findsOneWidget);
+    await tocar(tester, find.textContaining('Productos entregados'));
+    await tocar(tester, find.textContaining('Pendientes de entregar'));
     expect(find.text('CEMENTO GRIS 50 KG'), findsNWidgets(2));
     expect(find.textContaining('SR. RECIBE · Sin comprobante'), findsOneWidget);
   });

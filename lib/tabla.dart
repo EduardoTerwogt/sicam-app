@@ -1071,7 +1071,7 @@ class FranjaDeDatos extends StatelessWidget {
   final List<FilaDeDatos> filas;
 
   /// Hasta cinco, las mismas columnas en todas las filas.
-  static const _anchos = [13, 11, 10, 10, 12];
+  static const _anchos = [12, 11, 10, 9, 14];
 
   @override
   Widget build(BuildContext context) {
