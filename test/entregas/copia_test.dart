@@ -468,6 +468,56 @@ void main() {
       },
     );
 
+    test('CIE-3: pide costo de lo entregado, y sin señal deja de pedirlo al '
+        'capturarlo', () async {
+      Map<String, dynamic> con({required bool costo}) {
+        final datos = _datos('SIC802')
+          ..['proveedores'] = [
+            {'id': 'p', 'nombre': 'CASA', 'ubicacion': null},
+          ];
+        final folio = (datos['folios'] as List).first as Map;
+        ((folio['partidas'] as List).last as Map)
+          ..['con_entrega'] = true
+          ..['con_costo'] = costo;
+        return datos;
+      }
+
+      List<String> sinCosto(Copia copia) => [
+        for (final f in copia.folios!)
+          for (final p in f.sinCosto) p.id,
+      ];
+
+      servidor = () => con(costo: false);
+      final copia = await abrirCon();
+      expect(sinCosto(copia), ['flete']);
+
+      hayRed = false;
+      await copia.encolar(
+        Envio(
+          clave: 'c',
+          funcion: 'guardar_costo',
+          datos: {'folio': 'SIC802', 'partida': 'flete', 'proveedor': 'NUEVA '},
+        ),
+      );
+      expect(sinCosto(copia), isEmpty);
+      expect(copia.proveedores, {'CASA', 'NUEVA'});
+      // Lo que se acaba de entregar también lo pide.
+      await copia.encolar(entrega('a'));
+      expect(sinCosto(copia), ['pala']);
+      // Al volver a abrir sigue contado, aunque el servidor aún no lo tenga.
+      cerrar(copia);
+      final otra = await abrirCon();
+      expect(sinCosto(otra), ['pala']);
+      hayRed = true;
+      await otra.actualizar();
+      expect(sinCosto(otra), ['pala']);
+      servidor = () => con(costo: true);
+      await otra.enviar();
+      await otra.actualizarDeNuevo();
+      expect(llegaron, contains('c'));
+      expect(sinCosto(otra), ['pala']);
+    });
+
     test(
       'ENT-6: el comprobante sigue en el celular después de enviarlo',
       () async {

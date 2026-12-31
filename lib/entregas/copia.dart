@@ -179,7 +179,8 @@ class Partida {
       cancelado = datos['cancelado'] as num? ?? 0,
       falta = datos['falta'] as num?,
       conEntrega = datos['con_entrega'] as bool? ?? false,
-      pendiente = datos['pendiente'] as bool;
+      pendiente = datos['pendiente'] as bool,
+      conCosto = datos['con_costo'] == true;
 
   final String id;
   final String descripcion;
@@ -191,6 +192,7 @@ class Partida {
   final num? falta;
   final bool conEntrega;
   final bool pendiente;
+  final bool conCosto;
 
   /// Igual que en `consultar_folio`.
   String get estatus => pendiente
@@ -245,6 +247,8 @@ class Folio {
   final List<EntregaHecha> entregas;
 
   List<Partida> get pendientes => partidas.where((p) => p.pendiente).toList();
+  List<Partida> get sinCosto =>
+      partidas.where((p) => p.conEntrega && !p.conCosto).toList();
 }
 
 /// Dos personas entregaron lo mismo.
@@ -317,6 +321,14 @@ class Copia extends ChangeNotifier {
   /// Lo pendiente y lo entregado. Nulo si todavía no hay nada guardado.
   List<Folio>? folios;
   DateTime? recibida;
+
+  /// Los del servidor y los que se acaban de escribir.
+  Set<String> get proveedores => {
+    for (final Map p in _datos?['proveedores'] as List? ?? const [])
+      p['nombre'] as String,
+    for (final envio in _recientes.values)
+      if (envio.datos['proveedor'] case final String nuevo) nuevo.trim(),
+  };
 
   /// Por qué lo que se ve puede no ser lo último. Nulo si el servidor ya lo confirmó.
   String? aviso;
@@ -570,7 +582,14 @@ class Copia extends ChangeNotifier {
   }
 
   /// Lo que no es una entrega, un caso por función.
-  void _anotar(Envio envio, Map folio) {}
+  void _anotar(Envio envio, Map folio) {
+    switch (envio.funcion) {
+      case 'guardar_costo':
+        for (final Map p in folio['partidas'] as List) {
+          if (p['id'] == envio.datos['partida']) p['con_costo'] = true;
+        }
+    }
+  }
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
     _datos = datos;

@@ -17,6 +17,7 @@ class ListaDeFolios extends StatefulWidget {
     required this.detalle,
     required this.vacio,
     this.conBusqueda = false,
+    this.resumen,
   });
 
   final Copia copia;
@@ -26,6 +27,9 @@ class ListaDeFolios extends StatefulWidget {
   /// Lo que se ve si no hay ninguno.
   final Widget vacio;
   final bool conBusqueda;
+
+  /// Lo que se lee bajo cada folio. Sin él, la obra y el estatus.
+  final String Function(Folio)? resumen;
 
   @override
   State<ListaDeFolios> createState() => _ListaDeFoliosState();
@@ -66,10 +70,10 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               ?.where((f) => widget.cuales(f) && _encontrado(f))
               .toList();
           if (folios == null) return SinCopia(_copia);
+          // El primero se queda elegido: si llega otro, no cambia lo que se está viendo.
+          if (ancha) _elegido ??= folios.firstOrNull?.folio;
           final elegido = !ancha
               ? null
-              : _elegido == null
-              ? folios.firstOrNull
               : _buscar(folios, _elegido) ??
                     // Lo elegido no está en esta búsqueda.
                     (widget.conBusqueda ? folios.firstOrNull : null);
@@ -162,10 +166,11 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                   spacing: 4,
                   children: [
                     Text(
-                      f.obra ?? 'Sin obra',
+                      widget.resumen?.call(f) ?? f.obra ?? 'Sin obra',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (f.estatus != 'Pendiente') Etiqueta(f.estatus),
+                    if (widget.resumen == null && f.estatus != 'Pendiente')
+                      Etiqueta(f.estatus),
                   ],
                 ),
                 trailing: ancha

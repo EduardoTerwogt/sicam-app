@@ -63,7 +63,8 @@ void main() {
     expect(find.textContaining(r'$'), findsNothing);
     await volver(tester);
 
-    // Lo que quedó en el archivo: historial, proveedores y maquinaria, sin precios.
+    // Lo que quedó en el archivo: historial, proveedores y maquinaria, sin precios. De los
+    // costos, solo si ya se registraron.
     final archivo = BaseLocal();
     addTearDown(archivo.close);
     final (guardado, _) = (await archivo.leerCopia())!;
@@ -71,7 +72,7 @@ void main() {
     expect(guardado, contains('PROVEEDOR DE PRUEBA'));
     expect(guardado, contains('MAQUINARIA'));
     expect(
-      guardado,
+      guardado.replaceAll('"con_costo"', ''),
       isNot(matches(RegExp('precio|unitario|descuento|total|utilidad|costo'))),
     );
 
