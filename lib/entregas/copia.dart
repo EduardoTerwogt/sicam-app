@@ -557,10 +557,6 @@ class Copia extends ChangeNotifier {
           final queda = falta == null
               ? null
               : max(0, sinResiduo(falta - (dada['cantidad'] as num? ?? falta)));
-          p['entregado'] = sinResiduo(
-            (p['entregado'] as num? ?? 0) +
-                (dada['cantidad'] as num? ?? falta ?? 0),
-          );
           p['falta'] = queda;
           p['pendiente'] = queda != null && queda > 0;
         }
