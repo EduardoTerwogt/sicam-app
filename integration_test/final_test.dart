@@ -18,6 +18,7 @@ void main() {
       await tocar(tester, find.text('Registrar entrega'));
       await tocar(tester, find.text('Entregar todo'));
       await terminarEntrega(tester, () async {});
+      await volver(tester);
       await esperar(tester, find.text('Todo entregado'));
       await volver(tester);
       await esperarQueSeEnvie(tester);

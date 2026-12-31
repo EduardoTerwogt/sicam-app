@@ -33,8 +33,10 @@ select throws_ok(format('select cancelar(%L, %L)', folio, productos), 'P0001', m
 from (values
   ('SIC999', array[md5('SIC802pala')::uuid], 'No existe el folio'),
   ('SIC802', array[md5('SIC802pala')::uuid, md5('SIC801cemento')::uuid], 'Un producto no es de este folio'),
-  ('SIC802', null, 'Un producto no es de este folio')) x (folio, productos, mensaje);
-select is(pg_temp.estado('SIC802pala'), '4/0/0/4/true', 'VEN-2: si algo falla no cancela nada');
+  ('SIC802', null, 'Un producto no es de este folio'),
+  ('SIC801', array[md5('SIC801cemento')::uuid, md5('SIC801flete')::uuid], 'Un producto ya se entregó. Regresa y revisa qué falta.')) x (folio, productos, mensaje);
+select is(pg_temp.estado('SIC802pala') || ' ' || pg_temp.estado('SIC801cemento'), '4/0/0/4/true 12/5/0/7/true',
+  'VEN-2: si algo falla no cancela nada');
 
 -- Un producto.
 select cancelar('SIC802', array[md5('SIC802pala')::uuid]) from generate_series(1, 2);
@@ -48,7 +50,7 @@ select cancelar('SIC802', array[md5('SIC802pala')::uuid, md5('SIC802disco')::uui
 select is((select estatus from folios_estado where folio = 'SIC802'), 'Cancelado', 'VEN-2: cancela el folio');
 
 -- Con una parte entregada: 5 de 12 cementos.
-select cancelar('SIC801', array[md5('SIC801cemento')::uuid, md5('SIC801varilla')::uuid, md5('SIC801flete')::uuid]);
+select cancelar('SIC801', array[md5('SIC801cemento')::uuid, md5('SIC801varilla')::uuid]) from generate_series(1, 2);
 select is(pg_temp.estado('SIC801cemento'), '12/5/7/0/false', 'VEN-2: solo cancela lo que falta; lo entregado queda');
 select is(pg_temp.estado('SIC801varilla'), '20/0/20/0/false', 'VEN-2: se suma a lo cancelado antes');
 select is(pg_temp.estado('SIC801flete'), '-/0/0/-/false', 'VEN-2: lo ya entregado sin cantidad no cambia');

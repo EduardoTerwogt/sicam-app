@@ -566,22 +566,23 @@ class Detalle extends StatelessWidget {
       MaterialPageRoute<void>(builder: (_) => _Consulta(titulo, contenido)),
     );
 
-    /// Abre una pantalla que guarda; si guardó, se vuelve a pedir todo.
+    /// Abre una pantalla que guarda y al regresar vuelve a pedir todo: aunque diga que no
+    /// pudo, quizá sí llegó.
     Future<void> cambiar(
       String titulo,
       Future<List<Fila>> Function(String) pedir,
       Widget Function(List<Fila>) mostrar,
     ) async {
-      final guardo = await Navigator.push(
+      await Navigator.push(
         context,
-        MaterialPageRoute<bool>(
+        MaterialPageRoute<void>(
           builder: (_) => _Consulta(
             '$folio · $titulo',
             _Traer(pedir: () => pedir(folio), mostrar: mostrar),
           ),
         ),
       );
-      if (guardo ?? false) _cambios.value++;
+      _cambios.value++;
     }
 
     return Column(
@@ -841,7 +842,7 @@ mixin _Guarda<T extends StatefulWidget> on State<T> {
     });
     try {
       await enviar();
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) Navigator.pop(context);
     } on NoGuardado catch (error) {
       if (!mounted) return;
       setState(() {
