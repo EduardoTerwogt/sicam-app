@@ -117,8 +117,9 @@ void main() {
 
     // Enter lleva de producto a cantidad, a precio y al siguiente producto.
     await _escribir(tester, 'Agregar producto', 'pala');
-    await esperar(tester, find.text(r'$180.00'));
     await _enter(tester);
+    await esperar(tester, _numero('Cantidad')); // Ya quedó en la tabla.
+    await tester.pumpAndSettle();
     await _teclear(tester, '3');
     await _enter(tester);
     await _teclear(tester, '1,000.50');
