@@ -112,6 +112,12 @@ final estilo = ThemeData(
 /// Para acciones discretas, como "Editar".
 final botonSinFondo = TextButton.styleFrom(backgroundColor: Colors.transparent);
 
+/// Rojo claro para cancelar.
+final botonDeCancelar = TextButton.styleFrom(
+  backgroundColor: rojoClaro,
+  foregroundColor: rojo,
+);
+
 class Logo extends StatelessWidget {
   const Logo(this.lado, {super.key});
 

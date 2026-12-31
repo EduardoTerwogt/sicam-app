@@ -10,7 +10,7 @@ void main() {
       const PostgrestException(message: 'Falta el teléfono', code: 'P0001'):
           'Falta el teléfono',
       const PostgrestException(message: 'permission denied', code: '42501'):
-          'No tienes permiso para cotizar',
+          'No tienes permiso para guardar',
       const PostgrestException(message: 'violates check', code: '23514'):
           'No se guardó. Error 23514.',
       const PostgrestException(message: '<html>', code: '504'):

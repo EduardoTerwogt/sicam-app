@@ -82,6 +82,14 @@ Future<List<Fila>> _preciosPorCompletar(String folio) async =>
             .timeout(const Duration(seconds: 10)))
         .cast();
 
+Future<List<Fila>> _porCancelar(String folio) => Supabase.instance.client
+    .from('partidas_estado')
+    .select('partida_id, descripcion, falta, folios!inner()')
+    .eq('folios.folio', folio)
+    .eq('pendiente', true)
+    .order('orden', ascending: true)
+    .timeout(const Duration(seconds: 10));
+
 const _finalFallo = 'No se ha podido crear. Se intenta de nuevo solo.';
 
 /// Cambió algo de un folio: todo lo que se está viendo se vuelve a pedir.
@@ -558,16 +566,18 @@ class Detalle extends StatelessWidget {
       MaterialPageRoute<void>(builder: (_) => _Consulta(titulo, contenido)),
     );
 
-    Future<void> completar() async {
+    /// Abre una pantalla que guarda; si guardó, se vuelve a pedir todo.
+    Future<void> cambiar(
+      String titulo,
+      Future<List<Fila>> Function(String) pedir,
+      Widget Function(List<Fila>) mostrar,
+    ) async {
       final guardo = await Navigator.push(
         context,
         MaterialPageRoute<bool>(
           builder: (_) => _Consulta(
-            '$folio · Precios',
-            _Traer(
-              pedir: () => _preciosPorCompletar(folio),
-              mostrar: (faltan) => _Precios(folio, faltan),
-            ),
+            '$folio · $titulo',
+            _Traer(pedir: () => pedir(folio), mostrar: mostrar),
           ),
         ),
       );
@@ -630,7 +640,11 @@ class Detalle extends StatelessWidget {
             ),
           if (_lista('productos').any((p) => p['falta_precio'] as bool))
             TextButton(
-              onPressed: completar,
+              onPressed: () => cambiar(
+                'Precios',
+                _preciosPorCompletar,
+                (faltan) => _Precios(folio, faltan),
+              ),
               child: const Text('Completar precios'),
             ),
         ]),
@@ -665,6 +679,16 @@ class Detalle extends StatelessWidget {
               ),
           ]),
         _Seccion('Archivos', _archivos(context, folio, vigente, entregas)),
+        if (Filtro.pendientes.estatus!.contains(datos['estatus']))
+          TextButton(
+            style: botonDeCancelar,
+            onPressed: () => cambiar(
+              'Cancelar',
+              _porCancelar,
+              (faltan) => _Cancelar(folio, faltan),
+            ),
+            child: const Text('Cancelar'),
+          ),
       ],
     );
   }
@@ -804,6 +828,36 @@ class _Entrega extends StatelessWidget {
   );
 }
 
+/// Una pantalla que guarda y regresa. Si no se pudo, se queda y lo dice.
+mixin _Guarda<T extends StatefulWidget> on State<T> {
+  bool _guardando = false;
+  String? _error;
+
+  Future<void> _guardar(Future<void> Function() enviar) async {
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    try {
+      await enviar();
+      if (mounted) Navigator.pop(context, true);
+    } on NoGuardado catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = error.mensaje;
+      });
+    }
+  }
+
+  Widget _contenido(BuildContext context);
+
+  @override
+  // Al guardar no se puede salir: hay que saber si quedó.
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_guardando, child: _contenido(context));
+}
+
 /// Los precios que faltan. Se guardan juntos los que se escriban.
 class _Precios extends StatefulWidget {
   const _Precios(this.folio, this.faltan);
@@ -815,33 +869,10 @@ class _Precios extends StatefulWidget {
   State<_Precios> createState() => _PreciosState();
 }
 
-class _PreciosState extends State<_Precios> {
+class _PreciosState extends State<_Precios> with _Guarda {
   final Map<String, double> _precios = {};
-  bool _guardando = false;
-  String? _error;
-
-  Future<void> _guardar() async {
-    setState(() {
-      _guardando = true;
-      _error = null;
-    });
-    try {
-      await completarPrecios(widget.folio, _precios);
-      if (mounted) Navigator.pop(context, true);
-    } on NoGuardado catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _guardando = false;
-        _error = error.mensaje;
-      });
-    }
-  }
 
   @override
-  // Al guardar no se puede salir: hay que saber si quedó.
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_guardando, child: _contenido(context));
-
   Widget _contenido(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 14,
@@ -892,9 +923,124 @@ class _PreciosState extends State<_Precios> {
       if (_error case final error?)
         Text(error, style: const TextStyle(color: rojo)),
       FilledButton(
-        onPressed: _guardando || _precios.isEmpty ? null : _guardar,
+        onPressed: _guardando || _precios.isEmpty
+            ? null
+            : () => _guardar(() => completarPrecios(widget.folio, _precios)),
         child: Text(_guardando ? 'Guardando…' : 'Guardar precios'),
       ),
     ],
   );
+}
+
+/// Lo que falta entregar de un folio, para cancelar algunos productos o todos.
+class _Cancelar extends StatefulWidget {
+  const _Cancelar(this.folio, this.faltan);
+
+  final String folio;
+  final List<Fila> faltan;
+
+  @override
+  State<_Cancelar> createState() => _CancelarState();
+}
+
+class _CancelarState extends State<_Cancelar> with _Guarda {
+  final Set<Fila> _elegidos = {};
+
+  Future<void> _confirmar(String pregunta, Iterable<Fila> partidas) async {
+    final si = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(pregunta),
+        content: const Text(
+          'Ya no se entregará y no se puede deshacer. Lo ya entregado no cambia.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            style: botonDeCancelar,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sí, cancelar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || si != true) return;
+    await _guardar(
+      () => cancelar(widget.folio, [
+        for (final partida in partidas) partida['partida_id'] as String,
+      ]),
+    );
+  }
+
+  @override
+  Widget _contenido(BuildContext context) {
+    final faltan = widget.faltan;
+    if (faltan.isEmpty) return const Text('Ya no falta entregar nada');
+    final cuantos = _elegidos.length;
+    final elegidos = cuantos == 1 ? '1 producto' : '$cuantos productos';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              ...ListTile.divideTiles(
+                color: linea,
+                tiles: [
+                  for (final partida in faltan)
+                    CheckboxListTile(
+                      title: Text(partida['descripcion'] as String),
+                      subtitle: switch (partida['falta']) {
+                        final num falta => Text(
+                          'Pendientes: ${escribirNumero(falta.toDouble())}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        _ => null,
+                      },
+                      value: _elegidos.contains(partida),
+                      onChanged: _guardando
+                          ? null
+                          : (elegido) => setState(() {
+                              elegido!
+                                  ? _elegidos.add(partida)
+                                  : _elegidos.remove(partida);
+                            }),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (_error case final error?)
+          Text(error, style: const TextStyle(color: rojo)),
+        TextButton(
+          style: botonDeCancelar,
+          onPressed: _guardando || cuantos == 0
+              ? null
+              : () => _confirmar('¿Cancelar $elegidos?', _elegidos),
+          child: Text(
+            _guardando
+                ? 'Cancelando…'
+                : cuantos == 0
+                ? 'Elige qué cancelar'
+                : 'Cancelar $elegidos',
+          ),
+        ),
+        TextButton(
+          onPressed: _guardando
+              ? null
+              : () => _confirmar(
+                  '¿Cancelar todo lo que falta de ${widget.folio}?',
+                  faltan,
+                ),
+          child: const Text('Cancelar todo lo que falta'),
+        ),
+      ],
+    );
+  }
 }

@@ -30,6 +30,10 @@ Future<void> completarPrecios(String folio, Map<String, double> precios) =>
       ],
     });
 
+/// Cancela lo que falta entregar de esas partidas, por su id: todas o ninguna.
+Future<void> cancelar(String folio, List<String> partidas) =>
+    _enviar<void>('cancelar', {'folio_pedido': folio, 'productos': partidas});
+
 Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   try {
     return await Supabase.instance.client
@@ -50,7 +54,7 @@ NoGuardado noGuardado(Object error) => switch (error) {
     yaExiste: true,
   ),
   PostgrestException(code: '42501') => const NoGuardado(
-    'No tienes permiso para cotizar',
+    'No tienes permiso para guardar',
   ),
   PostgrestException(:final code)
       when !RegExp(r'^\d{3}$').hasMatch(code ?? '') =>
