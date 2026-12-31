@@ -66,6 +66,20 @@ final estilo = ThemeData(
       side: const BorderSide(color: linea),
     ),
   ),
+  navigationBarTheme: NavigationBarThemeData(
+    height: 64,
+    backgroundColor: Colors.white,
+    indicatorColor: const Color(0xFFDCEBEE),
+    labelTextStyle: WidgetStateProperty.resolveWith(
+      (estados) => estados.contains(WidgetState.selected)
+          ? const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: verde,
+            )
+          : const TextStyle(fontSize: 12, color: textoSuave),
+    ),
+  ),
   // Verde para avanzar.
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(

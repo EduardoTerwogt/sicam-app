@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'administracion/acceso.dart';
 import 'entregas/copia.dart';
-import 'entregas/pendientes.dart';
 import 'entregas/por_enviar.dart';
+import 'entregas/secciones.dart';
 import 'estilo.dart';
 import 'inicio.dart';
 
@@ -39,6 +39,9 @@ class _PrincipalState extends State<Principal> {
   /// Una para todas las pantallas, mientras alguien esté dentro.
   final _copia = Copia(usuario: quienEntro());
 
+  /// La que ve el operador.
+  int _seccion = 0;
+
   @override
   void dispose() {
     _copia.dispose();
@@ -46,13 +49,33 @@ class _PrincipalState extends State<Principal> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => widget.permiso == 'total'
+      ? _pantalla('Inicio', Inicio(_copia))
+      : _pantalla(
+          secciones[_seccion].titulo,
+          secciones[_seccion].abrir(_copia),
+          menu: secciones.length < 2
+              ? null
+              : NavigationBar(
+                  selectedIndex: _seccion,
+                  onDestinationSelected: (i) => setState(() => _seccion = i),
+                  destinations: [
+                    for (final s in secciones)
+                      NavigationDestination(
+                        icon: Icon(s.icono),
+                        label: s.nombre,
+                      ),
+                  ],
+                ),
+        );
+
+  Widget _pantalla(String titulo, Widget contenido, {Widget? menu}) => Scaffold(
     appBar: AppBar(
       leading: const Padding(
         padding: EdgeInsets.only(left: 16),
         child: Logo(32),
       ),
-      title: Text(widget.permiso == 'total' ? 'Inicio' : 'Entregas pendientes'),
+      title: Text(titulo),
       actions: [
         IconButton(
           tooltip: 'Salir',
@@ -63,6 +86,7 @@ class _PrincipalState extends State<Principal> {
         ),
       ],
     ),
-    body: widget.permiso == 'total' ? Inicio(_copia) : Pendientes(_copia),
+    body: contenido,
+    bottomNavigationBar: menu,
   );
 }

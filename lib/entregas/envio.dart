@@ -16,6 +16,8 @@ class Envio {
 
   /// La función de la base que lo recibe, con `clave` y `datos`.
   final String funcion;
+
+  /// Siempre con `folio` y `fecha`, la hora en que se hizo.
   final Map<String, dynamic> datos;
 
   /// Por su ruta en el servidor. Llegan antes que los datos. Solo vienen al encolar.
@@ -23,6 +25,14 @@ class Envio {
 
   /// Por qué no lo aceptó el servidor. Nulo si solo falta señal.
   String? error;
+
+  /// Como lo ve la persona en "Por enviar".
+  String get nombre => switch (funcion) {
+    'guardar_entrega' => 'Entrega',
+    'guardar_costo' => 'Costo',
+    'guardar_estatus' => 'Estatus de maquinaria',
+    _ => funcion,
+  };
 }
 
 Future<void> subirArchivo(String ruta, Uint8List contenido) async {
