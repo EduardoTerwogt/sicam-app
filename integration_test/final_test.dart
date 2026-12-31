@@ -138,6 +138,15 @@ void main() {
       // Al volver el operador se envía lo que faltaba.
       await entrar(tester, 'operador');
       await esperar(tester, find.text('Entregas pendientes'));
+      Future<int> entregas() => base
+          .from('entregas')
+          .select('id, folios!inner()')
+          .eq('folios.folio', folio)
+          .then((e) => e.length);
+      for (var i = 0; i < 100 && await entregas() < 2; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(await entregas(), 2);
       await esperarQueSeEnvie(tester);
       await salir(tester);
 
