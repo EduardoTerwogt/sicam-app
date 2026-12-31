@@ -40,19 +40,26 @@ class _PendientesState extends State<Pendientes> {
               : _elegido == null
               ? folios.firstOrNull
               : _buscar(folios, _elegido);
-          final lista = RefreshIndicator(
-            onRefresh: _copia.actualizar,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                _Aviso(_copia),
-                if (folios.isEmpty)
-                  const _TodoEntregado()
-                else
-                  _lista(folios, elegido, ancha),
-              ],
-            ),
+          final lista = Column(
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _copia.actualizar,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (folios.isEmpty)
+                        const _TodoEntregado()
+                      else
+                        _lista(folios, elegido, ancha),
+                    ],
+                  ),
+                ),
+              ),
+              // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
+              _Aviso(_copia),
+            ],
           );
           if (!ancha || folios.isEmpty) return lista;
           return Row(
@@ -161,8 +168,9 @@ class _Aviso extends StatelessWidget {
     if (aviso == null) return const SizedBox.shrink();
     return Semantics(
       liveRegion: true,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           spacing: 10,
           children: [
