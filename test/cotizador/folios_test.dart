@@ -102,9 +102,20 @@ void main() {
     expect(find.text('Creando…'), findsOneWidget);
     await _ver(tester, datos);
     expect(find.text('SIC900 Final.pdf'), findsNothing);
+    // Llegó otra entrega: el anterior ya no se ofrece, y después solo el último.
     await _ver(tester, {..._folio(), 'final': 'Creando…'});
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
-    expect(find.text('Creando…'), findsNothing);
+    expect(find.text('Creando…'), findsOneWidget);
+    final dos = _folio();
+    (dos['archivos'] as List).add({
+      'tipo': 'final',
+      'ruta': 'd',
+      'fecha': '31-dic-2026',
+      'entrega': null,
+    });
+    await _ver(tester, dos);
+    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('31-dic-2026'), findsOneWidget);
   });
 
   testWidgets('VEN-1: la utilidad resta costo con IVA y descuento', (

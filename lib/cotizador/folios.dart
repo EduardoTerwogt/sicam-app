@@ -55,10 +55,10 @@ Future<Fila> _traerFolio(String folio) async {
   final base = Supabase.instance.client;
   final [datos as Fila, pedidos as List] = await Future.wait<Object?>([
     base.rpc<Fila>('consultar_folio', params: {'folio_pedido': folio}),
-    // Si ya se le pidió el PDF final al servidor, y si ha fallado.
+    // Si hay un PDF final por crear, y si ha fallado.
     base
         .from('finales')
-        .select('folios!inner(bitacora(id))')
+        .select('hecho, folios!inner(bitacora(id))')
         .eq('folios.folio', folio)
         .eq('folios.bitacora.operacion', 'pdf_final')
         .isFilter('folios.bitacora.resuelto_en', null),
@@ -66,7 +66,7 @@ Future<Fila> _traerFolio(String folio) async {
   return {
     ...datos,
     'final': switch (pedidos.firstOrNull) {
-      {'folios': {'bitacora': final List fallas}} =>
+      {'hecho': null, 'folios': {'bitacora': final List fallas}} =>
         fallas.isEmpty ? 'Creando…' : _finalFallo,
       _ => null,
     },
@@ -739,6 +739,11 @@ class Detalle extends StatelessWidget {
       );
     }
 
+    final guardados = _lista('archivos');
+    final finales = guardados.where((a) => a['tipo'] == 'final');
+    final porCrear = datos['estatus'] == 'Entregado'
+        ? datos['final'] as String?
+        : null;
     return [
       // El de la versión en uso se crea al abrirlo, si aún no existe.
       archivo(
@@ -746,13 +751,15 @@ class Detalle extends StatelessWidget {
         'Versión ${vigente['numero']} · ${vigente['fecha']}',
         () => pdfDeCotizacion(folio),
       ),
-      for (final guardado in _lista('archivos'))
-        if (guardado['tipo'] != 'cotizacion' ||
-            guardado['version'] != vigente['numero'])
+      for (final guardado in guardados)
+        if (switch (guardado['tipo']) {
+          'cotizacion' => guardado['version'] != vigente['numero'],
+          // Solo el último: los anteriores no llevan una entrega que llegó tarde.
+          'final' => porCrear == null && guardado == finales.last,
+          _ => true,
+        })
           guardadoEnBase(guardado),
-      if (datos['final'] case final String estado
-          when datos['estatus'] == 'Entregado' &&
-              _lista('archivos').every((a) => a['tipo'] != 'final'))
+      if (porCrear case final estado?)
         ListTile(
           minTileHeight: 60,
           contentPadding: const EdgeInsets.only(left: 16, right: 4),

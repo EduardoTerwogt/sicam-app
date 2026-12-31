@@ -61,8 +61,9 @@ select pg_temp.entregar('VIEJA', md5('SIC801')::uuid,
 select is(pg_temp.pedidos(md5('SIC801')::uuid), 0, 'CIE-2: con algo pendiente no se crea');
 insert into cancelaciones (folio_id, partida_id) values (md5('SIC801')::uuid, md5('SIC801varilla')::uuid);
 select is(pg_temp.pedidos(md5('SIC801')::uuid), 1, 'CIE-2: al cancelar lo último pendiente sí');
-select is(pg_temp.final(md5('SIC801')::uuid) - 'fecha' #- '{entrega,fecha}', '{
-  "ruta": "SIC801/final.pdf", "guardado": false,
+select matches(pg_temp.final(md5('SIC801')::uuid) ->> 'ruta', '^SIC801/final-[0-9a-f]{8}\.pdf$', 'CIE-2: dónde se guarda');
+select is(pg_temp.final(md5('SIC801')::uuid) - 'fecha' - 'ruta' #- '{entrega,fecha}', '{
+  "guardado": false,
   "folio": "SIC801", "empresa": "CONSTRUCTORA EJEMPLO", "obra": "EDIFICIO MUESTRA",
   "contacto": "ING. PRUEBA", "correo": "prueba@example.com", "telefono": "5500000000",
   "partidas": [
@@ -119,7 +120,7 @@ select results_eq('select folio_id, operacion, error, intentos, resuelto_en is n
 set local role service_role;
 select throws_ok('select anotar_final(clave) from clave', 'P0001', null, 'CIE-2: no se anota un archivo que no se guardó');
 set local role postgres;
-insert into storage.objects (bucket_id, name) values ('archivos', 'SIC802/final.pdf');
+insert into storage.objects (bucket_id, name) values ('archivos', ruta_final('SIC802'));
 set local role service_role;
 select anotar_final(clave) from clave, generate_series(1, 2);
 select throws_ok('select datos_final(clave) from clave', 'P0002', null, 'CIE-2: la clave ya no sirve');
@@ -131,6 +132,27 @@ select reintentar_finales();
 select results_eq($$select (select count(*) from archivos where tipo = 'final')::int,
     pg_temp.pedidos(md5('SIC802')::uuid)$$, 'values (1, 3)',
   'CIE-2: un solo final, aunque después llegue una entrega repetida');
+
+-- Una entrega hecha sin señal que llega después de cancelar el resto y de crear el final.
+insert into storage.objects (bucket_id, name) values ('archivos', ruta_final('SIC801'));
+select anotar_final(clave) from finales where folio_id = md5('SIC801')::uuid;
+update archivos set ruta = null, drive_id = 'y' where folio_id = md5('SIC801')::uuid and tipo = 'final';
+update finales set llamado_en = now() - interval '1 day';
+select reintentar_finales();
+select is(pg_temp.pedidos(md5('SIC801')::uuid), 1, 'CIE-2: ya creado no se repite, aunque pase a Drive');
+select pg_temp.entregar('TARDE', md5('SIC801')::uuid, jsonb_build_array(jsonb_build_array(md5('SIC801varilla')::uuid, 3)),
+  now() + interval '1 hour');
+insert into archivos (folio_id, entrega_id, tipo, ruta)
+  values (md5('SIC801')::uuid, md5('TARDE')::uuid, 'firma', 'firma-tarde.png');
+select is(pg_temp.pedidos(md5('SIC801')::uuid), 2, 'CIE-2, ENT-7: si suma piezas se pide otra vez');
+select ok(pg_temp.final(md5('SIC801')::uuid) @> '{"partidas": [{"descripcion": "VARILLA 3/8 12 M", "cantidad": 3}],
+  "entrega": {"recibe": "TARDE", "firma": "firma-tarde.png"}}', 'CIE-2: con todo lo entregado y la última firma');
+select throws_ok($$select anotar_final(clave) from finales where folio_id = md5('SIC801')::uuid$$, 'P0001',
+  'No se guardó el archivo', 'CIE-2: uno que se estaba creando con menos piezas no cuenta');
+insert into storage.objects (bucket_id, name) values ('archivos', ruta_final('SIC801'));
+select anotar_final(clave) from finales where folio_id = md5('SIC801')::uuid;
+select is((select count(*)::int from archivos where folio_id = md5('SIC801')::uuid and tipo = 'final'), 2,
+  'CIE-2: el anterior se conserva');
 
 -- Una carga directa, como la de los datos de hoy.
 select set_config('request.jwt.claims', '', true);
@@ -145,10 +167,10 @@ select throws_ok('select datos_final(clave) from clave', '42501', null, 'CIE-2: 
 select throws_ok('select anotar_final(clave) from clave', '42501', null, 'CIE-2: ni lo anota');
 select is_empty('select 1 from finales', 'CIE-2: ni ve su clave');
 select is_empty($$select 1 from archivos where tipo = 'final'$$, 'CIE-2: ni sabe dónde está');
-select is_empty($$select 1 from storage.objects where name like '%final.pdf'$$, 'CIE-2: ni puede abrirlo');
+select is_empty($$select 1 from storage.objects where name like '%/final-%'$$, 'CIE-2: ni puede abrirlo');
 set local role postgres;
 select pg_temp.entrar('vendedor');
-select isnt_empty($$select 1 from storage.objects where name = 'SIC802/final.pdf'$$, 'CIE-2: el vendedor sí');
+select isnt_empty($$select 1 from storage.objects where name like 'SIC802/final-%'$$, 'CIE-2: el vendedor sí');
 
 select * from finish();
 rollback;
