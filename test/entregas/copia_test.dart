@@ -376,12 +376,10 @@ void main() {
     );
 
     test('ENT-2: una respuesta anterior a la entrega no la olvida', () async {
-      final huellas = <String?>[];
       final copia = Copia(
         usuario: 'yo',
         base: base,
-        pedir: (huella) async {
-          huellas.add(huella);
+        pedir: (_) async {
           return servidor();
         },
         subir: (_, _) async {},
@@ -396,7 +394,6 @@ void main() {
       expect(_pendientes(copia).single.estatus, 'En parte');
       await copia.actualizar();
       expect(falta(copia), 1);
-      expect(huellas.last, ''); // Se vuelve a pedir todo.
 
       // Cuando ya viene en lo del servidor, manda su cuenta.
       servidor = () {

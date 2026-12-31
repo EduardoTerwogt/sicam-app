@@ -124,6 +124,16 @@ class BaseLocal extends GeneratedDatabase {
       ),
   ];
 
+  Future<(String, Uint8List)?> siguienteArchivo(String clave) async {
+    final fila = await customSelect(
+      'select parte, contenido from borradores where de = ? order by parte limit 1',
+      variables: [Variable(clave)],
+    ).getSingleOrNull();
+    return fila == null
+        ? null
+        : (fila.read<String>('parte'), fila.read<Uint8List>('contenido'));
+  }
+
   Future<void> quitarArchivo(String clave, String ruta) => customStatement(
     'delete from borradores where de = ? and parte = ?',
     [clave, ruta],
@@ -335,16 +345,14 @@ class Copia extends ChangeNotifier {
     _siguienteEnvio?.cancel();
     enviando = true;
     notifyListeners();
-    final intentados = <Envio>{};
     var llegaron = false;
     var sinRed = false;
-    while (!_cerrada && !sinRed) {
-      final envio = porEnviar.where((e) => !intentados.contains(e)).firstOrNull;
-      if (envio == null) break;
-      intentados.add(envio);
+    var i = 0; // Lo que se agregue mientras tanto queda al final.
+    while (!_cerrada && !sinRed && i < porEnviar.length) {
+      final envio = porEnviar[i];
       try {
         if (!await _enviar(envio)) break;
-        porEnviar.remove(envio);
+        porEnviar.removeAt(i);
         llegaron = true;
       } catch (error, pila) {
         debugPrint('Enviar ${envio.funcion}: $error\n$pila');
@@ -359,6 +367,7 @@ class Copia extends ChangeNotifier {
             message,
           _ => 'No se pudo enviar',
         };
+        i++;
       }
       if (!_cerrada) notifyListeners();
     }
@@ -374,9 +383,11 @@ class Copia extends ChangeNotifier {
   /// Regresa si llegó. Si alguien salió a la mitad, se detiene: lo que siga iría a nombre de
   /// quien entre después.
   Future<bool> _enviar(Envio envio) async {
-    final archivos = await base.leerBorrador(envio.clave);
-    for (final MapEntry(key: ruta, value: contenido) in archivos.entries) {
+    for (;;) {
+      final archivo = await base.siguienteArchivo(envio.clave);
+      if (archivo == null) break;
       if (_cerrada) return false;
+      final (ruta, contenido) = archivo;
       await subir(ruta, contenido);
       await base.quitarArchivo(envio.clave, ruta); // Si se corta, sigue aquí.
     }
@@ -429,8 +440,6 @@ class Copia extends ChangeNotifier {
         folio['estatus'] = partidas.any((p) => p['pendiente'] as bool)
             ? 'En parte'
             : 'Entregado';
-        datos['huella'] =
-            ''; // Ya no es lo del servidor: se vuelve a pedir todo.
       }
     }
   }

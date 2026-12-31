@@ -1,7 +1,5 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/cotizador/campos.dart';
-import 'package:sicam/main.dart' as app;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -40,10 +38,7 @@ void main() {
       await tocar(tester, find.text('Siguiente'));
       await tester.tap(find.textContaining('Foto 1'));
       await esperar(tester, fotoTomada(1));
-      await tester.pumpWidget(const SizedBox());
-      await Supabase.instance.dispose();
-      app.main();
-      await tester.pump();
+      await reabrirApp(tester);
       await esperar(tester, find.textContaining(folio));
       await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));

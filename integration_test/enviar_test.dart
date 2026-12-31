@@ -1,22 +1,13 @@
 import 'dart:typed_data';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/administracion/acceso.dart' show quienEntro;
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/envio.dart';
-import 'package:sicam/main.dart' as app;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
-
-Future<void> _reabrir(WidgetTester tester) async {
-  await tester.pumpWidget(const SizedBox());
-  await Supabase.instance.dispose();
-  app.main();
-  await tester.pump();
-}
 
 Future<List<Map<String, dynamic>>> _entregas(String folio) => Supabase
     .instance
@@ -45,7 +36,7 @@ void main() {
     expect(find.textContaining(folio), findsNothing);
 
     // La app se cierra: sigue por enviar, y dice qué es.
-    await _reabrir(tester);
+    await reabrirApp(tester);
     await esperar(tester, find.text('1 por enviar'));
     await tocar(tester, find.text('1 por enviar'));
     expect(find.text('$folio · Entrega'), findsOneWidget);
@@ -71,9 +62,10 @@ void main() {
 
     // Como si se hubiera perdido la respuesta: lo manda otra vez y no se duplica.
     await guardado.encolar(envio, de: quienEntro());
-    await _reabrir(tester);
-    await esperar(tester, find.byTooltip('Salir'));
-    await esperarQueSeEnvie(tester);
+    await reabrirApp(tester);
+    for (var i = 0; i < 100 && (await guardado.leerEnvios()).isNotEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(await guardado.leerEnvios(), isEmpty);
     expect(await _entregas(folio), hasLength(1));
   });
@@ -128,7 +120,7 @@ void main() {
     );
     expect(await _entregas(folio), hasLength(2));
 
-    await _reabrir(tester);
+    await reabrirApp(tester);
     await esperar(tester, find.text('$folio · Se entregó de más'));
     expect(find.text('3 PALA CUADRADA'), findsOneWidget);
     await tocar(tester, find.text('Entendido'));

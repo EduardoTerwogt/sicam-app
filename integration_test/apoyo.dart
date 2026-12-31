@@ -7,12 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, IconButton, Image, ListTile;
+    show FilledButton, IconButton, Image, ListTile, SizedBox;
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/guardar.dart';
 import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// En `true`, la app no alcanza la base. Cada prueba empieza con señal.
 bool sinSenal = false;
@@ -55,6 +56,18 @@ Future<void> abrirApp(WidgetTester tester) async {
   await tester.pump();
   await esperar(tester, _entradaOSalida);
   if (_salir.evaluate().isNotEmpty) await salir(tester);
+}
+
+/// Cierra la app y la abre otra vez; [mientras], está cerrada.
+Future<void> reabrirApp(
+  WidgetTester tester, [
+  Future<void> Function()? mientras,
+]) async {
+  await tester.pumpWidget(const SizedBox());
+  await Supabase.instance.dispose();
+  await mientras?.call();
+  app.main();
+  await tester.pump();
 }
 
 final _entrar = find.widgetWithText(FilledButton, 'Entrar');
