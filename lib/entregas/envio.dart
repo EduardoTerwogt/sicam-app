@@ -25,6 +25,10 @@ class Envio {
   String? error;
 }
 
+/// Por su nombre, con o sin carpeta.
+bool esComprobante(String ruta) =>
+    ruta.split('/').last.startsWith('comprobante-');
+
 Future<void> subirArchivo(String ruta, Uint8List contenido) async {
   try {
     await Supabase.instance.client.storage
@@ -42,6 +46,14 @@ Future<void> subirArchivo(String ruta, Uint8List contenido) async {
     if (error.statusCode != '409') rethrow;
   }
 }
+
+Future<Uint8List> descargarArchivo(String ruta) => Supabase
+    .instance
+    .client
+    .storage
+    .from('archivos')
+    .download(ruta)
+    .timeout(const Duration(seconds: 20));
 
 Future<void> registrarEnvio(Envio envio) => Supabase.instance.client
     .rpc<void>(

@@ -6,7 +6,7 @@ create policy leer_comprobantes on storage.objects for select to authenticated
     where a.ruta = objects.name and a.tipo = 'comprobante'));
 create index on archivos (ruta);
 
--- Igual que antes, más "comprobante": dónde está el de cada entrega.
+-- Igual que antes, más "con_entrega" en cada producto y "comprobante", dónde está el de cada entrega.
 create or replace function datos_sin_senal(conocida text default null) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare datos jsonb; huella text;
@@ -32,7 +32,7 @@ begin
         select jsonb_agg(jsonb_build_object(
           'id', pe.partida_id, 'descripcion', pe.descripcion, 'pedido', pe.pedido,
           'entregado', pe.entregado, 'cancelado', pe.cancelado, 'falta', pe.falta,
-          'pendiente', pe.pendiente,
+          'pendiente', pe.pendiente, 'con_entrega', pe.con_entrega,
           -- Lo que pide Control de maquinaria: el equipo en renta y su último estatus.
           'categoria', pr.categoria,
           'estatus', (select estatus from public.maquinaria_estatus m where m.partida_id = pe.partida_id
