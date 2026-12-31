@@ -10,6 +10,9 @@ void main() {
     await salir(tester);
     await entrar(tester, ' Vendedor ');
     await esperar(tester, find.text('Inicio'));
+    await salir(tester);
+    await entrar(tester, ' Vendedor@SICAM.internal ');
+    await esperar(tester, find.text('Inicio'));
   });
 
   prueba('ADM-1: el operador entra y no recibe precios de venta', (
