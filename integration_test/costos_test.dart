@@ -86,6 +86,8 @@ void main() {
     await _escribir(tester, '900', 'CASA DE PRUEBA');
     await tocar(tester, find.text('Guardar'));
     await volver(tester);
+    // El aviso queda encima unos segundos.
+    await esperarQueSeVaya(tester, find.text('Costo guardado'));
     expect(find.text('2 por enviar'), findsOneWidget);
     await tocar(tester, find.text('2 por enviar'));
     expect(find.text('SIC805 · Costo'), findsNWidgets(2));
