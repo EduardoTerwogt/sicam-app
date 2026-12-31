@@ -6,7 +6,8 @@ create policy leer_comprobantes on storage.objects for select to authenticated
     where a.ruta = objects.name and a.tipo = 'comprobante'));
 create index on archivos (ruta);
 
--- Igual que antes, más "con_entrega" y "estatus_en" en cada producto y "comprobante", dónde está el de cada entrega.
+-- Igual que antes, más "con_entrega" y "estatus_en" en cada producto y "comprobante", dónde está el de cada entrega. Van en el
+-- orden de consultar_folio: el número de cada comprobante es el mismo en ambos lados.
 create or replace function datos_sin_senal(conocida text default null) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare datos jsonb; huella text;
@@ -52,7 +53,7 @@ begin
           'partidas', (select coalesce(jsonb_agg(jsonb_build_object('id', partida_id, 'cantidad', cantidad)
               order by partida_id), '[]')
             from public.entrega_partidas where entrega_id = en.id)
-        ) order by en.entregada_en, en.id), '[]') as entregas
+        ) order by en.entregada_en nulls first, en.recibida_en, en.id), '[]') as entregas
         from public.entregas en where en.folio_id = f.id
       ) n
       where fe.estatus in ('Pendiente', 'En parte', 'Entregado') and p.partidas is not null

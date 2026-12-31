@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show ListTile;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sicam/entregas/copia.dart';
 
@@ -38,7 +39,14 @@ void main() {
     await _reabrir(tester);
     await esperar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
     await esperar(tester, find.textContaining('Sin señal · Datos de'));
-    expect(find.text('En parte'), findsOneWidget);
+    // Otras pruebas dejan folios en parte: se revisa el de este.
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'SIC801 · CONSTRUCTORA EJEMPLO'),
+        matching: find.text('En parte'),
+      ),
+      findsOneWidget,
+    );
     // Entregado y cancelado no están pendientes.
     expect(find.textContaining('SIC803'), findsNothing);
     expect(find.textContaining('SIC804'), findsNothing);

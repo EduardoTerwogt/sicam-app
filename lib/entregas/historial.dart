@@ -89,6 +89,7 @@ class _Detalle extends StatelessWidget {
     final detalle = [
       if (entrega.fecha case final fecha?) fechaYHora(fecha),
       ?entrega.recibe,
+      if (entrega.comprobante == null) 'Sin comprobante',
     ].join(' · ');
     return switch (entrega.comprobante) {
       final ruta? => ArchivoPdf(
@@ -100,10 +101,7 @@ class _Detalle extends StatelessWidget {
       ),
       null => ListTile(
         title: Text('Entrega $numero'),
-        subtitle: Text(
-          '$detalle · Sin comprobante',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        subtitle: Text(detalle, style: Theme.of(context).textTheme.bodySmall),
       ),
     };
   }
