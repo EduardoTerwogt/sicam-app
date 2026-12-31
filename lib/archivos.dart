@@ -18,7 +18,8 @@ Future<void> subirArchivo(String ruta, Uint8List contenido) async {
             },
           ),
         )
-        .timeout(const Duration(minutes: 1));
+        // Un minuto y lo que tarde a 10 KB por segundo: el comprobante pesa más que una foto.
+        .timeout(Duration(seconds: 60 + contenido.length ~/ 10000));
   } on StorageException catch (error) {
     // Ya había llegado en un intento anterior.
     if (error.statusCode != '409') rethrow;

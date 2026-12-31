@@ -73,25 +73,36 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               : _buscar(folios, _elegido) ??
                     // Lo elegido no está en esta búsqueda.
                     (widget.conBusqueda ? folios.firstOrNull : null);
-          final lista = RefreshIndicator(
-            onRefresh: _copia.actualizar,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                AvisoDeSenal(_copia),
-                PorEnviar(_copia),
-                if (folios.isEmpty && _busca.isNotEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 44),
-                    child: Center(child: Text('Sin resultados')),
-                  )
-                else if (folios.isEmpty)
-                  widget.vacio
-                else
-                  _lista(folios, elegido, ancha),
-              ],
-            ),
+          final lista = Column(
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _copia.actualizar,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (folios.isEmpty && _busca.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 44),
+                          child: Center(child: Text('Sin resultados')),
+                        )
+                      else if (folios.isEmpty)
+                        widget.vacio
+                      else
+                        _lista(folios, elegido, ancha),
+                    ],
+                  ),
+                ),
+              ),
+              // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
+              SafeArea(
+                top: false,
+                child: Column(
+                  children: [PorEnviar(_copia), AvisoDeSenal(_copia)],
+                ),
+              ),
+            ],
           );
           final izquierda = !widget.conBusqueda
               ? lista
@@ -240,7 +251,7 @@ class AvisoDeSenal extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           spacing: 10,
           children: [

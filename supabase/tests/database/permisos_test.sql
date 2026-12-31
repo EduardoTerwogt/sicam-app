@@ -13,6 +13,7 @@ update partida_precios set unitario = 987654
   where version_id = md5('SIC801-v2')::uuid and partida_id = md5('SIC801cemento')::uuid;
 insert into cobros values (md5('SIC801')::uuid, '987654', null);
 insert into bitacora (operacion, datos, error) values ('prueba', '{"unitario": 987654}', 'prueba');
+insert into finales (folio_id, servidor) values (md5('SIC803')::uuid, '987654');
 insert into avisos (folio_id, para, tipo, detalle) values
   (md5('SIC803')::uuid, 'total', 'falta_precio', '987654'),
   (md5('SIC801')::uuid, 'total', 'cambio', '987654'),
