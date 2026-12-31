@@ -469,8 +469,8 @@ void main() {
     );
 
     group('CIE-3: el estatus de maquinaria', () {
-      Map<String, dynamic> conRenta([String? estatus, String huella = 'x']) => {
-        'huella': huella,
+      Map<String, dynamic> conRenta([String? estatus, String? desde]) => {
+        'huella': 'x',
         'folios': [
           {
             'id': 'f',
@@ -488,6 +488,7 @@ void main() {
                 'falta': 0,
                 'pendiente': false,
                 'estatus': estatus,
+                'estatus_en': desde,
               },
             ],
             'entregas': [
@@ -520,6 +521,39 @@ void main() {
         await otra.actualizar();
         expect(otra.rentas.single.estatus, 'Ya recolectada');
       });
+
+      test('uno anterior por enviar no tapa al más reciente', () async {
+        final copia = await abrirCon(
+          alRegistrar: (envio) async {
+            final Envio(:datos) = envio;
+            if (datos['estatus'] == 'Renovación') {
+              throw const PostgrestException(message: 'x', code: '500');
+            }
+            servidor = () => conRenta(datos['estatus'], datos['fecha']);
+          },
+        );
+        await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+        await copia.encolar(copia.rentas.single.cambiarA('Ya recolectada'));
+        await pumpEventQueue();
+        await copia.enviar();
+        await copia.actualizarDeNuevo();
+        expect(copia.porEnviar, hasLength(1));
+        expect(copia.rentas.single.estatus, 'Ya recolectada');
+      });
+
+      test(
+        'con el celular atrasado, el cambio sigue siendo el último',
+        () async {
+          final luego = DateTime.now().add(const Duration(hours: 1)).toUtc();
+          servidor = () => conRenta('En obra', luego.toIso8601String());
+          final copia = await abrirCon();
+          hayRed = false;
+          await copia.encolar(copia.rentas.single.cambiarA('Renovación'));
+          expect(copia.rentas.single.estatus, 'Renovación');
+          final fecha = copia.porEnviar.single.datos['fecha'] as String;
+          expect(DateTime.parse(fecha).isAfter(luego), isTrue);
+        },
+      );
 
       test('ya enviado, vale lo que diga el servidor', () async {
         final huellas = <String?>[];

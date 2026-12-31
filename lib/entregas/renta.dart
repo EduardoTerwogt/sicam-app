@@ -20,7 +20,8 @@ class Renta {
       equipo = _partes(partida).$1,
       plazo = _partes(partida).$2,
       cantidad = partida['entregado'] as num,
-      estatus = partida['estatus'] as String? ?? estatusDeRenta.first;
+      estatus = partida['estatus'] as String? ?? estatusDeRenta.first,
+      _estatusEn = DateTime.tryParse(partida['estatus_en'] as String? ?? '');
 
   final String folio;
   final String empresa;
@@ -34,6 +35,7 @@ class Renta {
   /// Cero si se pidió sin cantidad.
   final num cantidad;
   final String estatus;
+  final DateTime? _estatusEn;
 
   /// La última. Nula en datos anteriores que no la tienen.
   final DateTime? entrega;
@@ -69,16 +71,23 @@ class Renta {
     _ => null,
   };
 
-  Envio cambiarA(String nuevo) => Envio(
-    clave: nuevaClave(),
-    funcion: 'guardar_estatus',
-    datos: {
-      'folio': folio,
-      'partida': partida,
-      'fecha': DateTime.now().toUtc().toIso8601String(),
-      'estatus': nuevo,
-    },
-  );
+  Envio cambiarA(String nuevo) {
+    var fecha = DateTime.now().toUtc();
+    // Con el celular atrasado, el cambio parecería anterior al que ya se está viendo.
+    if (_estatusEn case final anterior? when !fecha.isAfter(anterior)) {
+      fecha = anterior.toUtc().add(const Duration(milliseconds: 1));
+    }
+    return Envio(
+      clave: nuevaClave(),
+      funcion: 'guardar_estatus',
+      datos: {
+        'folio': folio,
+        'partida': partida,
+        'fecha': fecha.toIso8601String(),
+        'estatus': nuevo,
+      },
+    );
+  }
 }
 
 /// Las de [datos], como los manda `datos_sin_senal`: primero lo que vence antes, y al final lo

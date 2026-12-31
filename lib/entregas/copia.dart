@@ -504,7 +504,14 @@ class Copia extends ChangeNotifier {
     if (partida == null) return false;
     switch (envio.funcion) {
       case 'guardar_estatus':
+        // Ya hay uno más reciente, de otra persona o que se envió antes.
+        final vigente = DateTime.tryParse(partida['estatus_en'] ?? '');
+        if (vigente != null &&
+            DateTime.parse(datos['fecha'] as String).isBefore(vigente)) {
+          return false;
+        }
         partida['estatus'] = datos['estatus'];
+        partida['estatus_en'] = datos['fecha'];
         return true;
       default:
         return false;

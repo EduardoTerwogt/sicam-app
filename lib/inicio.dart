@@ -44,6 +44,7 @@ class _InicioState extends State<Inicio> {
       const SizedBox(height: 14),
       GridView(
         shrinkWrap: true,
+        padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
