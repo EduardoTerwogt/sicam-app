@@ -27,11 +27,14 @@ jobs:
     timeout-minutes: 30
     env:
       URL: ${{ inputs.url }}
-      CLAVE: ${{ inputs.clave_publicable }}
     steps:
-      # La secreta quedaría dentro de la app, a la vista de quien la tenga.
-      - name: Rechazar una clave que no sea la publicable
-        run: '[[ $CLAVE == sb_publishable_* ]]'
+      # La secreta quedaría dentro de la app. Se oculta antes de revisarla: así tampoco queda en el registro.
+      - name: Aceptar solo la clave publicable
+        run: |
+          clave=$(jq -r .inputs.clave_publicable "$GITHUB_EVENT_PATH")
+          echo "::add-mask::$clave"
+          [[ $clave == sb_publishable_* && $clave != *$'\n'* ]]
+          echo "CLAVE=$clave" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
