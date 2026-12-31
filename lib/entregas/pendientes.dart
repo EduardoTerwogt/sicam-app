@@ -217,10 +217,14 @@ class _Detalle extends StatelessWidget {
   final Copia copia;
   final Folio folio;
 
-  void _entregar(BuildContext context) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(builder: (_) => Registrar(copia, folio)),
-  );
+  void _entregar(BuildContext context) {
+    // Un aviso del comprobante anterior taparía "Siguiente".
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => Registrar(copia, folio)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListView(
