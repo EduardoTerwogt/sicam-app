@@ -5,7 +5,8 @@ import 'dart:ui';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:material_ui/material_ui.dart' show FilledButton, IconButton;
+import 'package:material_ui/material_ui.dart'
+    show FilledButton, IconButton, ListTile;
 import 'package:sicam/campo.dart';
 import 'package:sicam/main.dart' as app;
 
@@ -100,6 +101,19 @@ Future<void> abrirCotizacion(WidgetTester tester, Size pantalla) async {
       ? find.byTooltip('Empezar de nuevo')
       : find.text('Empezar de nuevo');
   if (vaciar.evaluate().isNotEmpty) await tocar(tester, vaciar);
+}
+
+/// En la tabla de escritorio: escribe en un campo que busca y toca una opción.
+Future<void> elegir(
+  WidgetTester tester,
+  String nombre,
+  String escrito,
+  String opcion,
+) async {
+  await tester.enterText(campo(nombre), escrito);
+  final fila = find.widgetWithText(ListTile, opcion);
+  await esperar(tester, fila);
+  await tocar(tester, fila);
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.

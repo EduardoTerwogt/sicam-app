@@ -39,6 +39,7 @@ const X = [23.2, 71.7, 410.1, 455.2, 509.5, 588.7];
 const VERDE = rgb(5 / 255, 72 / 255, 85 / 255);
 const BLANCO = rgb(1, 1, 1);
 const NEGRO = rgb(0, 0, 0);
+const CELESTE = rgb(207 / 255, 226 / 255, 243 / 255);
 const AZUL = rgb(17 / 255, 85 / 255, 204 / 255);
 
 const formato = new Intl.NumberFormat("es-MX", {
@@ -195,6 +196,9 @@ export async function crearPdf(
       ["Correo:", c.correo],
       ["Teléfono:", c.telefono],
     ], 112.3) + 13;
+    if (inicio + 3 * RENGLON > finTabla) {
+      throw new Error("Los datos del cliente no dejan lugar a la tabla");
+    }
     let y = 112.3;
     for (
       const [nombre, valor, size] of [
@@ -223,6 +227,18 @@ export async function crearPdf(
     const lineas = lineasDe(p.descripcion);
     lineas.forEach((linea, n) => {
       if (y > finTabla - 2) y = nuevaHoja();
+      if (i % 2) {
+        // Celda por celda, para no tapar las líneas de la tabla.
+        X.slice(1).forEach((x2, k) =>
+          hoja.drawRectangle({
+            x: X[k] + 0.3,
+            y: ALTO - y - 2,
+            width: x2 - X[k] - 0.6,
+            height: RENGLON,
+            color: CELESTE,
+          })
+        );
+      }
       if (n === 0) {
         texto(String(i + 1), [X[0], X[1]], y, { lado: "centro" });
         texto(p.cantidad?.toLocaleString("es-MX") ?? "", [X[2], X[3]], y, {

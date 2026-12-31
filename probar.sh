@@ -53,7 +53,7 @@ rm -rf build/capturas
 
 trap 'base destroy --yes >/dev/null 2>&1 || true' EXIT
 base destroy --yes >/dev/null 2>&1 || true # Lo que haya dejado una corrida interrumpida.
-base start --runtime native --eager -x realtime,storage,functions,studio,mail,analytics,pooler >/dev/null
+base start --runtime native --eager -x realtime,studio,mail,analytics,pooler >/dev/null
 base status --env >build/base.json
 
 programa=(--target build/pruebas.dart --dart-define-from-file=build/base.json)

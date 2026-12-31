@@ -11,9 +11,9 @@ void main() {
     (tester) async {
       await abrirCotizacion(tester, escritorio);
 
-      await _elegir(tester, 'Empresa', 'taller mod', 'TALLER MODELO');
+      await elegir(tester, 'Empresa', 'taller mod', 'TALLER MODELO');
       await esperar(tester, find.text('SR. MUESTRA'));
-      await _elegir(tester, 'Agregar producto', 'pala cuad', 'PALA CUADRADA');
+      await elegir(tester, 'Agregar producto', 'pala cuad', 'PALA CUADRADA');
       await esperar(tester, find.text('PALA CUADRADA'));
 
       sinSenal = true;
@@ -76,16 +76,4 @@ void main() {
     ]);
     expect(repetidos.toSet(), hasLength(1));
   });
-}
-
-Future<void> _elegir(
-  WidgetTester tester,
-  String nombre,
-  String escrito,
-  String opcion,
-) async {
-  await tester.enterText(campo(nombre), escrito);
-  final fila = find.widgetWithText(ListTile, opcion);
-  await esperar(tester, fila);
-  await tocar(tester, fila);
 }
