@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
     show FilledButton, IconButton, Image, ListTile;
@@ -151,6 +152,28 @@ Future<String> folioPorEntregar(WidgetTester tester) async {
   return folio;
 }
 
+/// Toma siempre la misma foto. La cámara de verdad se prueba con Patrol, en Android.
+class _CamaraFingida extends ImagePickerPlatform {
+  @override
+  bool supportsImageSource(ImageSource source) => true;
+
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async => XFile.fromData(
+    base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    ),
+  );
+}
+
+void fingirCamara() {
+  final camara = ImagePickerPlatform.instance;
+  ImagePickerPlatform.instance = _CamaraFingida();
+  addTearDown(() => ImagePickerPlatform.instance = camara);
+}
+
 /// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
 Future<void> terminarEntrega(
   WidgetTester tester,
@@ -189,6 +212,15 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
   await tester.tap(find.text('Guardar entrega'));
   await esperarQueSeVaya(tester, find.byType(Registrar));
   await esperar(tester, find.text('Entrega guardada'));
+}
+
+/// Espera a que no falte nada por enviar.
+Future<void> esperarQueSeEnvie(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  await esperarQueSeVaya(
+    tester,
+    find.textContaining(RegExp('por enviar|Enviando')),
+  );
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.

@@ -4,12 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
 import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
-import '../cotizador/guardar.dart';
 import '../estilo.dart';
 import 'copia.dart';
 import 'entrega.dart';
@@ -20,18 +18,12 @@ const _pasos = ['Productos', 'Recibe', 'Fotos', 'Resumen'];
 bool get puedeEntregar => ImagePicker().supportsImageSource(ImageSource.camera);
 
 /// Captura una entrega y la guarda en el equipo mientras tanto: si la app se cierra, sigue
-/// donde iba. Regresa lo que hay que avisar al terminar.
+/// donde iba. Al terminar queda por enviar, con o sin señal. Regresa lo que hay que avisar al terminar.
 class Registrar extends StatefulWidget {
-  const Registrar(
-    this.copia,
-    this.folio, {
-    super.key,
-    this.guardar = guardarEntrega,
-  });
+  const Registrar(this.copia, this.folio, {super.key});
 
   final Copia copia;
   final Folio folio;
-  final Future<void> Function(String folio, Entrega) guardar;
 
   @override
   State<Registrar> createState() => _RegistrarState();
@@ -39,8 +31,7 @@ class Registrar extends StatefulWidget {
 
 class _RegistrarState extends State<Registrar> {
   /// Cada quien tiene el suyo, aunque compartan equipo.
-  late final _borrador =
-      '${Supabase.instance.client.auth.currentUser?.id}-${widget.folio.id}';
+  late final _borrador = '${widget.copia.usuario}-${widget.folio.id}';
   late Folio _folio = widget.folio;
 
   /// Vacía mientras se lee el borrador.
@@ -51,8 +42,6 @@ class _RegistrarState extends State<Registrar> {
   bool _revisado = false;
   bool _guardando = false;
 
-  /// Ya está en el servidor: no se captura ni se guarda nada más.
-  bool _terminada = false;
   bool _avisado = false;
 
   BaseLocal get _base => widget.copia.base;
@@ -81,7 +70,7 @@ class _RegistrarState extends State<Registrar> {
     setState(() => _abierta = entrega);
     widget.copia.addListener(_alActualizar);
     _alActualizar();
-    if (entrega.tomando != null && !_terminada) await _recuperarFoto();
+    if (entrega.tomando != null) await _recuperarFoto();
   }
 
   Folio? get _enCopia =>
@@ -101,17 +90,6 @@ class _RegistrarState extends State<Registrar> {
       });
       return _avisar('Este folio ya no está pendiente.');
     }
-    if (folio.entregas.contains(_entrega.clave)) {
-      // Sí había llegado, aunque se perdió la respuesta.
-      unawaited(
-        _terminar(
-          _entrega.enviada == _entrega.huella
-              ? 'Entrega guardada'
-              : 'Ya se había guardado, sin tus últimos cambios',
-        ),
-      );
-      return;
-    }
     setState(() => _folio = folio);
     if (!_entrega.ajustar(folio)) return;
     _cambiar(() => _entrega.paso = 0);
@@ -125,7 +103,6 @@ class _RegistrarState extends State<Registrar> {
 
   /// La base escribe en el orden en que se le pide.
   Future<void> _guardarParte(String parte, Uint8List contenido) async {
-    if (_terminada) return;
     try {
       await _base.guardarBorrador(_borrador, parte, contenido);
     } catch (error, pila) {
@@ -236,48 +213,24 @@ class _RegistrarState extends State<Registrar> {
       return _cambiar(() => _entrega.paso = paso);
     }
     _cambiar(() {
-      _entrega
-        ..fecha = DateTime.now()
-        ..enviada = _entrega.huella;
+      _entrega.fecha = DateTime.now();
       _guardando = true;
     });
     try {
-      await widget.guardar(_folio.folio, _entrega);
-      await widget.copia.anotar(_folio.id, {
-        'id': _entrega.clave,
-        'fecha': _entrega.fecha!.toUtc().toIso8601String(),
-        'recibe': _entrega.recibe,
-        'telefono': _entrega.telefono,
-        'comentarios': _entrega.comentarios,
-        'partidas': _entrega.partidas,
-      });
-      await _terminar('Entrega guardada');
-    } on NoGuardado catch (error) {
-      if (error.yaExiste) {
-        await widget.copia.actualizar();
-        return _terminar(error.mensaje);
-      }
+      await widget.copia.encolar(
+        await prepararEnvio(_folio.folio, _entrega),
+        borrador: _borrador,
+      );
+    } catch (error, pila) {
+      debugPrint('Guardar entrega: $error\n$pila');
       if (!mounted) return;
       setState(() => _guardando = false);
-      _avisar(error.mensaje);
-      _alActualizar(); // Lo que llegó mientras tanto.
+      _avisar('No se pudo guardar en este equipo. Intenta de nuevo.');
+      return _alActualizar(); // Lo que llegó mientras tanto.
     }
-  }
-
-  Future<void> _terminar(String aviso) async {
-    _terminada = true;
-    widget.copia.removeListener(_alActualizar);
-    if (mounted) setState(() => _guardando = true);
-    try {
-      await _base.quitarBorrador(_borrador);
-    } catch (error) {
-      // Ya está guardada; repetirla con la misma clave no crea otra.
-      debugPrint('Borrador: $error');
-    }
-    unawaited(widget.copia.actualizar());
     // Si justo estaba saliendo, no cierra también el folio.
     if (mounted && ModalRoute.of(context)!.isCurrent) {
-      Navigator.pop(context, aviso);
+      Navigator.pop(context, 'Entrega guardada');
     }
   }
 

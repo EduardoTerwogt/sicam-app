@@ -4,6 +4,7 @@ import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import 'copia.dart';
+import 'por_enviar.dart';
 import 'registrar.dart';
 
 /// Lo que falta entregar. Se consulta también sin señal.
@@ -47,6 +48,7 @@ class _PendientesState extends State<Pendientes> {
               padding: const EdgeInsets.all(16),
               children: [
                 _Aviso(_copia),
+                Repetidas(_copia),
                 if (folios.isEmpty)
                   const _TodoEntregado()
                 else

@@ -31,28 +31,27 @@ Future<String> guardar(String clave, Map<String, dynamic> datos) async {
   }
 }
 
-/// Lo que se le dice a quien guardaba una cotización o una entrega.
-NoGuardado noGuardado(Object error, {String accion = 'cotizar'}) =>
-    switch (error) {
-      // Mensajes escritos por guardar_cotizacion, ya en español.
-      PostgrestException(code: 'P0001', :final message) => NoGuardado(message),
-      PostgrestException(code: 'SIC01', :final message) => NoGuardado(
-        message,
-        yaExiste: true,
-      ),
-      PostgrestException(code: '42501') => NoGuardado(
-        'No tienes permiso para $accion',
-      ),
-      PostgrestException(:final code)
-          when !RegExp(r'^\d{3}$').hasMatch(code ?? '') =>
-        NoGuardado('No se guardó. Error $code.'),
-      // Quizá sí llegó y solo se perdió la respuesta: por eso no dice "no se guardó".
-      _ when sinConexion(error) => const NoGuardado(
-        'Sin conexión. Vuelve a intentar: no se duplica.',
-      ),
-      // Un código de tres dígitos es de la red, no de la base.
-      PostgrestException(:final code) => NoGuardado(
-        'Error $code. Vuelve a intentar: no se duplica.',
-      ),
-      _ => const NoGuardado('No se guardó. Intenta de nuevo.'),
-    };
+@visibleForTesting
+NoGuardado noGuardado(Object error) => switch (error) {
+  // Mensajes escritos por guardar_cotizacion, ya en español.
+  PostgrestException(code: 'P0001', :final message) => NoGuardado(message),
+  PostgrestException(code: 'SIC01', :final message) => NoGuardado(
+    message,
+    yaExiste: true,
+  ),
+  PostgrestException(code: '42501') => const NoGuardado(
+    'No tienes permiso para cotizar',
+  ),
+  PostgrestException(:final code)
+      when !RegExp(r'^\d{3}$').hasMatch(code ?? '') =>
+    NoGuardado('No se guardó. Error $code.'),
+  // Quizá sí llegó y solo se perdió la respuesta: por eso no dice "no se guardó".
+  _ when sinConexion(error) => const NoGuardado(
+    'Sin conexión. Vuelve a intentar: no se duplica.',
+  ),
+  // Un código de tres dígitos es de la red, no de la base.
+  PostgrestException(:final code) => NoGuardado(
+    'Error $code. Vuelve a intentar: no se duplica.',
+  ),
+  _ => const NoGuardado('No se guardó. Intenta de nuevo.'),
+};

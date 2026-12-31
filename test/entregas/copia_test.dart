@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/entregas/copia.dart';
+import 'package:sicam/entregas/envio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Map<String, dynamic> _datos(String folio) => {
@@ -56,7 +59,7 @@ void main() {
   Future<Copia> abrir(
     Future<Map<String, dynamic>?> Function(String? huella) pedir,
   ) async {
-    final copia = Copia(base: base, pedir: pedir);
+    final copia = Copia(usuario: 'yo', base: base, pedir: pedir);
     addTearDown(copia.dispose);
     await pumpEventQueue();
     await copia.actualizar();
@@ -135,7 +138,11 @@ void main() {
   test('ENT-7: lo guardado no parece reciente mientras no contesta', () async {
     await abrir((_) async => _datos('SIC802'));
     final respuesta = Completer<Map<String, dynamic>?>();
-    final copia = Copia(base: base, pedir: (_) => respuesta.future);
+    final copia = Copia(
+      usuario: 'yo',
+      base: base,
+      pedir: (_) => respuesta.future,
+    );
     addTearDown(copia.dispose);
     await pumpEventQueue();
     expect(_pendientes(copia).single.folio, 'SIC802');
@@ -160,7 +167,11 @@ void main() {
 
   test('ENT-7: una copia ya cerrada no escribe sobre la nueva', () async {
     final tarde = Completer<Map<String, dynamic>?>();
-    final cerrada = Copia(base: base, pedir: (_) => tarde.future);
+    final cerrada = Copia(
+      usuario: 'yo',
+      base: base,
+      pedir: (_) => tarde.future,
+    );
     await pumpEventQueue();
     cerrada.dispose();
     await abrir((_) async => _datos('SIC803'));
@@ -169,59 +180,243 @@ void main() {
     expect((await base.leerCopia())!.$1, contains('SIC803'));
   });
 
-  test(
-    'ENT-2: lo recién entregado se descuenta aunque no se pueda actualizar',
-    () async {
-      var hayRed = true;
-      final huellas = <String?>[];
-      final copia = await abrir((huella) async {
-        huellas.add(huella);
-        if (!hayRed) throw const SocketException('');
-        return _datos('SIC802');
-      });
+  group('Por enviar', () {
+    late List<String> llegaron;
+    late bool hayRed;
+    final abiertas = <Copia>{};
+    void cerrar(Copia copia) {
+      if (abiertas.remove(copia)) copia.dispose();
+    }
+
+    late Map<String, dynamic> Function() servidor;
+    setUp(() {
+      llegaron = [];
+      hayRed = true;
+      servidor = () => _datos('SIC802');
+    });
+
+    Envio entrega(String clave, {num piezas = 3, String folio = 'SIC802'}) =>
+        Envio(
+          clave: clave,
+          funcion: 'guardar_entrega',
+          datos: {
+            'folio': folio,
+            'partidas': [
+              {'id': 'pala', 'cantidad': piezas},
+            ],
+          },
+          archivos: {
+            '$clave/firma': Uint8List(1),
+            '$clave/foto1': Uint8List(2),
+          },
+        );
+
+    Future<Copia> abrirCon({
+      String usuario = 'yo',
+      Future<void> Function(String)? alSubir,
+      Future<void> Function(Envio)? alRegistrar,
+    }) async {
+      void red() => hayRed ? null : throw const SocketException('');
+      final copia = Copia(
+        usuario: usuario,
+        base: base,
+        pedir: (_) async {
+          red();
+          return servidor();
+        },
+        subir: (ruta, _) async {
+          red();
+          await alSubir?.call(ruta);
+          llegaron.add(ruta);
+        },
+        registrar: (envio) async {
+          red();
+          await alRegistrar?.call(envio);
+          llegaron.add(envio.clave);
+        },
+      );
+      abiertas.add(copia);
+      addTearDown(() => cerrar(copia));
+      await pumpEventQueue();
+      return copia;
+    }
+
+    num? falta(Copia copia) =>
+        _pendientes(copia).firstOrNull?.pendientes.single.falta;
+
+    test('ENT-7: sin señal se guarda, se descuenta y sale al volver', () async {
+      final copia = await abrirCon();
       hayRed = false;
-      await copia.anotar('SIC802', {
-        'id': 'nueva',
-        'partidas': [
-          {'id': 'pala', 'cantidad': 3.0},
-        ],
-      });
-      expect(_pendientes(copia).single.pendientes.single.falta, 1);
+      await copia.encolar(entrega('a'));
+      await copia.encolar(entrega('b', piezas: 1));
+      await pumpEventQueue();
+      expect(copia.porEnviar.map((e) => e.error), [null, null]);
+      expect(_pendientes(copia), isEmpty);
+      expect(llegaron, isEmpty);
+
+      // Sigue ahí al volver a abrir, y el servidor, que aún no la tiene, no la borra.
+      cerrar(copia);
+      final otra = await abrirCon();
+      expect(otra.porEnviar, hasLength(2));
+      expect(_pendientes(otra), isEmpty);
+      hayRed = true;
+      await otra.actualizar();
+      expect(_pendientes(otra), isEmpty);
+      await otra.enviar();
+      expect(llegaron, ['a/firma', 'a/foto1', 'a', 'b/firma', 'b/foto1', 'b']);
+      expect(otra.porEnviar, isEmpty);
+      expect(await base.leerEnvios(), isEmpty);
+      expect(await base.leerBorrador('a'), isEmpty);
+    });
+
+    test('ENT-7: si se corta, sigue desde el archivo que faltaba', () async {
+      var cortes = 1;
+      final copia = await abrirCon(
+        alSubir: (ruta) async {
+          if (ruta == 'a/foto1' && cortes-- > 0) throw TimeoutException('');
+        },
+      );
+      await copia.encolar(entrega('a'));
+      await pumpEventQueue();
+      expect(llegaron, ['a/firma']);
+      expect(copia.porEnviar, hasLength(1));
+      await copia.enviar();
+      expect(llegaron, ['a/firma', 'a/foto1', 'a']);
+    });
+
+    test('ENT-7: si se pierde la respuesta, repite lo mismo', () async {
+      final recibidos = <String>[];
+      final copia = await abrirCon(
+        alRegistrar: (envio) async {
+          recibidos.add('${envio.clave} ${jsonEncode(envio.datos)}');
+          if (recibidos.length == 1) throw TimeoutException('');
+        },
+      );
+      await copia.encolar(entrega('a'));
+      await pumpEventQueue();
+      expect(copia.porEnviar, hasLength(1));
+      // Ahora lo lee del celular.
+      final otra = await abrirCon(
+        alRegistrar: (envio) async =>
+            recibidos.add('${envio.clave} ${jsonEncode(envio.datos)}'),
+      );
+      expect(otra.porEnviar, isEmpty);
+      expect(recibidos, hasLength(2));
+      expect(recibidos.toSet(), hasLength(1));
+    });
+
+    test(
+      'ENT-7: lo que no acepta el servidor dice por qué, y no detiene lo demás',
+      () async {
+        final copia = await abrirCon(
+          alRegistrar: (envio) async {
+            if (envio.clave == 'a') {
+              throw const PostgrestException(
+                message: 'No existe el folio',
+                code: 'P0001',
+              );
+            }
+            if (envio.clave == 'b') {
+              throw const PostgrestException(message: 'x', code: '500');
+            }
+          },
+        );
+        for (final clave in ['a', 'b', 'c']) {
+          await copia.encolar(entrega(clave, piezas: 1));
+        }
+        await pumpEventQueue();
+        await copia.enviar();
+        expect(copia.porEnviar.map((e) => (e.clave, e.error)), [
+          ('a', 'No existe el folio'),
+          ('b', 'No se pudo enviar'),
+        ]);
+        expect(llegaron, contains('c'));
+      },
+    );
+
+    test('ENT-7: lo de otra persona se descuenta, pero no se manda', () async {
+      hayRed = false;
+      final suya = await abrirCon(usuario: 'otro');
+      await suya.encolar(entrega('a'));
+      cerrar(suya);
+      hayRed = true;
+      final copia = await abrirCon();
+      await copia.actualizar();
+      expect(copia.porEnviar, isEmpty);
+      expect(falta(copia), 1);
+      expect(llegaron, isEmpty);
+      expect(await base.leerEnvios(), hasLength(1));
+    });
+
+    test(
+      'ENT-7: si sale a la mitad, no manda el resto a nombre de otro',
+      () async {
+        final subiendo = Completer<void>();
+        final copia = await abrirCon(alSubir: (_) => subiendo.future);
+        await copia.encolar(entrega('a'));
+        await pumpEventQueue();
+        cerrar(copia);
+        subiendo.complete();
+        await pumpEventQueue();
+        expect(llegaron, ['a/firma']);
+        expect(await base.leerEnvios(), hasLength(1));
+      },
+    );
+
+    test(
+      'ENT-7: si no se puede guardar en el celular, falla y no lo cuenta',
+      () async {
+        final copia = await abrirCon();
+        await base.customStatement('drop table borradores');
+        await expectLater(copia.encolar(entrega('a')), throwsA(anything));
+        expect(copia.porEnviar, isEmpty);
+        expect(await base.leerEnvios(), isEmpty);
+        expect(falta(copia), 4);
+      },
+    );
+
+    test('ENT-2: una respuesta anterior a la entrega no la olvida', () async {
+      final huellas = <String?>[];
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (huella) async {
+          huellas.add(huella);
+          return servidor();
+        },
+        subir: (_, _) async {},
+        registrar: (_) async {},
+      );
+      addTearDown(copia.dispose);
+      await pumpEventQueue();
+      await copia.encolar(entrega('a'));
+      await pumpEventQueue();
+      expect(copia.porEnviar, isEmpty);
+      expect(falta(copia), 1);
       expect(_pendientes(copia).single.estatus, 'En parte');
       await copia.actualizar();
-      expect(_pendientes(copia).single.pendientes.single.falta, 1);
+      expect(falta(copia), 1);
+      expect(huellas.last, ''); // Se vuelve a pedir todo.
 
-      // Sigue así al volver a abrir.
-      final otra = await abrir((_) async => throw const SocketException(''));
-      expect(_pendientes(otra).single.pendientes.single.falta, 1);
+      // Cuando ya viene en lo del servidor, manda su cuenta.
+      servidor = () {
+        final datos = _datos('SIC802');
+        ((datos['folios'] as List).first as Map)['entregas'] = [
+          {'id': 'a'},
+        ];
+        return datos;
+      };
+      await copia.actualizar();
+      expect(falta(copia), 4);
+    });
 
-      // Una respuesta que salió antes que la entrega no la olvida, y se vuelve a pedir todo.
-      hayRed = true;
-      await copia.actualizar();
-      expect(_pendientes(copia).single.pendientes.single.falta, 1);
-      await copia.actualizar();
-      expect(huellas.last, '');
-    },
-  );
-
-  test(
-    'ENT-2: la entrega que ya cuenta el servidor no se descuenta dos veces',
-    () async {
-      var datos = _datos('SIC802');
-      final copia = await abrir((_) async => datos);
-      datos = _datos('SIC802');
-      ((datos['folios'] as List).first as Map)['entregas'] = [
-        {'id': 'nueva'},
-      ];
-      await copia.anotar('SIC802', {
-        'id': 'nueva',
-        'partidas': [
-          {'id': 'pala', 'cantidad': 4.0},
-        ],
-      });
-      expect(_pendientes(copia), isEmpty);
-      await copia.actualizar();
-      expect(_pendientes(copia).single.pendientes.single.falta, 4);
-    },
-  );
+    test('ENT-7: dice qué se entregó de más', () async {
+      servidor = () => _datos('SIC802')
+        ..['avisos'] = [
+          {'id': 'x', 'folio': 'SIC802', 'detalle': '3 PALA'},
+        ];
+      final copia = await abrirCon();
+      expect(copia.repetidas.single.detalle, '3 PALA');
+    });
+  });
 }
