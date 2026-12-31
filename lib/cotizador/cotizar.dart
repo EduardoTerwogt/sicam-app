@@ -70,11 +70,11 @@ Future<Cliente> _traerCliente(String empresaId) async {
 /// Captura una cotización y la guarda en el equipo mientras tanto: si la app se cierra,
 /// sigue donde iba.
 class Cotizar extends StatefulWidget {
-  const Cotizar({super.key, this.generar});
+  const Cotizar({super.key, required this.generar});
 
   /// Guarda el folio y regresa la pantalla que sigue. Si falla, el texto del error es el
-  /// aviso, y lo capturado se queda. Sin él, el botón sale apagado.
-  final Future<Widget> Function(Cotizacion)? generar;
+  /// aviso, y lo capturado se queda.
+  final Future<Widget> Function(Cotizacion) generar;
 
   @override
   State<Cotizar> createState() => _CotizarState();
@@ -178,7 +178,11 @@ class _CotizarState extends State<Cotizar> {
     }
   }
 
+  /// El último aviso trae "Deshacer".
+  bool _sePuedeDeshacer = false;
+
   void _avisar(String texto, {VoidCallback? deshacer}) {
+    _sePuedeDeshacer = deshacer != null;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
@@ -244,7 +248,15 @@ class _CotizarState extends State<Cotizar> {
     final elegido = await _buscar(Catalogo.productos);
     if (elegido == null || !mounted) return;
     final nuevo = _renglonDe(elegido, cantidad: anterior?.cantidad);
-    if (anterior == null) return _cotizacion.agregar(nuevo);
+    if (anterior == null) {
+      final faltaba = _cotizacion.faltaProductos != null;
+      _cotizacion.agregar(nuevo);
+      // Ese aviso ya no aplica, y con el teclado abierto taparía "Agregar producto".
+      if (faltaba && _cotizacion.faltaProductos == null && !_sePuedeDeshacer) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+      }
+      return;
+    }
     _cotizacion.cambiar(() {
       final renglones = _cotizacion.renglones;
       renglones[renglones.indexOf(anterior)] = nuevo;
@@ -314,7 +326,7 @@ class _CotizarState extends State<Cotizar> {
     ScaffoldMessenger.of(context).clearSnackBars(); // Ya no se puede deshacer.
     setState(() => _generando = true);
     try {
-      final siguiente = await widget.generar!(_cotizacion);
+      final siguiente = await widget.generar(_cotizacion);
       _abierta!.removeListener(_alCambiar);
       await _guardando;
       try {
@@ -392,9 +404,7 @@ class _CotizarState extends State<Cotizar> {
   }
 
   Widget _botonGenerar() => FilledButton(
-    onPressed: widget.generar == null || _generando || _abierta == null
-        ? null
-        : _generar,
+    onPressed: _generando || _abierta == null ? null : _generar,
     child: Text(_generando ? 'Generando…' : 'Generar cotización'),
   );
 

@@ -65,7 +65,9 @@ Future<void> _abrir(
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => Cotizar(generar: generar),
+                builder: (_) => Cotizar(
+                  generar: generar ?? (_) async => const Text('LISTO'),
+                ),
               ),
             ),
             child: const Text('ABRIR'),
@@ -80,6 +82,14 @@ Future<void> _abrir(
 Future<void> _tocar(WidgetTester tester, Finder que) async {
   await tester.tap(que);
   await tester.pumpAndSettle();
+}
+
+Future<void> _agregarCemento(WidgetTester tester) async {
+  await _tocar(tester, find.text('Agregar producto o nota'));
+  await tester.enterText(find.byType(TextField), 'cemento');
+  await _pausa(tester);
+  await _tocar(tester, find.textContaining('Agregar “').first);
+  expect(find.text('Agregar producto o nota'), findsOneWidget);
 }
 
 /// Escribe y da tiempo a que conteste el buscador.
@@ -237,6 +247,29 @@ void main() {
     await _tocar(tester, find.byType(BackButton));
     expect(find.text('ABRIR'), findsOneWidget);
     expect(find.text('Deshacer'), findsNothing);
+  });
+
+  testWidgets('COT-2: al agregar se quita el aviso de que faltan productos', (
+    tester,
+  ) async {
+    final sinProductos = _llena()..renglones.clear();
+    await _abrir(tester, _celular, borrador: sinProductos);
+    await _tocar(tester, find.text('Siguiente'));
+    await _tocar(tester, find.text('Siguiente'));
+    expect(find.text('Agrega al menos un producto'), findsOneWidget);
+    await _agregarCemento(tester);
+    expect(find.text('Agrega al menos un producto'), findsNothing);
+  });
+
+  testWidgets('COT-2: al agregar no se pierde el deshacer de otro producto', (
+    tester,
+  ) async {
+    final conUno = _llena()..renglones.removeLast();
+    await _abrir(tester, _celular, borrador: conUno);
+    await _tocar(tester, find.text('Siguiente'));
+    await _tocar(tester, find.byTooltip('Quitar'));
+    await _agregarCemento(tester);
+    expect(find.text('Deshacer'), findsOneWidget);
   });
 
   testWidgets('COT-2: avisa si quedó un producto escrito sin agregar', (

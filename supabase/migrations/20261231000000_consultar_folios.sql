@@ -76,12 +76,12 @@ begin
     'folio', f.folio,
     'estatus', (select estatus from public.folios_estado where folio_id = f.id),
     'productos', (
-      select jsonb_agg(jsonb_build_object(
+      select coalesce(jsonb_agg(jsonb_build_object(
         'nombre', p.descripcion, 'pedido', p.pedido, 'entregado', p.entregado, 'cancelado', p.cancelado,
         'estatus', case when p.pendiente and p.con_entrega then 'En parte' when p.pendiente then 'Pendiente'
           when p.con_entrega then 'Entregado' else 'Cancelado' end,
         'falta_precio', p.partida_id in (select public.partidas_sin_precio(f.id))
-      ) order by p.pedido is not distinct from 0, p.orden)
+      ) order by p.pedido is not distinct from 0, p.orden), '[]')
       from public.partidas_estado p where p.folio_id = f.id),
     'versiones', (
       select jsonb_agg(jsonb_build_object(
@@ -93,12 +93,12 @@ begin
           'telefono', coalesce(c.telefono, ''), 'correo', coalesce(c.correo, '')),
         'con_iva', vp.con_iva, 'descuento_tipo', vp.descuento_tipo, 'descuento', vp.descuento,
         'partidas', (
-          select jsonb_agg(jsonb_build_object(
+          select coalesce(jsonb_agg(jsonb_build_object(
             'producto_id', r.producto_id, 'nombre', pr.descripcion, 'nota', r.nota, 'cantidad', r.cantidad,
             'unitario', pp.unitario,
             'costo', (select unitario_sin_iva from public.costos where partida_id = r.partida_id
               order by registrado_en desc nulls last limit 1)
-          ) order by r.orden)
+          ) order by r.orden), '[]')
           from public.version_partidas r
           left join public.productos pr on pr.id = r.producto_id
           left join public.partida_precios pp using (version_id, partida_id)
