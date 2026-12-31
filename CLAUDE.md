@@ -1,6 +1,6 @@
 # SICAM
 
-App única de cotizaciones y entregas para Android, Mac y Windows; iPhone se publica al final.
+App única de cotizaciones y entregas para Android, Windows y Mac. No hay versión de iPhone ni web.
 
 ## Dónde está cada cosa
 
@@ -13,7 +13,7 @@ El avance vive solo en los tickets. No crear archivos de estado, plan ni roadmap
 
 ## Orden
 
-Réplica de lo que hoy funciona (etapas 1 a 3), revisión de la réplica (4), mejoras (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android y iPhone, con los pagos (8). El equipo sigue con las apps actuales hasta el lanzamiento.
+Réplica de lo que hoy funciona (etapas 1 a 3), revisión de la réplica (4), mejoras (5), funciones nuevas (6), migrar los datos (7) y lanzamiento en Android, Windows y Mac (8). El equipo sigue con las apps actuales hasta el lanzamiento.
 
 Se para en el ticket #30: Lalo revisa la réplica completa y nada de la etapa 5 empieza sin su sí. Los tickets de la 5 son borradores en espera.
 
@@ -50,7 +50,7 @@ Requiere la versión de Flutter fijada en `pubspec.yaml`, con Android Studio, Xc
 - **Antes de subir:** `dart format .`, `flutter analyze` y `flutter test`.
 - **Probar como una persona:** `./probar.sh` crea una base temporal, corre todo `integration_test/` en Linux y la borra. `./probar.sh macos` usa otro equipo y `./probar.sh linux <archivo>`, solo esas pruebas. Si algo falla, la captura queda en `build/capturas/`; en GitHub, al final de la corrida.
 
-En GitHub nada corre en borradores ni si solo cambia documentación, salvo "Freno", que corre cuando cambian las migraciones. "Revisión" corre todas las pruebas en Linux. "Plataformas" las corre en Android, Mac y Windows y compila la de iPhone: a mano al cerrar cada etapa, o sola si cambian dependencias o carpetas de plataforma. "App para ver" compila, a mano, la app de Mac o la del simulador de iPhone lista para abrirse; su clave publicable se escribe al lanzarla.
+En GitHub nada corre en borradores ni si solo cambia documentación, salvo "Freno", que corre cuando cambian las migraciones. "Revisión" corre todas las pruebas en Linux. "Plataformas" las corre en Android, Mac y Windows y compila la de iPhone: a mano al cerrar cada etapa, o sola si cambian dependencias o carpetas de plataforma. "App para ver" compila, a mano, la app de Mac o la del simulador de iPhone lista para abrirse; su clave publicable se escribe al lanzarla. El simulador solo sirve para que Lalo vea el diseño del celular.
 
 El código va en `lib/`, por módulo: `cotizador`, `entregas` y `administracion`.
 
