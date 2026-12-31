@@ -42,8 +42,8 @@ void main() {
         find.textContaining(RegExp('se dejó en bodega', caseSensitive: false)),
         findsOneWidget,
       );
-      expect(find.text('Productos entregados'), findsOneWidget);
-      expect(find.text('Pendientes de entregar'), findsOneWidget);
+      await tocar(tester, find.text('Productos entregados'));
+      await tocar(tester, find.text('Pendientes de entregar'));
       expect(find.text('PALA CUADRADA'), findsNWidgets(2));
       for (final piezas in ['3', '7', '4']) {
         expect(find.text(piezas), findsOneWidget);

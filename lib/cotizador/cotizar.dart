@@ -1447,80 +1447,93 @@ class BarraDeTotales extends StatelessWidget {
         child: ColoredBox(
           color: const Color(0xFFEFF6F8),
           child: LayoutBuilder(
-            builder: (context, espacio) => IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (ajustes case final ajustes?)
+            builder: (context, espacio) {
+              // Donde no caben con las sumas, los ajustes van arriba.
+              final junto = espacio.maxWidth >= 900;
+              final alLado = Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 0, 6),
+                child: ajustes,
+              );
+              final sumas = IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (ajustes != null && junto)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: espacio.maxWidth * 0.5,
+                        ),
+                        child: Align(widthFactor: 1, child: alLado),
+                      ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            spacing: 26,
+                            children: [
+                              for (final (nombre, importe) in _sumas(
+                                cotizacion,
+                              ))
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(nombre, style: chica),
+                                    Text(_conSigno(importe), style: numeros),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                     Container(
                       constraints: BoxConstraints(
                         minHeight: 52,
-                        maxWidth: espacio.maxWidth * 0.5,
+                        maxWidth: espacio.maxWidth * 0.4,
                       ),
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.fromLTRB(16, 6, 0, 6),
-                      child: ajustes,
-                    ),
-                  Expanded(
-                    child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
+                      color: verde,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Row(
-                          spacing: 26,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            for (final (nombre, importe) in _sumas(cotizacion))
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(nombre, style: chica),
-                                  Text(_conSigno(importe), style: numeros),
-                                ],
+                            Row(
+                              spacing: 14,
+                              children: [
+                                const Text('Total', style: blanco),
+                                Text(
+                                  pesos(cotizacion.totales.total),
+                                  style: estiloTotal(context)
+                                      .copyWith(fontSize: 22, height: 26 / 22)
+                                      .merge(blanco),
+                                ),
+                              ],
+                            ),
+                            if (utilidad case final utilidad?)
+                              Text(
+                                'Utilidad: $utilidad',
+                                style: chica.copyWith(
+                                  color: const Color(0xFFB9DCE4),
+                                ),
                               ),
                           ],
                         ),
                       ),
                     ),
-                  ),
-                  Container(
-                    constraints: BoxConstraints(
-                      minHeight: 52,
-                      maxWidth: espacio.maxWidth * 0.4,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    color: verde,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Row(
-                            spacing: 14,
-                            children: [
-                              const Text('Total', style: blanco),
-                              Text(
-                                pesos(cotizacion.totales.total),
-                                style: estiloTotal(context)
-                                    .copyWith(fontSize: 22, height: 26 / 22)
-                                    .merge(blanco),
-                              ),
-                            ],
-                          ),
-                          if (utilidad case final utilidad?)
-                            Text(
-                              'Utilidad: $utilidad',
-                              style: chica.copyWith(
-                                color: const Color(0xFFB9DCE4),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                  ],
+                ),
+              );
+              return ajustes == null || junto
+                  ? sumas
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [alLado, sumas],
+                    );
+            },
           ),
         ),
       ),

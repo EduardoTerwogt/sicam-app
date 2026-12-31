@@ -451,7 +451,7 @@ typedef ColumnaDeHoja = ({String nombre, double ancho, bool dinero});
 
 const ColumnaDeHoja cantidades = (nombre: 'Cantidad', ancho: 96, dinero: false);
 ColumnaDeHoja columnaDeDinero(String nombre) =>
-    (nombre: nombre, ancho: 112, dinero: true);
+    (nombre: nombre, ancho: 124, dinero: true);
 
 /// Un renglón de una [Hoja]. [bajo] aclara algo del producto.
 typedef RenglonDeHoja = ({
@@ -742,7 +742,7 @@ class _DetalleEnHojaState extends State<DetalleEnHoja> {
     final plegable = widget.abiertas != null;
     final abierta = _tocadas[seccion.titulo] ?? widget.abiertas ?? true;
     final totales = widget.totales;
-    final arriba = Radius.circular(_curva.topLeft.x);
+    final arriba = _curva.topLeft;
     final cuerpo = SliverMainAxisGroup(
       slivers: [
         PinnedHeaderSliver(
@@ -1070,7 +1070,7 @@ class FranjaDeDatos extends StatelessWidget {
 
   final List<FilaDeDatos> filas;
 
-  /// Hasta cinco, las mismas columnas en todas las filas.
+  /// Hasta cinco por fila, con las mismas columnas en todas.
   static const _anchos = [12, 11, 10, 9, 14];
 
   @override
@@ -1088,7 +1088,6 @@ class FranjaDeDatos extends StatelessWidget {
                   for (final (i, (nombre, valor)) in fila.indexed)
                     Expanded(
                       flex: switch (fila.length) {
-                        > 5 => 1,
                         // La última toma lo que sobra.
                         4 when i == 3 => _anchos[3] + _anchos[4],
                         _ => _anchos[i],
@@ -1508,7 +1507,14 @@ class Ficha extends StatelessWidget {
         spacing: 10,
         children: [
           CabezaDeDetalle(titulo, estatus: estatus),
-          if (datos.isNotEmpty) FranjaDeDatos([datos]),
+          if (datos.isNotEmpty)
+            FranjaDeDatos([
+              if (datos.length > 5) ...[
+                datos.sublist(0, 4),
+                datos.sublist(4),
+              ] else
+                datos,
+            ]),
         ],
       );
     }

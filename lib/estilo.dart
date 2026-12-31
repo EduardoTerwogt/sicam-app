@@ -231,7 +231,6 @@ ThemeData _estilo({
       hintStyle: normal.copyWith(color: textoSuave),
       isDense: true,
       constraints: BoxConstraints(minHeight: alto),
-      prefixIconConstraints: BoxConstraints(minWidth: 40, minHeight: alto),
       suffixIconConstraints: BoxConstraints(minWidth: 40, minHeight: alto),
       contentPadding: EdgeInsets.symmetric(
         horizontal: 12,
@@ -261,7 +260,6 @@ class CamposBajos extends StatelessWidget {
       data: tema.copyWith(
         inputDecorationTheme: tema.inputDecorationTheme.copyWith(
           constraints: BoxConstraints(minHeight: alto),
-          prefixIconConstraints: BoxConstraints(minWidth: 32, minHeight: alto),
           contentPadding: EdgeInsets.symmetric(
             horizontal: enHoja ? 6 : 10,
             vertical: (alto - 18) / 2,

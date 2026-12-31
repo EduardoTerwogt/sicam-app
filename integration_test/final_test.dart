@@ -117,6 +117,8 @@ void main() {
       await esperar(tester, find.text('Cancelar todo lo que falta'));
       await tocar(tester, find.text('Cancelar todo lo que falta'));
       await tester.tap(find.text('Sí, cancelar'));
+      await esperar(tester, find.text('2 productos'));
+      await tocar(tester, find.text('2 productos'));
       await esperar(tester, find.text('Cancelado'));
       await esperarFinal(tester);
       final base = Supabase.instance.client;
