@@ -26,15 +26,15 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(celular);
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    usarCamaraFingida();
+    fingirCamara();
     final folio = await folioPorEntregar(tester);
-    await tocar(tester, find.textContaining(folio));
+    // Todo sin señal: el comprobante se crea en el celular.
+    sinSenal = true;
+    await abrirFolio(tester, folio);
     await tocar(tester, find.text('Registrar entrega'));
-    await tocar(tester, find.text('PALA CUADRADA'));
+    await tocar(tester, find.text('Entregar todo'));
     await terminarEntrega(tester, () async {});
 
-    // Desde aquí, sin señal: el comprobante se creó en el celular.
-    sinSenal = true;
     final archivo = '$folio Comprobante 1.pdf';
     await tocar(tester, find.byIcon(Icons.ios_share).first);
     expect(menu.compartido!.fileNameOverrides, [archivo]);
@@ -47,10 +47,11 @@ void main() {
         matching: find.byType(Image),
       ),
     );
-    await regresar(tester);
+    await volver(tester);
     await tocar(tester, find.text('Más entregas'));
-    expect(find.textContaining(folio), findsOneWidget);
+    expect(find.text('1 por enviar'), findsOneWidget);
     sinSenal = false;
+    await esperarQueSeEnvie(tester);
 
     // El mismo archivo llegó al servidor, y el vendedor lo puede abrir.
     await salir(tester);

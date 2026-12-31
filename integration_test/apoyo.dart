@@ -7,12 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, IconButton, Image, ListTile;
+    show FilledButton, IconButton, Image, ListTile, SizedBox;
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/guardar.dart';
 import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// En `true`, la app no alcanza la base. Cada prueba empieza con señal.
 bool sinSenal = false;
@@ -55,6 +56,18 @@ Future<void> abrirApp(WidgetTester tester) async {
   await tester.pump();
   await esperar(tester, _entradaOSalida);
   if (_salir.evaluate().isNotEmpty) await salir(tester);
+}
+
+/// Cierra la app y la abre otra vez; [mientras], está cerrada.
+Future<void> reabrirApp(
+  WidgetTester tester, [
+  Future<void> Function()? mientras,
+]) async {
+  await tester.pumpWidget(const SizedBox());
+  await Supabase.instance.dispose();
+  await mientras?.call();
+  app.main();
+  await tester.pump();
 }
 
 final _entrar = find.widgetWithText(FilledButton, 'Entrar');
@@ -152,24 +165,6 @@ Future<String> folioPorEntregar(WidgetTester tester) async {
   return folio;
 }
 
-/// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
-/// Termina en "Entrega guardada", con el comprobante.
-Future<void> terminarEntrega(
-  WidgetTester tester,
-  Future<void> Function() tomarFoto,
-) async {
-  await tocar(tester, find.text('Siguiente'));
-  await tocar(tester, find.text('Es el contacto: ARQ. MODELO'));
-  await firmar(tester);
-  await tocar(tester, find.text('Siguiente'));
-  for (final foto in [1, 2]) {
-    await tester.tap(find.textContaining('Foto $foto'));
-    await tomarFoto();
-    await esperar(tester, fotoTomada(foto));
-  }
-  await guardarLaEntrega(tester);
-}
-
 /// Toma siempre la misma foto. La cámara de verdad se prueba con Patrol, en Android.
 class _CamaraFingida extends ImagePickerPlatform {
   @override
@@ -186,18 +181,35 @@ class _CamaraFingida extends ImagePickerPlatform {
   );
 }
 
-/// Hasta que termina la prueba.
-void usarCamaraFingida() {
+void fingirCamara() {
   final camara = ImagePickerPlatform.instance;
   ImagePickerPlatform.instance = _CamaraFingida();
   addTearDown(() => ImagePickerPlatform.instance = camara);
 }
 
-/// La flecha de arriba. pageBack no sirve mientras la pantalla anterior termina de salir.
-Future<void> regresar(WidgetTester tester) async {
-  await tester.pumpAndSettle();
-  await tester.pageBack();
-  await tester.pumpAndSettle();
+/// Al terminar de actualizar se quita el aviso y la lista sube: se toca hasta entonces.
+Future<void> abrirFolio(WidgetTester tester, String folio) async {
+  await esperar(tester, find.textContaining(folio));
+  await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
+  await tocar(tester, find.textContaining(folio));
+}
+
+/// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
+/// Termina en "Entrega guardada", con el comprobante.
+Future<void> terminarEntrega(
+  WidgetTester tester,
+  Future<void> Function() tomarFoto,
+) async {
+  await tocar(tester, find.text('Siguiente'));
+  await tocar(tester, find.text('Es el contacto: ARQ. MODELO'));
+  await firmar(tester);
+  await tocar(tester, find.text('Siguiente'));
+  for (final foto in [1, 2]) {
+    await tester.tap(find.textContaining('Foto $foto'));
+    await tomarFoto();
+    await esperar(tester, fotoTomada(foto));
+  }
+  await guardarLaEntrega(tester);
 }
 
 Finder fotoTomada(int foto) => find.byWidgetPredicate(
@@ -222,6 +234,21 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
   await esperarQueSeVaya(tester, find.byType(Registrar));
   await esperar(tester, find.text('Entrega guardada'));
   await esperar(tester, find.text('Sin precios')); // El comprobante ya está.
+}
+
+/// A la pantalla anterior, sin que se vean las dos a la vez.
+Future<void> volver(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+}
+
+/// Espera a que no falte nada por enviar.
+Future<void> esperarQueSeEnvie(WidgetTester tester) async {
+  await esperarQueSeVaya(
+    tester,
+    find.textContaining(RegExp('por enviar|Enviando')),
+  );
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.

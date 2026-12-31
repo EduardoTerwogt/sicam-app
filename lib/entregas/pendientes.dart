@@ -6,6 +6,7 @@ import '../etiqueta.dart';
 import 'comprobante.dart';
 import 'copia.dart';
 import 'entrega.dart';
+import 'por_enviar.dart';
 import 'registrar.dart';
 
 /// Lo que falta entregar. Se consulta también sin señal.
@@ -49,6 +50,7 @@ class _PendientesState extends State<Pendientes> {
               padding: const EdgeInsets.all(16),
               children: [
                 _Aviso(_copia),
+                PorEnviar(_copia),
                 if (folios.isEmpty)
                   const _TodoEntregado()
                 else
@@ -215,20 +217,10 @@ class _Detalle extends StatelessWidget {
   final Copia copia;
   final Folio folio;
 
-  Future<void> _entregar(BuildContext context) async {
-    // El aviso de la entrega anterior taparía "Siguiente".
-    final avisos = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
-    final aviso = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => Registrar(copia, folio)),
-    );
-    if (aviso == null) return;
-    avisos
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text(aviso), behavior: SnackBarBehavior.floating),
-      );
-  }
+  void _entregar(BuildContext context) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => Registrar(copia, folio)),
+  );
 
   @override
   Widget build(BuildContext context) => ListView(

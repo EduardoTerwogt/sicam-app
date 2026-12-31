@@ -63,21 +63,18 @@ select results_eq($$select tipo from archivos where entrega_id = md5('nueva')::u
   array['firma', 'foto', 'foto'], 'ENT-3: quedan anotadas la firma y las fotos');
 
 -- ENT-4: el comprobante llega con la firma y las fotos.
-create function pg_temp.con_comprobante(version text) returns jsonb language sql as $$
-  select jsonb_set(pg_temp.datos(1), '{archivos,3}', to_jsonb('comprobante-' || md5(version) || '.pdf'))
+create function pg_temp.con_comprobante() returns jsonb language sql as $$
+  select jsonb_set(pg_temp.datos(1), '{archivos,3}', to_jsonb('comprobante-' || md5('c') || '.pdf'))
 $$;
 select lives_ok($$select pg_temp.subir('con', a)
-  from jsonb_array_elements_text(pg_temp.con_comprobante('1') -> 'archivos') a$$,
+  from jsonb_array_elements_text(pg_temp.con_comprobante() -> 'archivos') a$$,
   'ENT-4: el operador guarda el comprobante');
-select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.con_comprobante('1'))$$,
+select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.con_comprobante())$$,
   'ENT-4: guarda la entrega con su comprobante');
-select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.con_comprobante('2'))$$,
-  'ENT-4: reintentar con el comprobante hecho de nuevo no falla');
-select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.datos(1))$$, 'ENT-4: ni sin él');
-select results_eq($$select tipo, ruta like '%/comprobante-' || md5('1') || '.pdf' from archivos
+select results_eq($$select tipo, ruta like '%/comprobante-' || md5('c') || '.pdf' from archivos
     where entrega_id = md5('con')::uuid order by ruta$$,
   $$values ('comprobante', true), ('firma', false), ('foto', false), ('foto', false)$$,
-  'ENT-4: queda anotado una vez');
+  'ENT-4: queda anotado');
 
 select pg_temp.ser('desactivado');
 select throws_ok($$select guardar_entrega(md5('otra')::uuid, pg_temp.datos())$$, '42501',

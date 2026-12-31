@@ -10,7 +10,7 @@ void main() {
       final tester = $.tester;
       await abrirApp(tester);
       final folio = await folioPorEntregar(tester);
-      await tocar(tester, find.textContaining(folio));
+      await abrirFolio(tester, folio);
 
       await tocar(tester, find.text('Registrar entrega'));
       await tocar(tester, find.text('PALA CUADRADA'));
@@ -26,13 +26,13 @@ void main() {
         ),
       );
       await $.platform.android.pressBack();
-      await regresar(tester);
+      await volver(tester);
       expect(find.text('Pendientes: 1'), findsOneWidget);
 
       await tocar(tester, find.text('Registrar entrega'));
       await tocar(tester, find.text('Entregar todo'));
       await terminarEntrega(tester, $.platform.android.takeCameraPhoto);
-      await regresar(tester);
+      await volver(tester);
       expect(find.text('Todo entregado'), findsOneWidget);
     },
   );

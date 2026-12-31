@@ -5,6 +5,7 @@ import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
 import 'entregas/copia.dart';
 import 'entregas/pendientes.dart';
+import 'entregas/por_enviar.dart';
 import 'estilo.dart';
 
 /// Lo primero que ve el vendedor. Los demás accesos se suman con sus tickets.
@@ -33,6 +34,7 @@ class _InicioState extends State<Inicio> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      PorEnviar(widget.copia),
       FilledButton.icon(
         style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
         onPressed: () => _abrir(const Cotizar(generar: generar)),

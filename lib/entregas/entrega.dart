@@ -1,14 +1,13 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../cotizador/cotizacion.dart';
-import '../cotizador/guardar.dart';
 import '../estilo.dart' show texto;
 import 'copia.dart';
+import 'envio.dart';
 
 /// Lo capturado de una entrega.
 class Entrega {
@@ -24,7 +23,6 @@ class Entrega {
       recibe = json['recibe'] as String;
       telefono = json['telefono'] as String;
       comentarios = json['comentarios'] as String;
-      enviada = json['enviada'] as String?;
       if (json['fecha'] case final String cuando) {
         fecha = DateTime.parse(cuando);
       }
@@ -61,13 +59,6 @@ class Entrega {
   /// Cuando se tocó "Guardar entrega".
   DateTime? fecha;
 
-  /// La [huella] de lo último que se envió, haya respuesta o no.
-  String? enviada;
-
-  /// Resume lo que se entrega, para saber si cambió después de enviarlo.
-  String get huella =>
-      '${md5.convert(utf8.encode(jsonEncode([recibe, telefono, comentarios, piezas, _firmaEnJson, for (final foto in fotos) foto == null ? null : '${md5.convert(foto)}'])))}';
-
   List<Object> get _firmaEnJson => [
     for (final trazo in firma)
       [
@@ -80,9 +71,6 @@ class Entrega {
     for (final MapEntry(:key, :value) in piezas.entries)
       {'id': key, 'cantidad': value},
   ];
-
-  /// Los archivos que ya llegaron: reintentar no los envía otra vez.
-  final Set<String> enviados = {};
 
   /// Cada trazo, en un espacio de [anchoFirma] por [altoFirma].
   final List<List<Offset>> firma = [];
@@ -114,7 +102,6 @@ class Entrega {
       'comentarios': comentarios,
       'fecha': fecha?.toUtc().toIso8601String(),
       'piezas': piezas,
-      'enviada': enviada,
       'firma': _firmaEnJson,
     }),
   );
@@ -180,75 +167,39 @@ class Entrega {
   }
 }
 
-/// Envía primero la firma, las fotos y el comprobante, y después la entrega: se guarda todo o nada.
-Future<void> guardarEntrega(String folio, Entrega entrega) async {
-  final base = Supabase.instance.client;
-  try {
-    final evidencia = {
-      'firma': await entrega.imagenDeFirma(),
-      for (final (i, foto) in entrega.fotos.indexed) 'foto${i + 1}': ?foto,
-      'comprobante': ?entrega.comprobante,
-    };
-    final archivos = {
-      for (final MapEntry(key: parte, value: contenido) in evidencia.entries)
-        '$parte-${md5.convert(contenido)}.${switch (parte) {
-              'firma' => 'png',
-              'comprobante' => 'pdf',
-              _ => 'jpg',
-            }}':
-            contenido,
-    };
-    await Future.wait([
-      for (final MapEntry(key: nombre, value: contenido) in archivos.entries)
-        if (!entrega.enviados.contains(nombre))
-          _subir(
-            '$folio/entrega-${entrega.clave}/$nombre',
-            contenido,
-          ).then((_) => entrega.enviados.add(nombre)),
-    ]);
-    await base
-        .rpc<void>(
-          'guardar_entrega',
-          params: {
-            'clave': entrega.clave,
-            'datos': {
-              'folio': folio,
-              'fecha': entrega.fecha!.toUtc().toIso8601String(),
-              'recibe': entrega.recibe,
-              'telefono': entrega.telefono,
-              'comentarios': entrega.comentarios,
-              'partidas': entrega.partidas,
-              'archivos': [...archivos.keys],
-            },
-          },
-        )
-        .timeout(const Duration(seconds: 15));
-  } catch (error, pila) {
-    debugPrint('Guardar entrega: $error\n$pila');
-    throw noGuardado(error, accion: 'entregar');
-  }
-}
-
-Future<void> _subir(String ruta, Uint8List contenido) async {
-  try {
-    await Supabase.instance.client.storage
-        .from('archivos')
-        .uploadBinary(
-          ruta,
+/// Todo lo que se manda de una entrega: la firma, las fotos, el comprobante y lo escrito.
+Future<Envio> prepararEnvio(String folio, Entrega entrega) async {
+  final evidencia = {
+    'firma': await entrega.imagenDeFirma(),
+    for (final (i, foto) in entrega.fotos.indexed) 'foto${i + 1}': ?foto,
+    'comprobante': ?entrega.comprobante,
+  };
+  final archivos = {
+    for (final MapEntry(key: parte, value: contenido) in evidencia.entries)
+      '$parte-${md5.convert(contenido)}.${switch (parte) {
+            'firma' => 'png',
+            'comprobante' => 'pdf',
+            _ => 'jpg',
+          }}':
           contenido,
-          fileOptions: FileOptions(
-            contentType: switch (ruta.split('.').last) {
-              'png' => 'image/png',
-              'pdf' => 'application/pdf',
-              _ => 'image/jpeg',
-            },
-          ),
-        )
-        .timeout(const Duration(minutes: 1));
-  } on StorageException catch (error) {
-    // Ya había llegado en un intento anterior.
-    if (error.statusCode != '409') rethrow;
-  }
+  };
+  return Envio(
+    clave: entrega.clave,
+    funcion: 'guardar_entrega',
+    datos: {
+      'folio': folio,
+      'fecha': entrega.fecha!.toUtc().toIso8601String(),
+      'recibe': entrega.recibe,
+      'telefono': entrega.telefono,
+      'comentarios': entrega.comentarios,
+      'partidas': entrega.partidas,
+      'archivos': [...archivos.keys],
+    },
+    archivos: {
+      for (final MapEntry(key: nombre, value: contenido) in archivos.entries)
+        '$folio/entrega-${entrega.clave}/$nombre': contenido,
+    },
+  );
 }
 
 const _meses = [

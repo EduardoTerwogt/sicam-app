@@ -1,11 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sicam/entregas/copia.dart';
-import 'package:sicam/main.dart' as app;
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
 
@@ -20,17 +17,13 @@ String _vencer(String llave) {
 }
 
 /// Cierra la app y la abre al otro día: la sesión se lee del equipo y ya venció.
-Future<void> _reabrir(WidgetTester tester) async {
-  await tester.pumpWidget(const SizedBox());
-  await Supabase.instance.dispose();
+Future<void> _reabrir(WidgetTester tester) => reabrirApp(tester, () async {
   final equipo = await SharedPreferences.getInstance();
   final clave = equipo.getKeys().singleWhere((c) => c.endsWith('auth-token'));
   final sesion = jsonDecode(equipo.getString(clave)!) as Map<String, dynamic>;
   sesion['access_token'] = _vencer(sesion['access_token'] as String);
   await equipo.setString(clave, jsonEncode(sesion));
-  app.main();
-  await tester.pump();
-}
+});
 
 void main() {
   prueba('ENT-1, ENT-7: en modo avión abre la app y consulta los pendientes', (
@@ -60,8 +53,7 @@ void main() {
     expect(find.text('Pendientes: 12'), findsOneWidget);
     expect(find.text('FLETE'), findsNothing);
     expect(find.textContaining(r'$'), findsNothing);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await volver(tester);
 
     // Lo que quedó en el archivo: historial, proveedores y maquinaria, sin precios.
     final archivo = BaseLocal();

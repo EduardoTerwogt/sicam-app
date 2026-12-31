@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'administracion/acceso.dart';
 import 'entregas/copia.dart';
 import 'entregas/pendientes.dart';
+import 'entregas/por_enviar.dart';
 import 'estilo.dart';
 import 'inicio.dart';
 
@@ -36,7 +37,7 @@ class Principal extends StatefulWidget {
 
 class _PrincipalState extends State<Principal> {
   /// Una para todas las pantallas, mientras alguien esté dentro.
-  final _copia = Copia();
+  final _copia = Copia(usuario: quienEntro());
 
   @override
   void dispose() {
@@ -56,7 +57,9 @@ class _PrincipalState extends State<Principal> {
         IconButton(
           tooltip: 'Salir',
           icon: const Icon(Icons.logout),
-          onPressed: salir,
+          onPressed: () async {
+            if (await puedeSalir(context, _copia)) await salir();
+          },
         ),
       ],
     ),

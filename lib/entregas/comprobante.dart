@@ -5,7 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../cotizador/campos.dart';
-import '../estilo.dart' show rojo;
+import '../estilo.dart' show rojo, textoSuave;
 import '../pdf.dart';
 import 'copia.dart';
 import 'entrega.dart';
@@ -15,25 +15,45 @@ const rutaDeEntrega = RouteSettings(name: 'entrega');
 
 /// La entrega recién guardada, con su comprobante listo para compartir.
 class EntregaGuardada extends StatelessWidget {
-  const EntregaGuardada(
-    this.folio,
-    this.entrega, {
-    super.key,
-    this.sinComprobante = false,
-  });
+  EntregaGuardada(this.copia, this.folio, this.entrega, {super.key})
+    : _sinComprobante = entrega.comprobante == null;
 
+  final Copia copia;
+
+  /// Como estaba antes de esta entrega.
   final Folio folio;
   final Entrega entrega;
 
-  /// Se guardó sin él: solo existe en este equipo.
-  final bool sinComprobante;
+  /// Se guardó sin él: aunque aquí se cree, no llega al servidor.
+  final bool _sinComprobante;
 
   @override
   Widget build(BuildContext context) => ListoParaEnviar(
     barra: 'Entrega',
     titulo: 'Entrega guardada',
     datos: [
-      if (sinComprobante)
+      ListenableBuilder(
+        listenable: copia,
+        builder: (_, _) {
+          final envio = copia.porEnviar
+              .where((e) => e.clave == entrega.clave)
+              .firstOrNull;
+          return Semantics(
+            liveRegion: true,
+            child: Text(
+              envio == null
+                  ? 'Enviada'
+                  : envio.error ??
+                        (copia.enviando
+                            ? 'Enviando…'
+                            : 'Se envía sola al volver la señal'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: envio?.error == null ? textoSuave : rojo),
+            ),
+          );
+        },
+      ),
+      if (_sinComprobante)
         const Text(
           'El comprobante no quedó en el folio. Compártelo desde aquí.',
           textAlign: TextAlign.center,
@@ -41,21 +61,15 @@ class EntregaGuardada extends StatelessWidget {
         ),
     ],
     archivo: ArchivoPdf(
-      nombre: '${folio.folio} Comprobante ${_numero()}.pdf',
+      nombre: '${folio.folio} Comprobante ${folio.entregas + 1}.pdf',
       detalle: 'Sin precios',
       pedir: () async =>
-          entrega.comprobante ??= await crearComprobante(folio, entrega),
+          entrega.comprobante ?? await crearComprobante(folio, entrega),
     ),
     seguir: 'Más entregas',
     alSeguir: () =>
         Navigator.popUntil(context, (ruta) => ruta.settings != rutaDeEntrega),
   );
-
-  /// Su lugar entre las entregas del folio, que quizá ya la incluyen.
-  int _numero() {
-    final lugar = folio.entregas.toList().indexOf(entrega.clave);
-    return lugar < 0 ? folio.entregas.length + 1 : lugar + 1;
-  }
 }
 
 /// El PDF de una entrega, con el diseño de hoy y sin precios. No necesita señal.

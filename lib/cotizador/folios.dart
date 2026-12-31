@@ -172,37 +172,41 @@ class _FoliosState extends State<Folios> {
           pedir: () => buscarFolios(_texto, filtro: _filtro),
           mostrar: (filas) => enEscritorio
               ? _conDetalle(filas)
-              : _Lista(
-                  filas,
-                  alAbrir: (folio) => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => PantallaFolio(folio),
+              : _Desplazable(
+                  _Lista(
+                    filas,
+                    alAbrir: (folio) => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => PantallaFolio(folio),
+                      ),
                     ),
                   ),
                 ),
         );
-        return ListView(
-          padding: enEscritorio
-              ? const EdgeInsets.fromLTRB(32, 22, 32, 28)
-              : const EdgeInsets.all(16),
-          children: [
-            if (enEscritorio)
-              Row(
-                spacing: 12,
-                children: [
-                  Expanded(child: buscar),
-                  SizedBox(width: 400, child: filtros),
-                ],
-              )
-            else ...[
-              buscar,
-              const SizedBox(height: 14),
-              filtros,
+        final margen = enEscritorio ? 32.0 : 16.0;
+        // Buscar se queda fijo: si se fuera con la lista, perdería lo escrito.
+        return Padding(
+          padding: EdgeInsets.fromLTRB(margen, 16, margen, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              if (enEscritorio)
+                Row(
+                  spacing: 20,
+                  children: [
+                    Expanded(child: buscar),
+                    SizedBox(width: 400, child: filtros),
+                  ],
+                )
+              else ...[
+                buscar,
+                filtros,
+              ],
+              Expanded(child: lista),
             ],
-            const SizedBox(height: 14),
-            lista,
-          ],
+          ),
         );
       },
     ),
@@ -215,23 +219,38 @@ class _FoliosState extends State<Folios> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 20,
       children: [
+        // Cada lado se mueve solo: el detalle se ve aunque el folio esté muy abajo.
         Expanded(
-          child: _Lista(
-            filas,
-            enTabla: true,
-            elegido: elegido,
-            alAbrir: (folio) => setState(() => _elegido = folio),
+          child: _Desplazable(
+            _Lista(
+              filas,
+              enTabla: true,
+              elegido: elegido,
+              alAbrir: (folio) => setState(() => _elegido = folio),
+            ),
           ),
         ),
         SizedBox(
           width: 400,
           child: elegido == null
               ? null
-              : DetalleFolio(elegido, key: ValueKey(elegido)),
+              : _Desplazable(DetalleFolio(elegido), key: ValueKey(elegido)),
         ),
       ],
     );
   }
+}
+
+class _Desplazable extends StatelessWidget {
+  const _Desplazable(this.contenido, {super.key});
+
+  final Widget contenido;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.only(bottom: 28),
+    child: contenido,
+  );
 }
 
 class _Filtros extends StatelessWidget {
@@ -680,31 +699,27 @@ class _Avance extends StatelessWidget {
               const Etiqueta('Falta precio'),
           ],
         ),
-        Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: LinearProgressIndicator(
-                value: pedido == null || pedido == 0
-                    ? (estatus == 'Entregado' ? 1 : 0)
-                    : (entregado / pedido).clamp(0, 1),
-                minHeight: 3,
-                borderRadius: BorderRadius.circular(2),
-                backgroundColor: linea,
-              ),
-            ),
-            Text(
-              [
-                // Sin cantidad se entrega completo.
-                if (pedido == null)
-                  estatus
-                else
-                  '${escribirNumero(entregado)} de ${escribirNumero(pedido)} entregadas',
-                if (cancelado > 0) '${escribirNumero(cancelado)} canceladas',
-              ].join(' · '),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+        LinearProgressIndicator(
+          value: pedido == null || pedido == 0
+              ? (estatus == 'Entregado' ? 1 : 0)
+              : (entregado / pedido).clamp(0, 1),
+          minHeight: 3,
+          borderRadius: BorderRadius.circular(2),
+          backgroundColor: linea,
+        ),
+        Text(
+          [
+            // Sin cantidad se entrega completo.
+            if (pedido == null || (pedido == 0 && entregado == 0))
+              estatus
+            else if (pedido == 0)
+              '${escribirNumero(entregado)} entregadas'
+            else
+              '${escribirNumero(entregado)} de ${escribirNumero(pedido)} entregadas',
+            if (cancelado > 0) '${escribirNumero(cancelado)} canceladas',
+            if (pedido == 0) 'Ya no está en la cotización',
+          ].join(' · '),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );
