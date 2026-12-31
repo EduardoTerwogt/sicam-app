@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart'
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/guardar.dart';
+import 'package:sicam/entregas/copia.dart' show baseLocal;
 import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -52,6 +53,8 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
 Future<void> abrirApp(WidgetTester tester) async {
   sinSenal = false;
   HttpOverrides.global = _Red();
+  // Lo que dejó sin enviar una corrida que falló era para otra base, ya borrada.
+  await baseLocal.customStatement('delete from envios');
   app.main();
   await tester.pump();
   await esperar(tester, _entradaOSalida);
