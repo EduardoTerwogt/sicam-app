@@ -5,13 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../estilo.dart';
+import '../etiqueta.dart';
 import 'buscador.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
-
-/// Desde este ancho se captura en una tabla, como en la hoja; con menos, en 4 pasos.
-const _anchoDeTabla = 1000.0;
 
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
 
@@ -355,7 +353,7 @@ class _CotizarState extends State<Cotizar> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, espacio) {
-      _enTabla = espacio.maxWidth >= _anchoDeTabla;
+      _enTabla = espacio.maxWidth >= anchoDeEscritorio;
       return _pantalla();
     },
   );
@@ -456,7 +454,7 @@ class _CotizarState extends State<Cotizar> {
             ],
             1 => _productos(),
             2 => [_Total(_cotizacion)],
-            _ => [_Resumen(_cotizacion, alEditar: _irA)],
+            _ => [Resumen(_cotizacion, alEditar: _irA)],
           },
         ),
       ),
@@ -478,7 +476,7 @@ class _CotizarState extends State<Cotizar> {
                       ),
                       Text(
                         pesos(_cotizacion.totales.total),
-                        style: _estiloTotal,
+                        style: estiloTotal,
                       ),
                     ],
                   ),
@@ -533,8 +531,8 @@ class _CotizarState extends State<Cotizar> {
   ];
 }
 
-const _numeros = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-final _estiloTotal = _numeros.copyWith(
+const numeros = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+final estiloTotal = numeros.copyWith(
   fontSize: 20,
   fontWeight: FontWeight.w500,
   color: verde,
@@ -610,8 +608,8 @@ class _Pasos extends StatelessWidget {
   );
 }
 
-class _Tarjeta extends StatelessWidget {
-  const _Tarjeta(this.children);
+class Tarjeta extends StatelessWidget {
+  const Tarjeta(this.children, {super.key});
 
   final List<Widget> children;
 
@@ -721,9 +719,9 @@ class _Datos extends StatelessWidget {
         ),
     ];
     if (!_enTabla) {
-      return _Tarjeta([empresa, ...falla, obra, contacto, telefono, correo]);
+      return Tarjeta([empresa, ...falla, obra, contacto, telefono, correo]);
     }
-    return _Tarjeta([
+    return Tarjeta([
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 14,
@@ -755,22 +753,12 @@ class _Importe extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (renglon.faltaPrecio) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: ambarClaro,
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: const Text(
-          'Falta precio',
-          style: TextStyle(fontSize: 12, color: ambar),
-        ),
-      );
+      return const Etiqueta('Falta precio');
     }
     return Text(switch (renglon.partida.importe) {
       final importe? => pesos(importe),
       null => '',
-    }, style: _numeros.copyWith(fontWeight: FontWeight.w500));
+    }, style: numeros.copyWith(fontWeight: FontWeight.w500));
   }
 }
 
@@ -1103,8 +1091,18 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
   }
 }
 
-class _Dato extends StatelessWidget {
-  const _Dato(this.nombre, this.valor);
+class Titulo extends StatelessWidget {
+  const Titulo(this.texto, {super.key});
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(texto, style: const TextStyle(fontWeight: FontWeight.w500));
+}
+
+class Dato extends StatelessWidget {
+  const Dato(this.nombre, this.valor, {super.key});
 
   final String nombre;
   final String valor;
@@ -1116,7 +1114,7 @@ class _Dato extends StatelessWidget {
     children: [
       Text(nombre, style: Theme.of(context).textTheme.bodySmall),
       Expanded(
-        child: Text(valor, textAlign: TextAlign.right, style: _numeros),
+        child: Text(valor, textAlign: TextAlign.right, style: numeros),
       ),
     ],
   );
@@ -1135,15 +1133,15 @@ class _Sumas extends StatelessWidget {
     return Column(
       spacing: 12,
       children: [
-        _Dato('Subtotal', pesos(totales.subtotal)),
+        Dato('Subtotal', pesos(totales.subtotal)),
         if (totales.descuento > 0)
-          _Dato(
+          Dato(
             porcentaje
                 ? 'Descuento ${escribirNumero(cotizacion.valorDescuento)}%'
                 : 'Descuento',
             '−${pesos(totales.descuento)}',
           ),
-        if (totales.iva case final iva?) _Dato('IVA 16%', pesos(iva)),
+        if (totales.iva case final iva?) Dato('IVA 16%', pesos(iva)),
         const Divider(height: 1, color: linea),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1151,7 +1149,7 @@ class _Sumas extends StatelessWidget {
             const Text('Total', style: TextStyle(fontWeight: FontWeight.w500)),
             Flexible(
               child: FittedBox(
-                child: Text(pesos(totales.total), style: _estiloTotal),
+                child: Text(pesos(totales.total), style: estiloTotal),
               ),
             ),
           ],
@@ -1173,7 +1171,7 @@ class _Total extends StatelessWidget {
     return Column(
       spacing: 14,
       children: [
-        _Tarjeta([
+        Tarjeta([
           const Text(
             'Descuento',
             style: TextStyle(fontWeight: FontWeight.w500),
@@ -1220,7 +1218,7 @@ class _Total extends StatelessWidget {
               alCambiar: (valor) => c.cambiar(() => c.valorDescuento = valor),
             ),
         ]),
-        _Tarjeta([
+        Tarjeta([
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text(
@@ -1235,7 +1233,7 @@ class _Total extends StatelessWidget {
             onChanged: c.cambiarIva,
           ),
         ]),
-        _Tarjeta([_Sumas(c)]),
+        Tarjeta([_Sumas(c)]),
         if (c.sinPrecio > 0)
           Row(
             spacing: 10,
@@ -1256,11 +1254,14 @@ class _Total extends StatelessWidget {
   }
 }
 
-class _Resumen extends StatelessWidget {
-  const _Resumen(this.cotizacion, {required this.alEditar});
+/// Todo lo capturado, para revisarlo.
+class Resumen extends StatelessWidget {
+  const Resumen(this.cotizacion, {super.key, this.alEditar});
 
   final Cotizacion cotizacion;
-  final ValueChanged<int> alEditar;
+
+  /// Sin él, solo se consulta.
+  final ValueChanged<int>? alEditar;
 
   Widget _titulo(int paso) => Row(
     children: [
@@ -1270,11 +1271,12 @@ class _Resumen extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w500),
         ),
       ),
-      TextButton(
-        style: botonSinFondo,
-        onPressed: () => alEditar(paso),
-        child: const Text('Editar'),
-      ),
+      if (alEditar case final editar?)
+        TextButton(
+          style: botonSinFondo,
+          onPressed: () => editar(paso),
+          child: const Text('Editar'),
+        ),
     ],
   );
 
@@ -1284,18 +1286,18 @@ class _Resumen extends StatelessWidget {
     return Column(
       spacing: 14,
       children: [
-        _Tarjeta([
+        Tarjeta([
           _titulo(0),
           Text(
             c.empresa,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
           ),
-          if (c.obra.isNotEmpty) _Dato('Obra', c.obra),
-          _Dato('Contacto', c.contacto),
-          _Dato('Teléfono', c.telefono),
-          if (c.correo.isNotEmpty) _Dato('Correo', c.correo),
+          if (c.obra.isNotEmpty) Dato('Obra', c.obra),
+          Dato('Contacto', c.contacto),
+          Dato('Teléfono', c.telefono),
+          if (c.correo.isNotEmpty) Dato('Correo', c.correo),
         ]),
-        _Tarjeta([
+        Tarjeta([
           _titulo(1),
           for (final renglon in c.renglones)
             Row(
@@ -1323,7 +1325,7 @@ class _Resumen extends StatelessWidget {
               ],
             ),
         ]),
-        _Tarjeta([_Sumas(c)]),
+        Tarjeta([_Sumas(c)]),
       ],
     );
   }

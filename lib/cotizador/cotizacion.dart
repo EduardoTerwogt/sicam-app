@@ -39,6 +39,7 @@ class Renglon {
     this.esNota = false,
     this.cantidad,
     this.precio,
+    this.costo,
   });
 
   /// Vacío en las notas y en los productos nuevos.
@@ -48,15 +49,19 @@ class Renglon {
   double? cantidad;
   double? precio;
 
+  /// Unitario sin IVA. Solo al consultar un folio que ya lo tiene.
+  final double? costo;
+
   bool get faltaPrecio => !esNota && precio == null;
-  Partida get partida => Partida(cantidad: cantidad, precio: precio);
+  Partida get partida =>
+      Partida(cantidad: cantidad, precio: precio, costoSinIva: costo);
 }
 
 /// Lo capturado de una cotización. Avisa a la pantalla con cada cambio.
 class Cotizacion extends ChangeNotifier {
   Cotizacion();
 
-  /// Un [borrador] de regreso.
+  /// Un [borrador] de regreso, o una versión de consultar_folio.
   Cotizacion.deBorrador(Map<String, dynamic> json) {
     clave = json['clave'] as String;
     final {'empresa': Map empresa, 'contacto': Map contacto} = json;
@@ -80,21 +85,24 @@ class Cotizacion extends ChangeNotifier {
           esNota: partida['nota'] != null,
           cantidad: (partida['cantidad'] as num?)?.toDouble(),
           precio: (partida['unitario'] as num?)?.toDouble(),
+          costo: (partida['costo'] as num?)?.toDouble(),
         ),
       );
     }
-    final local = json['local'] as Map;
-    if (local['elegida'] case final Map elegida) {
-      _elegida = (
-        id: elegida['id'] as String?,
-        nombre: elegida['nombre'] as String,
-      );
+    // Lo que falta confirmar de una captura; un folio guardado no lo trae.
+    if (json['local'] case final Map local) {
+      if (local['elegida'] case final Map elegida) {
+        _elegida = (
+          id: elegida['id'] as String?,
+          nombre: elegida['nombre'] as String,
+        );
+      }
+      _confirmado = local['confirmado'] as String;
+      _conocido = local['conocido'] as bool;
+      _porProponer = local['por_proponer'] as bool;
+      _ivaAMano = local['iva_a_mano'] as bool;
+      porAgregar = local['por_agregar'] as String;
     }
-    _confirmado = local['confirmado'] as String;
-    _conocido = local['conocido'] as bool;
-    _porProponer = local['por_proponer'] as bool;
-    _ivaAMano = local['iva_a_mano'] as bool;
-    porAgregar = local['por_agregar'] as String;
   }
 
   /// Identifica el envío: repetirlo con la misma clave no crea otro folio.
@@ -279,6 +287,10 @@ class Cotizacion extends ChangeNotifier {
     conIva: conIva,
     descuento: _descuento,
   );
+
+  /// Vacía si falta algún costo.
+  double? get utilidad =>
+      utilidadDelFolio(renglones.map((r) => r.partida), descuento: _descuento);
 
   Descuento? get _descuento => switch ((tipoDescuento, valorDescuento)) {
     (final tipo?, final valor?) when valor > 0 => (tipo: tipo, valor: valor),
