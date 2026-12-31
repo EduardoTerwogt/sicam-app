@@ -92,6 +92,9 @@ class Entrega {
   /// Dos obligatorias y una opcional.
   final List<Uint8List?> fotos = [null, null, null];
 
+  /// El PDF para quien recibe. Nulo si no se pudo crear: la entrega se guarda igual.
+  Uint8List? comprobante;
+
   /// La foto que se fue a tomar. Si Android cierra la app mientras tanto, aquí va al volver.
   int? tomando;
 
@@ -177,17 +180,22 @@ class Entrega {
   }
 }
 
-/// Envía primero la firma y las fotos, y después la entrega: se guarda todo o nada.
+/// Envía primero la firma, las fotos y el comprobante, y después la entrega: se guarda todo o nada.
 Future<void> guardarEntrega(String folio, Entrega entrega) async {
   final base = Supabase.instance.client;
   try {
     final evidencia = {
       'firma': await entrega.imagenDeFirma(),
       for (final (i, foto) in entrega.fotos.indexed) 'foto${i + 1}': ?foto,
+      'comprobante': ?entrega.comprobante,
     };
     final archivos = {
       for (final MapEntry(key: parte, value: contenido) in evidencia.entries)
-        '$parte-${md5.convert(contenido)}.${parte == 'firma' ? 'png' : 'jpg'}':
+        '$parte-${md5.convert(contenido)}.${switch (parte) {
+              'firma' => 'png',
+              'comprobante' => 'pdf',
+              _ => 'jpg',
+            }}':
             contenido,
     };
     await Future.wait([
@@ -229,7 +237,11 @@ Future<void> _subir(String ruta, Uint8List contenido) async {
           ruta,
           contenido,
           fileOptions: FileOptions(
-            contentType: ruta.endsWith('.png') ? 'image/png' : 'image/jpeg',
+            contentType: switch (ruta.split('.').last) {
+              'png' => 'image/png',
+              'pdf' => 'application/pdf',
+              _ => 'image/jpeg',
+            },
           ),
         )
         .timeout(const Duration(minutes: 1));

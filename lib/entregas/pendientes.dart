@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
+import 'comprobante.dart';
 import 'copia.dart';
 import 'registrar.dart';
 
@@ -133,6 +134,7 @@ class _PendientesState extends State<Pendientes> {
   void _abrir(Folio folio) => Navigator.push(
     context,
     MaterialPageRoute<void>(
+      settings: rutaDeEntrega,
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(folio.folio)),
         body: ListenableBuilder(

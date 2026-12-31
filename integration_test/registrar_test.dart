@@ -1,29 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:sicam/cotizador/campos.dart';
 import 'package:sicam/main.dart' as app;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
-
-/// Toma siempre la misma foto. La cámara de verdad se prueba con Patrol, en Android.
-class _CamaraFingida extends ImagePickerPlatform {
-  @override
-  bool supportsImageSource(ImageSource source) => true;
-
-  @override
-  Future<XFile?> getImageFromSource({
-    required ImageSource source,
-    ImagePickerOptions options = const ImagePickerOptions(),
-  }) async => XFile.fromData(
-    base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-    ),
-  );
-}
 
 void main() {
   prueba(
@@ -31,9 +12,7 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(celular);
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final camara = ImagePickerPlatform.instance;
-      ImagePickerPlatform.instance = _CamaraFingida();
-      addTearDown(() => ImagePickerPlatform.instance = camara);
+      usarCamaraFingida();
 
       final folio = await folioPorEntregar(tester);
       await tocar(tester, find.textContaining(folio));
@@ -48,6 +27,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Quedan 7 pendientes'), findsOneWidget);
       await terminarEntrega(tester, () async {});
+      await regresar(tester);
       expect(find.text('Pendientes: 7'), findsOneWidget);
       expect(find.text('Pendientes: 4'), findsOneWidget);
 
@@ -75,6 +55,8 @@ void main() {
       expect(find.text('SR. ALMACÉN'), findsOneWidget);
       expect(find.text('7 PALA CUADRADA'), findsOneWidget);
       await tester.tap(find.text('Guardar entrega'));
+      await esperar(tester, find.text('Más entregas'));
+      await regresar(tester);
       await esperar(tester, find.text('Todo entregado'));
 
       final entregas = await Supabase.instance.client
@@ -85,7 +67,7 @@ void main() {
           .eq('folios.folio', folio)
           .order('entregada_en', ascending: true);
       expect(entregas.map((e) => e['recibe']), ['ARQ. MODELO', 'SR. ALMACÉN']);
-      expect(entregas.map((e) => (e['archivos'] as List).length), [3, 3]);
+      expect(entregas.map((e) => (e['archivos'] as List).length), [4, 4]);
       expect(
         entregas.map(
           (e) => {for (final p in e['entrega_partidas'] as List) p['cantidad']},

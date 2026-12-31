@@ -11,6 +11,7 @@ import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
 import '../cotizador/guardar.dart';
 import '../estilo.dart';
+import 'comprobante.dart';
 import 'copia.dart';
 import 'entrega.dart';
 
@@ -20,7 +21,7 @@ const _pasos = ['Productos', 'Recibe', 'Fotos', 'Resumen'];
 bool get puedeEntregar => ImagePicker().supportsImageSource(ImageSource.camera);
 
 /// Captura una entrega y la guarda en el equipo mientras tanto: si la app se cierra, sigue
-/// donde iba. Regresa lo que hay que avisar al terminar.
+/// donde iba. Regresa lo que hay que avisar si no se guardó tal cual.
 class Registrar extends StatefulWidget {
   const Registrar(
     this.copia,
@@ -106,7 +107,7 @@ class _RegistrarState extends State<Registrar> {
       unawaited(
         _terminar(
           _entrega.enviada == _entrega.huella
-              ? 'Entrega guardada'
+              ? null
               : 'Ya se había guardado, sin tus últimos cambios',
         ),
       );
@@ -242,6 +243,13 @@ class _RegistrarState extends State<Registrar> {
       _guardando = true;
     });
     try {
+      try {
+        _entrega.comprobante = await crearComprobante(_folio, _entrega);
+      } catch (error, pila) {
+        // La entrega ya ocurrió: se guarda sin él, y al terminar se ofrece reintentar.
+        debugPrint('Comprobante: $error\n$pila');
+        _entrega.comprobante = null;
+      }
       await widget.guardar(_folio.folio, _entrega);
       await widget.copia.anotar(_folio.id, {
         'id': _entrega.clave,
@@ -251,7 +259,7 @@ class _RegistrarState extends State<Registrar> {
         'comentarios': _entrega.comentarios,
         'partidas': _entrega.partidas,
       });
-      await _terminar('Entrega guardada');
+      await _terminar();
     } on NoGuardado catch (error) {
       if (error.yaExiste) {
         await widget.copia.actualizar();
@@ -264,7 +272,8 @@ class _RegistrarState extends State<Registrar> {
     }
   }
 
-  Future<void> _terminar(String aviso) async {
+  /// Sin [aviso], quedó como se ve aquí: sigue compartir su comprobante.
+  Future<void> _terminar([String? aviso]) async {
     _terminada = true;
     widget.copia.removeListener(_alActualizar);
     if (mounted) setState(() => _guardando = true);
@@ -276,9 +285,17 @@ class _RegistrarState extends State<Registrar> {
     }
     unawaited(widget.copia.actualizar());
     // Si justo estaba saliendo, no cierra también el folio.
-    if (mounted && ModalRoute.of(context)!.isCurrent) {
-      Navigator.pop(context, aviso);
-    }
+    if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
+    if (aviso != null) return Navigator.pop(context, aviso);
+    unawaited(
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute<void>(
+          settings: rutaDeEntrega,
+          builder: (_) => EntregaGuardada(_folio, _entrega),
+        ),
+      ),
+    );
   }
 
   // Pantalla -----------------------------------------------------------------

@@ -29,7 +29,7 @@ select throws_ok($$select guardar_entrega(md5('nueva')::uuid, pg_temp.datos())$$
   'Faltan la firma o las fotos', 'ENT-3: sin los archivos ya guardados no se registra');
 select lives_ok($$select pg_temp.subir('nueva', a) from jsonb_array_elements_text(pg_temp.datos() -> 'archivos') a$$,
   'ENT-3: el operador guarda la firma y las fotos');
-select throws_ok($$select pg_temp.subir('nueva', 'comprobante.pdf')$$, '42501', null,
+select throws_ok($$select pg_temp.subir('nueva', 'final-' || md5('x') || '.pdf')$$, '42501', null,
   'ENT-3: no puede guardar otra cosa');
 select throws_ok($$insert into storage.objects (bucket_id, name)
     values ('archivos', 'SIC999/entrega-' || md5('x')::uuid || '/firma-' || md5('f') || '.png')$$, '42501', null,
@@ -61,6 +61,22 @@ select results_eq($$select recibe, telefono, comentarios, entregada_en, creado_p
   'ENT-3: quién recibe, la hora real y quién entregó');
 select results_eq($$select tipo from archivos where entrega_id = md5('nueva')::uuid order by ruta$$,
   array['firma', 'foto', 'foto'], 'ENT-3: quedan anotadas la firma y las fotos');
+
+-- ENT-4: el comprobante llega con la firma y las fotos.
+create function pg_temp.con_comprobante(version text) returns jsonb language sql as $$
+  select jsonb_set(pg_temp.datos(1), '{archivos,3}', to_jsonb('comprobante-' || md5(version) || '.pdf'))
+$$;
+select lives_ok($$select pg_temp.subir('con', a)
+  from jsonb_array_elements_text(pg_temp.con_comprobante('1') -> 'archivos') a$$,
+  'ENT-4: el operador guarda el comprobante');
+select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.con_comprobante('1'))$$,
+  'ENT-4: guarda la entrega con su comprobante');
+select lives_ok($$select guardar_entrega(md5('con')::uuid, pg_temp.con_comprobante('2'))$$,
+  'ENT-4: reintentar con el comprobante hecho a otra hora no falla');
+select results_eq($$select tipo, ruta like '%/comprobante-' || md5('1') || '.pdf' from archivos
+    where entrega_id = md5('con')::uuid order by ruta$$,
+  $$values ('comprobante', true), ('firma', false), ('foto', false), ('foto', false)$$,
+  'ENT-4: queda anotado una vez');
 
 select pg_temp.ser('desactivado');
 select throws_ok($$select guardar_entrega(md5('otra')::uuid, pg_temp.datos())$$, '42501',

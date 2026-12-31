@@ -209,16 +209,40 @@ void main() {
       await base.close();
     }
 
-    testWidgets('ENT-2: al guardar descuenta y quita lo capturado', (
+    /// Dibujar la firma y leer la letra del PDF pide tiempo real.
+    Future<void> guardarEntrega(WidgetTester tester) async {
+      await tester.tap(find.text('Guardar entrega'));
+      await tester.pump();
+      final limite = DateTime.now().add(const Duration(seconds: 10));
+      while (find.text('Guardando…').evaluate().isNotEmpty &&
+          DateTime.now().isBefore(limite)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ENT-2, ENT-4: al guardar descuenta y ofrece el comprobante', (
       tester,
     ) async {
       servidor = datos(4);
-      await abrir(tester, llena());
-      await tester.tap(find.text('Guardar entrega'));
-      await tester.pumpAndSettle();
-      expect(aviso, 'Entrega guardada');
+      Uint8List? enviado;
+      await abrir(
+        tester,
+        llena(),
+        guardar: (_, entrega) async => enviado = entrega.comprobante,
+      );
+      await guardarEntrega(tester);
+      expect(find.text('Entrega guardada'), findsOneWidget);
+      expect(find.text('SIC801 Comprobante 1.pdf'), findsOneWidget);
+      expect(utf8.decode(enviado!.sublist(0, 5)), '%PDF-');
       expect(copia.folios!.first.pendientes.single.falta, 1);
       expect(await base.leerBorrador('null-f1'), isEmpty);
+      await tester.tap(find.text('Más entregas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ABRIR'), findsOneWidget);
       await cerrar(tester);
     });
 
@@ -231,8 +255,7 @@ void main() {
         llena(),
         guardar: (_, _) async => throw const NoGuardado('Sin conexión.'),
       );
-      await tester.tap(find.text('Guardar entrega'));
-      await tester.pumpAndSettle();
+      await guardarEntrega(tester);
       expect(find.text('Sin conexión.'), findsOneWidget);
       expect(find.text('Guardar entrega'), findsOneWidget);
       expect(await base.leerBorrador('null-f1'), hasLength(3));
