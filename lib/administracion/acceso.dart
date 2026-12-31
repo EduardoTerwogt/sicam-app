@@ -175,7 +175,7 @@ class _AccesoState extends State<Acceso> {
       if (_sesion.currentSession != null) {
         if (conLoGuardado) permiso = await _equipo.getItem(key: _clavePermiso);
         abrioConLoGuardado = permiso != null;
-        if (abrioConLoGuardado) await reanudarUltimos();
+        if (permiso == 'total') await reanudarUltimos();
         permiso ??= await _pedirPermiso();
         if (permiso == null) {
           _aviso = 'Usuario desactivado';
@@ -199,9 +199,11 @@ class _AccesoState extends State<Acceso> {
   /// Si cambia, cierra lo que se haya abierto con el anterior.
   void _ponerPermiso(String? permiso) {
     _otraVez?.cancel();
+    // También sin nadie dentro: la sesión pudo terminar con la app cerrada.
+    if (permiso == null || (_permiso != null && permiso != _permiso)) {
+      olvidarRecientes();
+    }
     if (permiso != _permiso) {
-      // Al abrir la app no hay nada de nadie más.
-      if (_permiso != null) olvidarRecientes();
       Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
     }
     setState(() => _permiso = permiso);

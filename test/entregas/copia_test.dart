@@ -266,16 +266,22 @@ void main() {
         expect((await sinRed()).folios, isNull);
 
         final huellas = <String?>[];
+        var hayRed = false;
         final copia = await abrir((huella) async {
           huellas.add(huella);
+          if (huella == '1' && !hayRed) throw const SocketException('');
           return switch (huella) {
+            null => parte('1', [1, 2], parcial: false, siguen: true),
             '1' => parte('2', [3], siguen: true),
             '2' => parte('3', [4]),
             _ => null,
           };
         });
+        hayRed = true;
+        huellas.clear();
+        await copia.actualizar();
         expect(copia.folios, hasLength(4));
-        expect(huellas, ['1', '2', '3']);
+        expect(huellas, ['1', '2']);
         expect((await sinRed()).folios, hasLength(4));
       },
     );
@@ -288,7 +294,7 @@ void main() {
         if (huella != '1') throw const SocketException('');
         return parte('2', [2], siguen: true);
       });
-      expect((await sinRed()).folios, hasLength(2));
+      expect((await sinRed()).folios, hasLength(1));
     });
 
     test('lo que se entrega mientras llega no se pierde', () async {
@@ -332,6 +338,52 @@ void main() {
         jsonEncode(_datos('SIC802')),
       ]);
       expect(_pendientes(await sinRed()).single.folio, 'SIC802');
+    });
+
+    Envio costo(int n) => Envio(
+      clave: 'costo$n',
+      funcion: 'guardar_costo',
+      datos: {'folio': 'SIC$n', 'partida': 'p$n'},
+    );
+
+    test('capturar algo no quita del equipo los demás folios', () async {
+      // Con lo que dejó la versión anterior de la app.
+      final vieja = parte('1', [1, 2, 3], parcial: false);
+      await base.customStatement('insert into copia values (1, ?, 0)', [
+        jsonEncode(vieja),
+      ]);
+      await (await sinRed()).encolar(costo(1));
+      expect((await sinRed()).folios, hasLength(3));
+
+      // Y a la mitad de bajar todo otra vez.
+      final copia = await abrir((huella) async {
+        if (huella == 'a') throw const SocketException('');
+        return parte('a', [1], parcial: false, siguen: true);
+      });
+      await copia.encolar(costo(2));
+      expect((await sinRed()).folios, hasLength(3));
+    });
+
+    test('si una vez no se pudo guardar, después se guarda todo', () async {
+      await abrir(
+        (h) async => h == null ? parte('1', [1], parcial: false) : null,
+      );
+      var veces = 0;
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (_) async =>
+            veces++ == 0 ? parte('2', [2]) : throw const SocketException(''),
+      );
+      addTearDown(copia.dispose);
+      await base.customStatement(
+        "create trigger lleno before insert on folios_copia begin select raise(abort, 'lleno'); end",
+      );
+      await pumpEventQueue();
+      expect(copia.aviso, 'No se pudo guardar en este equipo');
+      await base.customStatement('drop trigger lleno');
+      await copia.encolar(costo(1));
+      expect((await sinRed()).folios, hasLength(2));
     });
   });
 

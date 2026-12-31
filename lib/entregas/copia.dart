@@ -76,17 +76,19 @@ class BaseLocal extends GeneratedDatabase {
     if (fila == null) return null;
     final datos =
         jsonDecode(fila.read<String>('datos')) as Map<String, dynamic>;
-    // La versión anterior de la app los guardaba ahí mismo.
-    if (!datos.containsKey('folios')) {
+    final cuando = DateTime.fromMillisecondsSinceEpoch(
+      fila.read<int>('recibida_en'),
+    );
+    // La versión anterior de la app los guardaba ahí mismo: se pasan a su tabla.
+    if (datos.containsKey('folios')) {
+      await guardarCopia(datos, cuando);
+    } else {
       final folios = await customSelect('select datos from folios_copia').get();
       datos['folios'] = jsonDecode(
         '[${folios.map((f) => f.read<String>('datos')).join(',')}]',
       );
     }
-    return (
-      datos,
-      DateTime.fromMillisecondsSinceEpoch(fila.read<int>('recibida_en')),
-    );
+    return (datos, cuando);
   }
 
   /// Sin [datos], siguen iguales y solo cambia la hora. Con [folios], de los guardados solo cambian
@@ -342,7 +344,10 @@ class Copia extends ChangeNotifier {
   /// Lo que se está mostrando.
   Map<String, dynamic>? _datos;
 
-  /// Lo que ha llegado mientras faltan partes. No se muestra: parecería que no falta entregar nada.
+  /// Lo guardado en el equipo es [_datos]: basta escribir lo que cambie. Si no, se escribe todo.
+  bool _guardado = false;
+
+  /// Lo que ha llegado mientras faltan partes. No se muestra ni se guarda: parecería que es todo.
   Map<String, dynamic>? _porCompletar;
 
   /// Lo que quizá no venga en lo que manda el servidor, por su clave y en orden.
@@ -384,13 +389,10 @@ class Copia extends ChangeNotifier {
     try {
       await _leerCola();
       if (await base.leerCopia() case (final datos, final cuando)?) {
-        if (datos['incompleta'] == true) {
-          _porCompletar = datos;
-        } else {
-          aviso = _actualizando;
-          _descontar(datos);
-          _mostrar(datos, cuando);
-        }
+        _guardado = true;
+        aviso = _actualizando;
+        _descontar(datos);
+        _mostrar(datos, cuando);
       }
     } catch (error, pila) {
       // Se sigue con lo del servidor, que la reemplaza.
@@ -452,21 +454,17 @@ class Copia extends ChangeNotifier {
         }
         llego = true;
         sigue = datos?['siguen'] == true;
-        final ahora = DateTime.now();
-        List<Map<String, dynamic>>? nuevos;
+        final enPartes = sigue || _porCompletar != null;
+        final nuevos = datos == null ? null : _sumar(datos);
+        _porCompletar = sigue ? datos : null;
+        if (sigue) continue;
+        final ahora = recibida = DateTime.now();
         if (datos != null) {
-          nuevos = _sumar(datos);
-          if (sigue) {
-            _porCompletar = datos;
-          } else {
-            _porCompletar = null;
-            _descontar(datos); // Lo que se entregó mientras llegaba.
-            _mostrar(datos, ahora);
-          }
+          _descontar(datos); // Lo que se entregó mientras llegaba.
+          _mostrar(datos, ahora);
         }
-        if (!sigue) recibida = ahora;
         try {
-          await base.guardarCopia(datos, ahora, folios: nuevos);
+          await _guardar(datos, ahora, enPartes ? null : nuevos);
         } catch (error, pila) {
           debugPrint('Guardar la copia: $error\n$pila');
           falla = 'No se pudo guardar en este equipo';
@@ -488,16 +486,27 @@ class Copia extends ChangeNotifier {
     if (!_oculta) _siguiente = Timer(llego ? _siLlega : _siFalla, actualizar);
   }
 
+  Future<void> _guardar(
+    Map<String, dynamic>? datos,
+    DateTime cuando,
+    List<Map<String, dynamic>>? folios,
+  ) async {
+    final completa = !_guardado;
+    _guardado = false; // Hasta que termine bien.
+    await base.guardarCopia(
+      datos ?? (completa ? _datos : null),
+      cuando,
+      folios: completa ? null : folios,
+    );
+    _guardado = true;
+  }
+
   /// Completa [datos] con los folios que ya se tenían. Regresa solo los que llegaron, o nulo si
   /// los reemplazan todos.
   List<Map<String, dynamic>>? _sumar(Map<String, dynamic> datos) {
     _descontar(datos, delServidor: true);
     final anteriores = _porCompletar ?? _datos;
-    final parcial = datos['parcial'] == true && anteriores != null;
-    datos['incompleta'] =
-        datos['siguen'] == true &&
-        (!parcial || anteriores['incompleta'] == true);
-    if (!parcial) return null;
+    if (datos['parcial'] != true || anteriores == null) return null;
     // Lo que no viene, como los proveedores, sigue igual.
     for (final MapEntry(:key, :value) in anteriores.entries) {
       datos.putIfAbsent(key, () => value);
@@ -541,14 +550,10 @@ class Copia extends ChangeNotifier {
       if ((_datos, recibida) case (final datos?, final cuando?)) {
         _descontar(datos);
         _mostrar(datos, cuando);
-        await base.guardarCopia(
-          datos,
-          cuando,
-          folios: [
-            for (final Map<String, dynamic> folio in datos['folios'] as List)
-              if (folio['folio'] == envio.datos['folio']) folio,
-          ],
-        );
+        await _guardar(datos, cuando, [
+          for (final Map<String, dynamic> folio in datos['folios'] as List)
+            if (folio['folio'] == envio.datos['folio']) folio,
+        ]);
       }
     } catch (error, pila) {
       // Lo que mande el servidor la reemplaza.

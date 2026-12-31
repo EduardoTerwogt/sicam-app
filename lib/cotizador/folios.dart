@@ -177,8 +177,10 @@ class UltimosFolios extends StatelessWidget {
     clave: ultimosFolios,
     // Los mismos que muestra Folios: al entrar ahí ya están, igual que el detalle de estos.
     pedir: () async {
+      final quien = quienPide;
       final filas = await buscarFolios('');
-      unawaited(recordarUltimos(filas));
+      if (quien != quienPide) return filas; // Ya salió.
+      unawaited(recordarUltimos(filas, quien));
       unawaited(_adelantar(filas.take(3)));
       return filas;
     },

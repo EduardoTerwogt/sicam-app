@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sicam/archivos.dart';
 import 'package:sicam/cotizador/buscador.dart';
 import 'package:sicam/cotizador/folios.dart';
+import 'package:sicam/cotizador/guardar.dart';
 import 'package:sicam/recientes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -123,7 +124,7 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      await recordarUltimos([_fila('SIC903')]);
+      await recordarUltimos([_fila('SIC903')], '1');
       foliosRecientes.vaciar(); // Se cerró la app.
       await reanudarUltimos();
     });
@@ -148,7 +149,7 @@ void main() {
   });
 
   test('ADM-1: al salir no queda nada de quien estaba', () async {
-    await recordarUltimos([_fila('SIC905')]);
+    await recordarUltimos([_fila('SIC905')], '1');
     final tarde = foliosRecientes.traer(
       'SIC905',
       () => Future.delayed(const Duration(milliseconds: 20), () => 'dato'),
@@ -158,6 +159,19 @@ void main() {
     await reanudarUltimos();
     expect(foliosRecientes.leer<String>('SIC905'), isNull);
     expect(foliosRecientes.leer<List<Fila>>(ultimosFolios), isNull);
+  });
+
+  test('ADM-1: lo que pidió quien ya salió no se guarda para otro', () async {
+    await recordarUltimos([_fila('SIC906')], 'otro');
+    await reanudarUltimos();
+    expect(foliosRecientes.leer<List<Fila>>(ultimosFolios), isNull);
+  });
+
+  test('COT-3: después de guardar se busca de nuevo', () async {
+    await buscarEn(Catalogo.productos, 'PALA');
+    await completarPrecios('SIC901', {'p': 120});
+    await buscarEn(Catalogo.productos, 'PALA');
+    expect(_pedidos.where((p) => p == 'buscar_productos'), hasLength(2));
   });
 
   test('COT-3: la misma búsqueda no se vuelve a bajar', () async {

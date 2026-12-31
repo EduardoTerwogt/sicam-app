@@ -64,20 +64,24 @@ final archivosRecientes = Recientes(20);
 /// Los folios más nuevos, sin buscar nada: lo primero que ve el vendedor.
 const ultimosFolios = 'ultimos';
 
-final _equipo = SharedPreferencesGotrueAsyncStorage();
-String? get _quien => Supabase.instance.client.auth.currentUser?.id;
+SharedPreferencesGotrueAsyncStorage get _equipo =>
+    SharedPreferencesGotrueAsyncStorage();
+String? get quienPide => Supabase.instance.client.auth.currentUser?.id;
 
 /// Se queda en el equipo, para que la app abra con algo que ver, como las listas de entregas.
-Future<void> recordarUltimos(List<Map<String, dynamic>> folios) async {
-  final quien = _quien;
-  if (quien == null) return; // Salió mientras llegaban.
+/// [quien] los pidió; si ya no está, no se guardan.
+Future<void> recordarUltimos(
+  List<Map<String, dynamic>> folios,
+  String? quien,
+) async {
+  if (quien == null || quien != quienPide) return;
   try {
     await _equipo.setItem(
       key: ultimosFolios,
       value: jsonEncode({'de': quien, 'folios': folios}),
     );
     // Salió mientras se guardaban.
-    if (_quien != quien) await _equipo.removeItem(key: ultimosFolios);
+    if (quienPide != quien) await _equipo.removeItem(key: ultimosFolios);
   } catch (error) {
     debugPrint('Recordar folios: $error'); // La próxima vez se esperan.
   }
@@ -88,7 +92,7 @@ Future<void> reanudarUltimos() async {
     final guardado = await _equipo.getItem(key: ultimosFolios);
     if (guardado == null) return;
     final datos = jsonDecode(guardado) as Map<String, dynamic>;
-    if (datos['de'] != _quien) {
+    if (datos['de'] != quienPide) {
       await _equipo.removeItem(key: ultimosFolios);
       return;
     }

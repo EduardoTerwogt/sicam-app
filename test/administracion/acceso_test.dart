@@ -170,4 +170,20 @@ void main() {
     );
     expect(motivo(StateError('')), 'Algo falló. Intenta de nuevo.');
   });
+
+  testWidgets(
+    'ADM-1: si la sesión terminó con la app cerrada, no deja totales',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'ultimos': '{"de":"1"}'});
+      await tester.runAsync(salir);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Acceso(abrir: Text.new, conectar: () async {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final equipo = await SharedPreferences.getInstance();
+      expect(equipo.getString('ultimos'), isNull);
+    },
+  );
 }
