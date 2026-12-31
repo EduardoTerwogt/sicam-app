@@ -143,7 +143,7 @@ void main() {
                   'pendiente': true,
                 },
               ],
-              'entregas': [
+              'entregas': <Map<String, dynamic>>[
                 for (final id in entregas) {'id': id},
               ],
             },

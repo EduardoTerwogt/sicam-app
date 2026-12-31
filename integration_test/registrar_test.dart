@@ -36,7 +36,7 @@ void main() {
       addTearDown(() => ImagePickerPlatform.instance = camara);
 
       final folio = await folioPorEntregar(tester);
-      await abrirFolio(tester, folio);
+      await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));
 
       // Una parte: 3 de 10 palas. No deja escribir más de lo pendiente.
@@ -65,7 +65,8 @@ void main() {
       await Supabase.instance.dispose();
       app.main();
       await tester.pump();
-      await abrirFolio(tester, folio);
+      await esperar(tester, find.textContaining(folio));
+      await tocar(tester, find.textContaining(folio));
       await tocar(tester, find.text('Registrar entrega'));
       await esperar(tester, fotoTomada(1));
       await tester.tap(find.textContaining('Foto 2'));

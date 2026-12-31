@@ -21,6 +21,8 @@ Future<void> _verHoja(WidgetTester tester, Finder archivo) async {
     tester,
     find.descendant(of: find.byType(PdfPreview), matching: find.byType(Image)),
   );
+  // El PDF se descarga antes de abrir: la hoja puede verse a media entrada.
+  await tester.pumpAndSettle();
   await tester.pageBack();
   await tester.pumpAndSettle();
 }
