@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, Image, ListTile, SizedBox, Tooltip;
+    show FilledButton, Image, ListTile, Scrollable, SizedBox, Tooltip;
 import 'package:printing/printing.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
@@ -16,6 +16,7 @@ import 'package:sicam/entregas/copia.dart' show baseLocal;
 import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
 import 'package:sicam/menu.dart' show Menu;
+import 'package:sicam/tabla.dart' show Tabla;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// En `true`, la app no alcanza la base. Cada prueba empieza con señal.
