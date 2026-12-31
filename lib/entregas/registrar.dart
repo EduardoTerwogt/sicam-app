@@ -9,6 +9,7 @@ import '../campo.dart';
 import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
 import '../estilo.dart';
+import '../menu.dart';
 import 'comprobante.dart';
 import 'copia.dart';
 import 'entrega.dart';
@@ -110,7 +111,7 @@ class _RegistrarState extends State<Registrar> {
       debugPrint('Borrador: $error\n$pila');
       if (!mounted || _avisado) return;
       _avisado = true;
-      _avisar('Si cierras la app, se pierde lo capturado.');
+      _avisar('Si sales de aquí, se pierde lo capturado.');
     }
   }
 
@@ -253,7 +254,8 @@ class _RegistrarState extends State<Registrar> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_guardando && (_abierta?.paso ?? 0) == 0,
+    // Con el menú se sale desde cualquier paso: lo capturado se queda.
+    canPop: !_guardando && (ConMenu.de(context) || (_abierta?.paso ?? 0) == 0),
     onPopInvokedWithResult: (salio, _) {
       if (salio) return ScaffoldMessenger.of(context).clearSnackBars();
       if (!_guardando) _irA(_entrega.paso - 1);

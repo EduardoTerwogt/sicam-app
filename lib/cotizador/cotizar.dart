@@ -173,7 +173,7 @@ class _CotizarState extends State<Cotizar> {
         debugPrint('Borrador: $error');
         if (!mounted || _avisado) continue;
         _avisado = true;
-        _avisar('Si cierras la app, se pierde lo capturado.');
+        _avisar('Si sales de aquí, se pierde lo capturado.');
       }
     }
   }

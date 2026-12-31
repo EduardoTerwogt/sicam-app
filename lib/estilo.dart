@@ -15,7 +15,7 @@ const ambarClaro = Color(0xFFFDF5E6);
 /// Desde este ancho hay lugar para tablas y para el detalle junto a la lista.
 const anchoDeEscritorio = 1000.0;
 
-final _esquinas = RoundedRectangleBorder(
+final esquinas = RoundedRectangleBorder(
   borderRadius: BorderRadius.circular(12),
 );
 
@@ -84,7 +84,7 @@ final estilo = ThemeData(
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(
       minimumSize: const Size(0, 48),
-      shape: _esquinas,
+      shape: esquinas,
       textStyle: _textoBoton,
     ),
   ),
@@ -93,7 +93,7 @@ final estilo = ThemeData(
     style: TextButton.styleFrom(
       minimumSize: const Size(0, 48),
       backgroundColor: grisClaro,
-      shape: _esquinas,
+      shape: esquinas,
       textStyle: _textoBoton,
     ),
   ),
