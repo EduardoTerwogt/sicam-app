@@ -75,7 +75,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     ..showSnackBar(
       SnackBar(
         content: Text(texto),
-        behavior: SnackBarBehavior.floating,
+        behavior: SnackBarBehavior.floating, // Lo pide el ancho.
         width: MediaQuery.sizeOf(context).width >= 600 ? 420 : null,
       ),
     );

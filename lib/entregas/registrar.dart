@@ -121,7 +121,6 @@ class _RegistrarState extends State<Registrar> {
     ..showSnackBar(
       SnackBar(
         content: Text(texto),
-        behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 92),
       ),
     );
@@ -324,10 +323,7 @@ class _RegistrarState extends State<Registrar> {
           CheckboxListTile(
             controlAffinity: ListTileControlAffinity.leading,
             title: Text(p.descripcion),
-            subtitle: Text(
-              p.loPendiente,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            subtitle: Text(p.loPendiente),
             value: marcado,
             onChanged: (si) => _cambiar(
               () => si! ? piezas[p.id] = falta : piezas.remove(p.id),

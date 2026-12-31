@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'entregas/copia.dart';
 import 'entregas/por_enviar.dart';

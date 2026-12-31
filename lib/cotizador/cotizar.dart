@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../barra.dart';
-import '../campo.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../tabla.dart';
@@ -194,7 +193,6 @@ class _CotizarState extends State<Cotizar> {
       ..showSnackBar(
         SnackBar(
           content: Text(texto),
-          behavior: SnackBarBehavior.floating,
           width: _enTabla ? 420 : null,
           // En el celular, arriba de "Siguiente".
           margin: _enTabla ? null : const EdgeInsets.fromLTRB(16, 0, 16, 92),
@@ -1146,41 +1144,6 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
   }
 }
 
-/// El nombre de una sección, con una acción discreta si la lleva.
-class Titulo extends StatelessWidget {
-  const Titulo(
-    this.texto, {
-    super.key,
-    this.accion,
-    this.alTocar,
-    this.obligatorio = false,
-  });
-
-  final String texto;
-  final String? accion;
-  final VoidCallback? alTocar;
-  final bool obligatorio;
-
-  @override
-  Widget build(BuildContext context) {
-    final titulo = Text.rich(
-      TextSpan(text: texto, children: [if (obligatorio) asterisco]),
-      style: Theme.of(context).textTheme.titleMedium,
-    );
-    if (accion == null) return titulo;
-    return Row(
-      children: [
-        Expanded(child: titulo),
-        TextButton(
-          style: botonSinFondo,
-          onPressed: alTocar,
-          child: Text(accion!),
-        ),
-      ],
-    );
-  }
-}
-
 /// Subtotal, descuento, IVA y total.
 class _Sumas extends StatelessWidget {
   const _Sumas(this.cotizacion);
@@ -1272,7 +1235,6 @@ class _Iva extends StatelessWidget {
     ),
     subtitle: Text(
       cotizacion.conIva ? 'Se suma 16%' : 'El PDF dirá “No incluye IVA”',
-      style: Theme.of(context).textTheme.bodySmall,
     ),
     value: cotizacion.conIva,
     onChanged: cotizacion.cambiarIva,

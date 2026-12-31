@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../avance.dart';
-import '../cotizador/cotizar.dart' show Titulo;
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../pdf.dart';
@@ -21,10 +20,7 @@ class Historial extends StatelessWidget {
     copia,
     cuales: (f) => f.entregas.isNotEmpty,
     detalle: (f) => _Detalle(copia, f),
-    vacio: const Padding(
-      padding: EdgeInsets.symmetric(vertical: 44),
-      child: Center(child: Text('Sin entregas')),
-    ),
+    vacio: const Vacio('Sin entregas'),
     conBusqueda: true,
   );
 }
@@ -76,7 +72,7 @@ class _Detalle extends StatelessWidget {
       ),
       null => ListTile(
         title: Text('Entrega $numero', style: negrita),
-        subtitle: Text(detalle, style: Theme.of(context).textTheme.bodySmall),
+        subtitle: Text(detalle),
       ),
     };
   }

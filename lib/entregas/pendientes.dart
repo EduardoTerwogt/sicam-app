@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../cotizador/cotizar.dart' show Titulo;
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../tabla.dart';

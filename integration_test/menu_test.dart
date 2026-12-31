@@ -38,7 +38,7 @@ void main() {
     ]) {
       await tocar(tester, enMenu(modulo));
       seEstaEn(modulo, titulo);
-      await esperar(tester, find.text(contenido));
+      await filaDe(tester, contenido);
       // Nada abierto al entrar.
       expect(find.byTooltip('Cerrar'), findsNothing);
     }

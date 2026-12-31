@@ -161,7 +161,6 @@ class _Repetida extends StatelessWidget {
                   ? 'Sin conexión. Intenta de nuevo.'
                   : 'No se guardó. Intenta de nuevo.',
             ),
-            behavior: SnackBarBehavior.floating,
           ),
         );
     }
@@ -173,10 +172,7 @@ class _Repetida extends StatelessWidget {
     margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     child: ListTile(
       title: Text('${repetida.folio} · Se entregó de más', style: negrita),
-      subtitle: Text(
-        repetida.detalle,
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
+      subtitle: Text(repetida.detalle),
       trailing: TextButton(
         onPressed: () => _atender(context),
         child: const Text('Entendido'),

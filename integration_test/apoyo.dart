@@ -128,6 +128,26 @@ Finder enMenu(String modulo) => find.descendant(
   matching: find.widgetWithText(ListTile, modulo),
 );
 
+/// Un renglón de la tabla de escritorio. Otras pruebas dejan folios: desde arriba, baja hasta él.
+Future<Finder> filaDe(WidgetTester tester, String texto) async {
+  final tabla = find.descendant(
+    of: find.byType(Tabla),
+    matching: find.byType(Scrollable),
+  );
+  await esperar(tester, tabla);
+  await tester.drag(tabla, const Offset(0, 5000));
+  await tester.pumpAndSettle();
+  final fila = find.descendant(of: tabla, matching: find.text(texto));
+  await tester.scrollUntilVisible(fila, 40, scrollable: tabla, maxScrolls: 200);
+  await tester.pumpAndSettle();
+  return fila;
+}
+
+Future<void> tocarFila(WidgetTester tester, String texto) async {
+  await tester.tap(await filaDe(tester, texto));
+  await tester.pumpAndSettle();
+}
+
 /// Entra como vendedor y abre una cotización vacía, aunque otra prueba dejara un borrador.
 Future<void> abrirCotizacion(WidgetTester tester, Size pantalla) async {
   await tester.binding.setSurfaceSize(pantalla);

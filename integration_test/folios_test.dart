@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/generada.dart';
-import 'package:sicam/tabla.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -94,11 +93,11 @@ void main() {
           .width;
       expect(find.byTooltip('Cerrar'), findsNothing);
       final completa = ancho();
-      await tocar(tester, find.text('SIC801'));
+      await tocarFila(tester, 'SIC801');
       await esperar(tester, find.text('FLETE'));
       expect(find.text('Total'), findsOneWidget); // Solo el del detalle.
       expect(ancho(), lessThan(completa / 2));
-      await tocar(tester, find.text('SIC801').first);
+      await tocarFila(tester, 'SIC801');
       expect(find.text('FLETE'), findsNothing);
       expect(ancho(), completa);
 
@@ -113,18 +112,7 @@ void main() {
         ('SIC804', 'PALA CUADRADA'),
         ('SIC805', 'REVOLVEDORA 1 SACO|30 DIAS'),
       ]) {
-        // Desde arriba, baja hasta encontrarlo.
-        final tabla = find.descendant(
-          of: find.byType(Tabla),
-          matching: find.byType(Scrollable),
-        );
-        await tester.drag(tabla, const Offset(0, 5000));
-        await tester.pumpAndSettle();
-        final fila = find.descendant(of: tabla, matching: find.text(folio));
-        await tester.scrollUntilVisible(fila, 40, scrollable: tabla);
-        await tester.pumpAndSettle();
-        await tester.tap(fila);
-        await tester.pump();
+        await tocarFila(tester, folio);
         await esperar(tester, find.text(producto));
         // En la lista y en el detalle, sin tener que subir.
         expect(find.text(folio).hitTestable(), findsNWidgets(2));

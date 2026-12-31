@@ -54,12 +54,16 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   static Folio? _buscar(List<Folio> folios, String? folio) =>
       folios.where((f) => f.folio == folio).firstOrNull;
 
-  /// Todas las palabras, en cualquier orden y con o sin acentos.
-  bool _encontrado(Folio f) {
-    final donde = _sinAcentos('${f.folio} ${f.empresa} ${f.obra ?? ''}');
-    return _sinAcentos(_busca.text.trim())
-        .split(RegExp(r'\s+'))
-        .every(donde.contains);
+  /// Los que tienen todas las palabras, en cualquier orden y con o sin acentos.
+  Iterable<Folio>? _encontrados() {
+    final folios = _copia.folios?.where(widget.cuales);
+    final texto = _busca.text.trim();
+    if (texto.isEmpty) return folios;
+    final palabras = _sinAcentos(texto).split(RegExp(r'\s+'));
+    return folios?.where((f) {
+      final donde = _sinAcentos('${f.folio} ${f.empresa} ${f.obra ?? ''}');
+      return palabras.every(donde.contains);
+    });
   }
 
   static String _sinAcentos(String texto) =>
@@ -72,27 +76,15 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _copia,
     builder: (context, _) {
-      final folios = _copia.folios
-          ?.where((f) => widget.cuales(f) && _encontrado(f))
-          .toList();
+      final folios = _encontrados()?.toList();
       if (folios == null) return SinCopia(_copia);
       final elegido = _buscar(folios, _elegido);
       return ConDetalle(
-        tabla: Column(
-          children: [
-            Expanded(
-              child: enEscritorio(context)
-                  ? _tabla(folios, elegido)
-                  : _enCelular(folios),
-            ),
-            // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
-            SafeArea(
-              top: false,
-              child: Column(
-                children: [PorEnviar(_copia), AvisoDeSenal(_copia)],
-              ),
-            ),
-          ],
+        tabla: ConAvisos(
+          _copia,
+          child: enEscritorio(context)
+              ? _tabla(folios, elegido)
+              : _enCelular(folios),
         ),
         detalle: elegido == null
             ? null
@@ -115,12 +107,8 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     onChanged: (_) => setState(() {}),
   );
 
-  Widget get _nada => _busca.text.trim().isEmpty
-      ? widget.vacio
-      : const Padding(
-          padding: EdgeInsets.symmetric(vertical: 44),
-          child: Center(child: Text('Sin resultados')),
-        );
+  Widget get _nada =>
+      _busca.text.trim().isEmpty ? widget.vacio : const Vacio('Sin resultados');
 
   String? _pie(List<Folio> folios) => folios.length > _tope
       ? 'Solo se muestran $_tope. Busca para encontrar otro.'
@@ -136,9 +124,9 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
           onRefresh: _copia.actualizar,
           child: Tabla(
             columnas: [
-              'Folio',
-              'Empresa y obra',
-              resumen?.columna ?? 'Estatus',
+              columna('Folio', 2, alReducir: true),
+              columna('Empresa y obra', 5),
+              columna(resumen?.columna ?? 'Estatus', 3, alReducir: true),
             ],
             vacio: _nada,
             pie: _pie(folios),
@@ -244,6 +232,25 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
         ),
       ),
     ),
+  );
+}
+
+/// Una lista con sus avisos abajo: al aparecer o quitarse no mueven lo que se va a tocar.
+class ConAvisos extends StatelessWidget {
+  const ConAvisos(this.copia, {super.key, required this.child});
+
+  final Copia copia;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Expanded(child: child),
+      SafeArea(
+        top: false,
+        child: Column(children: [PorEnviar(copia), AvisoDeSenal(copia)]),
+      ),
+    ],
   );
 }
 

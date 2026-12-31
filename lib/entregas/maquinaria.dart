@@ -7,7 +7,6 @@ import '../tabla.dart';
 import 'copia.dart';
 import 'entrega.dart';
 import 'lista.dart';
-import 'por_enviar.dart';
 import 'renta.dart';
 
 /// El equipo entregado en renta, cuándo vence y su estatus. También sin señal.
@@ -36,33 +35,18 @@ class _MaquinariaState extends State<Maquinaria> {
       final rentas = _copia.rentas;
       final elegida = _buscar(_elegida);
       return ConDetalle(
-        tabla: Column(
-          children: [
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _copia.actualizar,
-                child: enEscritorio(context)
-                    ? _tabla(rentas, elegida)
-                    : ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          if (rentas.isEmpty)
-                            const _SinRentas()
-                          else
-                            _tarjetas(rentas),
-                        ],
-                      ),
-              ),
-            ),
-            // Abajo: al aparecer o quitarse no mueve lo que se va a tocar.
-            SafeArea(
-              top: false,
-              child: Column(
-                children: [PorEnviar(_copia), AvisoDeSenal(_copia)],
-              ),
-            ),
-          ],
+        tabla: ConAvisos(
+          _copia,
+          child: RefreshIndicator(
+            onRefresh: _copia.actualizar,
+            child: enEscritorio(context)
+                ? _tabla(rentas, elegida)
+                : ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [rentas.isEmpty ? _sinRentas : _tarjetas(rentas)],
+                  ),
+          ),
         ),
         detalle: elegida == null
             ? null
@@ -76,9 +60,14 @@ class _MaquinariaState extends State<Maquinaria> {
     alignment: Alignment.topCenter,
     child: TarjetaConCabecera(
       child: Tabla(
-        columnas: const ['Equipo', 'Empresa y obra', 'Vence', 'Estatus'],
+        columnas: [
+          columna('Equipo', 4, alReducir: true),
+          columna('Empresa y obra', 5),
+          columna('Vence', 3, alReducir: true),
+          columna('Estatus', 3),
+        ],
         deProductos: true,
-        vacio: const _SinRentas(),
+        vacio: _sinRentas,
         elegida: elegida?.partida,
         alTocar: (partida) => setState(
           () => _elegida = partida == elegida?.partida ? null : partida,
@@ -99,36 +88,26 @@ class _MaquinariaState extends State<Maquinaria> {
     ),
   );
 
-  Widget _tarjetas(List<Renta> rentas) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        ...ListTile.divideTiles(
-          color: linea,
-          tiles: [
-            for (final r in rentas)
-              ListTile(
-                title: Text(r.equipo),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 6,
-                  children: [
-                    Text('${r.empresa} · ${r.folio}'),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [_Restan(r), Etiqueta(r.estatus)],
-                    ),
-                  ],
-                ),
-                trailing: const Icon(Icons.chevron_right, color: acento),
-                onTap: () => _abrir(r.partida),
-              ),
+  Widget _tarjetas(List<Renta> rentas) => Renglones([
+    for (final r in rentas)
+      ListTile(
+        title: Text(r.equipo),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            Text('${r.empresa} · ${r.folio}'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [_Restan(r), Etiqueta(r.estatus)],
+            ),
           ],
         ),
-      ],
-    ),
-  );
+        trailing: const Icon(Icons.chevron_right, color: acento),
+        onTap: () => _abrir(r.partida),
+      ),
+  ]);
 
   /// Sigue al día mientras está abierta.
   void _abrir(String partida) => Navigator.push(
@@ -144,7 +123,7 @@ class _MaquinariaState extends State<Maquinaria> {
               renta,
               alGuardar: () => Navigator.pop(context),
             ),
-            null => const _SinRentas(),
+            null => _sinRentas,
           },
         ),
       ),
@@ -152,15 +131,7 @@ class _MaquinariaState extends State<Maquinaria> {
   );
 }
 
-class _SinRentas extends StatelessWidget {
-  const _SinRentas();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 44),
-    child: Center(child: Text('Sin equipo en renta')),
-  );
-}
+const _sinRentas = Vacio('Sin equipo en renta');
 
 /// Los días que quedan. En rojo si ya venció y en amarillo si faltan 3 o menos.
 class _Restan extends StatelessWidget {
@@ -223,9 +194,7 @@ class _DetalleState extends State<_Detalle> {
     }
     avisos
       ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text(aviso), behavior: SnackBarBehavior.floating),
-      );
+      ..showSnackBar(SnackBar(content: Text(aviso)));
     if (mounted) setState(() => _guardando = false);
   }
 

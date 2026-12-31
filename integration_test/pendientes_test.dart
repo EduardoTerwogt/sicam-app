@@ -87,13 +87,13 @@ void main() {
     await entrar(tester, 'vendedor');
     await esperar(tester, enMenu('Pendientes'));
     await tocar(tester, enMenu('Pendientes'));
-    await esperar(tester, find.text('SIC801'));
+    await filaDe(tester, 'SIC801');
     expect(find.text('ING. PRUEBA'), findsNothing);
-    await tocar(tester, find.text('SIC801'));
+    await tocarFila(tester, 'SIC801');
     // El detalle va junto a la tabla.
     expect(find.text('ING. PRUEBA'), findsOneWidget);
     expect(find.text('Pendientes: 7'), findsOneWidget);
-    expect(find.textContaining('SIC802'), findsOneWidget);
+    expect(find.text('Empresa y obra'), findsNothing); // La tabla, reducida.
     await tocar(tester, enMenu('Inicio'));
   });
 }

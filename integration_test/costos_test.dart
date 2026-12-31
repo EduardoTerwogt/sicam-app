@@ -118,14 +118,14 @@ void main() {
     await entrar(tester, 'vendedor');
     await esperar(tester, enMenu('Costos'));
     await tocar(tester, enMenu('Costos'));
-    await esperar(tester, find.textContaining('SIC801'));
+    await filaDe(tester, 'SIC801');
     await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
     expect(find.text('Guardar'), findsNothing); // Nada abierto al entrar.
-    await tocar(tester, find.text('SIC801'));
+    await tocarFila(tester, 'SIC801');
     // Se captura ahí mismo, sin salir de la tabla. El flete no tiene piezas.
     expect(find.text('Guardar'), findsOneWidget);
     expect(find.text('Total costo'), findsNothing);
-    await tocar(tester, find.text('SIC805'));
+    await tocarFila(tester, 'SIC805');
     await tocar(tester, find.textContaining('ROTOMARTILLO').first);
     await _escribir(tester, '300', 'RENTAS DE PRUEBA');
     await tocar(tester, find.text('Guardar'));

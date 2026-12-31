@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
 import '../estilo.dart';
+import '../tabla.dart';
 import '../recientes.dart';
 import 'calculos.dart';
 
@@ -190,15 +191,7 @@ class _BuscadorState extends State<Buscador> {
                 style: negrita,
               ),
               const SizedBox(height: 14),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: ListTile.divideTiles(
-                    color: linea,
-                    tiles: _filas.map(_fila),
-                  ).toList(),
-                ),
-              ),
+              Renglones(_filas.map(_fila)),
             ],
             if (alDia)
               for (final (:elegido, :etiqueta) in nuevosDe(

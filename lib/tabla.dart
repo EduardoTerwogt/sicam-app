@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'campo.dart' show asterisco;
 import 'estilo.dart';
 
 /// Una tarjeta con su encabezado: un título, o los filtros de una tabla.
@@ -89,16 +90,19 @@ class ConDetalle extends StatelessWidget {
           builder: (context, espacio) => Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (escritorio || detalle == null)
-                SizedBox(
-                  key: const ValueKey('tabla'),
-                  width: detalle == null
+              // Sin lugar para los dos, la tabla se oculta pero sigue ahí: al cerrar no se vuelve
+              // a pedir.
+              Offstage(
+                offstage: !escritorio && detalle != null,
+                child: SizedBox(
+                  width: detalle == null || !escritorio
                       ? espacio.maxWidth
                       : MediaQuery.sizeOf(context).width >= 1200
                       ? 320
                       : 300,
                   child: tabla,
                 ),
+              ),
               if (detalle != null)
                 Expanded(
                   key: const ValueKey('detalle'),
@@ -169,6 +173,9 @@ class ListaDeDetalle extends StatelessWidget {
   );
 }
 
+/// [ancho] es su parte del renglón; reducida, la tabla solo deja las de [alReducir].
+typedef Columna = ({String nombre, int ancho, bool alReducir, bool derecha});
+
 /// Un renglón de [Tabla]. Reducida, solo quedan título, empresa y estatus.
 typedef FilaDeTabla = ({
   String clave,
@@ -182,6 +189,13 @@ typedef FilaDeTabla = ({
   Widget? ultimo,
 });
 
+Columna columna(
+  String nombre,
+  int ancho, {
+  bool alReducir = false,
+  bool derecha = false,
+}) => (nombre: nombre, ancho: ancho, alReducir: alReducir, derecha: derecha);
+
 class Tabla extends StatelessWidget {
   const Tabla({
     super.key,
@@ -194,15 +208,15 @@ class Tabla extends StatelessWidget {
     this.pie,
   });
 
-  /// Los nombres, en el orden de [FilaDeTabla].
-  final List<String> columnas;
+  /// En el orden de [FilaDeTabla].
+  final List<Columna> columnas;
   final List<FilaDeTabla> filas;
   final ValueChanged<String> alTocar;
 
   /// La que tiene su detalle abierto.
   final String? elegida;
 
-  /// El título es un producto: va sin negritas y con más lugar.
+  /// El título es un producto: va sin negritas.
   final bool deProductos;
 
   /// En lugar de la tabla, si no hay filas.
@@ -226,12 +240,12 @@ class Tabla extends StatelessWidget {
         _renglon(
           alto: 40,
           celdas: [
-            for (final (i, nombre) in columnas.indexed)
-              if (!_reducida || i == 0 || nombre == _columnaDeEstatus)
+            for (final c in columnas)
+              if (!_reducida || c.alReducir)
                 Text(
-                  nombre,
+                  c.nombre,
                   style: chica,
-                  textAlign: nombre == 'Total' ? TextAlign.right : null,
+                  textAlign: c.derecha ? TextAlign.right : null,
                 ),
           ],
         ),
@@ -251,10 +265,6 @@ class Tabla extends StatelessWidget {
       ],
     );
   }
-
-  /// La que sigue a la empresa.
-  String get _columnaDeEstatus =>
-      columnas[columnas.indexOf('Empresa y obra') + 1];
 
   Widget _fila(BuildContext context, FilaDeTabla fila) {
     final chica = Theme.of(context).textTheme.bodySmall;
@@ -310,20 +320,10 @@ class Tabla extends StatelessWidget {
           spacing: 16,
           children: [
             for (final (i, celda) in celdas.indexed)
-              Expanded(flex: _ancho(i), child: celda),
+              Expanded(flex: _reducida ? 1 : columnas[i].ancho, child: celda),
           ],
         ),
       );
-
-  int _ancho(int i) {
-    if (_reducida) return 1;
-    return switch (columnas[i]) {
-      _ when i == 0 => deProductos ? 4 : 2,
-      'Empresa y obra' => 5,
-      _ when columnas[i] == _columnaDeEstatus => 3,
-      _ => deProductos ? 3 : 2,
-    };
-  }
 }
 
 /// Reparte [children] en columnas iguales de al menos [minimo], las que quepan.
@@ -493,6 +493,37 @@ class Total extends StatelessWidget {
   );
 }
 
+/// Una tarjeta con renglones separados por una línea.
+class Renglones extends StatelessWidget {
+  const Renglones(this.renglones, {super.key});
+
+  final Iterable<Widget> renglones;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: ListTile.divideTiles(color: linea, tiles: renglones).toList(),
+    ),
+  );
+}
+
+/// Lo que se ve en una lista sin nada.
+class Vacio extends StatelessWidget {
+  const Vacio(this.texto, {super.key});
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 44),
+    child: Center(
+      heightFactor: 1,
+      child: Text(texto, style: const TextStyle(color: textoSuave)),
+    ),
+  );
+}
+
 /// Una lista con su título, donde cada renglón se abre.
 class SeccionDeDetalle extends StatelessWidget {
   const SeccionDeDetalle(this.titulo, this.renglones, {super.key});
@@ -627,6 +658,41 @@ class Segmentos<T> extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// El nombre de una sección, con una acción discreta si la lleva.
+class Titulo extends StatelessWidget {
+  const Titulo(
+    this.texto, {
+    super.key,
+    this.accion,
+    this.alTocar,
+    this.obligatorio = false,
+  });
+
+  final String texto;
+  final String? accion;
+  final VoidCallback? alTocar;
+  final bool obligatorio;
+
+  @override
+  Widget build(BuildContext context) {
+    final titulo = Text.rich(
+      TextSpan(text: texto, children: [if (obligatorio) asterisco]),
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (accion == null) return titulo;
+    return Row(
+      children: [
+        Expanded(child: titulo),
+        TextButton(
+          style: botonSinFondo,
+          onPressed: alTocar,
+          child: Text(accion!),
+        ),
+      ],
     );
   }
 }

@@ -59,7 +59,7 @@ final estiloDeEscritorio = _estilo(
   curva: 9,
   curvaDeTarjeta: 12,
   barra: 64,
-  titulo: 24,
+  tituloGrande: true,
   margen: 20,
 );
 
@@ -70,7 +70,7 @@ final estiloDeCelular = _estilo(
   curva: 12,
   curvaDeTarjeta: 14,
   barra: 60,
-  titulo: 18,
+  tituloGrande: false,
   margen: 16,
 );
 
@@ -81,7 +81,7 @@ ThemeData _estilo({
   required double curva,
   required double curvaDeTarjeta,
   required double barra,
-  required double titulo,
+  required bool tituloGrande,
   required double margen,
 }) {
   TextStyle de(double tamano, double alto, {bool fuerte = false}) => TextStyle(
@@ -132,7 +132,7 @@ ThemeData _estilo({
       centerTitle: false,
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: titulo == 24 ? grande : media,
+      titleTextStyle: tituloGrande ? grande : media,
       shape: const Border(bottom: BorderSide(color: linea)),
     ),
     cardTheme: CardThemeData(
@@ -190,6 +190,7 @@ ThemeData _estilo({
       ),
     ),
     snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
       backgroundColor: texto,
       actionTextColor: const Color(0xFF7FE0F0),
       contentTextStyle: normal.copyWith(color: Colors.white),

@@ -35,20 +35,7 @@ class Costos extends StatelessWidget {
       },
     ),
     detalle: (f) => _Detalle(copia, f),
-    vacio: const _SinPendientes(),
-  );
-}
-
-class _SinPendientes extends StatelessWidget {
-  const _SinPendientes();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 44),
-    child: Center(
-      heightFactor: 1,
-      child: Text('Sin pendientes', style: negrita),
-    ),
+    vacio: const Vacio('Sin pendientes'),
   );
 }
 
@@ -243,9 +230,7 @@ class _CapturaState extends State<_Captura> {
 
   void _avisar(String texto) => ScaffoldMessenger.of(context)
     ..clearSnackBars()
-    ..showSnackBar(
-      SnackBar(content: Text(texto), behavior: SnackBarBehavior.floating),
-    );
+    ..showSnackBar(SnackBar(content: Text(texto)));
 
   Future<void> _guardar() async {
     if (_guardando) return;
@@ -294,7 +279,6 @@ class _CapturaState extends State<_Captura> {
       ..showSnackBar(
         SnackBar(
           content: Text(aviso),
-          behavior: SnackBarBehavior.floating,
           persist: false,
           action: SnackBarAction(
             label: 'Corregir',

@@ -113,7 +113,6 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
         ..showSnackBar(
           const SnackBar(
             content: Text('Sin conexión. Es lo último que se vio.'),
-            behavior: SnackBarBehavior.floating,
           ),
         );
       return visto;
@@ -231,6 +230,10 @@ class _FoliosState extends State<Folios> {
   final _busca = TextEditingController();
   Timer? _pausa;
   String _texto = '';
+
+  /// La misma en la tabla y en el celular: al cambiar el ancho no se vuelve a pedir. Con otra
+  /// búsqueda es otra lista: lo que llegue tarde de la anterior no se usa.
+  GlobalKey _lista = GlobalKey();
   Filtro _filtro = .todos;
   late String? _elegido = widget.abierto;
 
@@ -253,6 +256,7 @@ class _FoliosState extends State<Folios> {
   void _buscar(VoidCallback cambio) => setState(() {
     cambio();
     _elegido = null;
+    _lista = GlobalKey();
   });
 
   @override
@@ -293,9 +297,8 @@ class _FoliosState extends State<Folios> {
     alElegir: (filtro) => _buscar(() => _filtro = filtro),
   );
 
-  // Con otra búsqueda es otra lista: lo que llegue tarde de la anterior no se usa.
   Widget _traer(Widget Function(List<Fila>) mostrar) => _Traer(
-    key: ValueKey((_texto, _filtro)),
+    key: _lista,
     clave: _claveDe(_texto, _filtro),
     pedir: () => buscarFolios(_texto, filtro: _filtro),
     mostrar: mostrar,
@@ -378,18 +381,6 @@ class _Desplazable extends StatelessWidget {
 
 const _soloCien = 'Solo se muestran $_tope. Busca para encontrar otro.';
 
-class _SinFolios extends StatelessWidget {
-  const _SinFolios();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.all(24),
-    child: Center(
-      child: Text('Sin folios', style: TextStyle(color: textoSuave)),
-    ),
-  );
-}
-
 List<Widget> _estatus(Fila fila) => [
   Etiqueta(fila['estatus'] as String),
   if (fila['falta_precio'] as bool) const Etiqueta('Falta precio'),
@@ -400,8 +391,14 @@ Widget _tabla(
   required ValueChanged<String> alAbrir,
   String? elegido,
 }) => Tabla(
-  columnas: const ['Folio', 'Fecha', 'Empresa y obra', 'Estatus', 'Total'],
-  vacio: const _SinFolios(),
+  columnas: [
+    columna('Folio', 2, alReducir: true),
+    columna('Fecha', 2),
+    columna('Empresa y obra', 5),
+    columna('Estatus', 3, alReducir: true),
+    columna('Total', 2, derecha: true),
+  ],
+  vacio: const Vacio('Sin folios'),
   elegida: elegido,
   alTocar: alAbrir,
   pie: filas.length == _tope ? _soloCien : null,
@@ -432,21 +429,11 @@ class _Lista extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => filas.isEmpty
-      ? const _SinFolios()
+      ? const Vacio('Sin folios')
       : Column(
           spacing: 12,
           children: [
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  ...ListTile.divideTiles(
-                    color: linea,
-                    tiles: [for (final fila in filas) _tarjeta(context, fila)],
-                  ),
-                ],
-              ),
-            ),
+            Renglones([for (final fila in filas) _tarjeta(context, fila)]),
             if (filas.length == _tope)
               Text(_soloCien, style: Theme.of(context).textTheme.bodySmall),
           ],
@@ -606,10 +593,7 @@ class Detalle extends StatelessWidget {
               for (final version in versiones)
                 ListTile(
                   title: Text('Versión ${version['numero']}', style: negrita),
-                  subtitle: Text(
-                    version['fecha'] as String,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+                  subtitle: Text(version['fecha'] as String),
                   trailing: version['vigente'] as bool
                       ? const Etiqueta('En uso')
                       : null,
@@ -624,10 +608,7 @@ class Detalle extends StatelessWidget {
                 for (final (i, entrega) in entregas.indexed)
                   ListTile(
                     title: Text('Entrega ${i + 1}', style: negrita),
-                    subtitle: Text(
-                      _resumen(entrega),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    subtitle: Text(_resumen(entrega)),
                     onTap: () =>
                         abrir('$folio · Entrega ${i + 1}', _Entrega(entrega)),
                   ),
@@ -728,7 +709,7 @@ class Detalle extends StatelessWidget {
           contentPadding: margenConBoton(context),
           leading: const Icon(Icons.description_outlined, color: textoSuave),
           title: Text('$folio Final.pdf', style: negrita),
-          subtitle: Text(estado, style: Theme.of(context).textTheme.bodySmall),
+          subtitle: Text(estado),
           trailing: IconButton(
             tooltip: 'Actualizar',
             icon: const Icon(Icons.refresh),

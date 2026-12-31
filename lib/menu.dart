@@ -12,13 +12,7 @@ import 'entregas/secciones.dart';
 import 'estilo.dart';
 
 /// Una pantalla que se abre desde Inicio o desde el menú de escritorio.
-typedef Modulo = ({
-  String nombre,
-  String titulo,
-  IconData icono,
-  Color color,
-  Widget Function(Copia) abrir,
-});
+typedef Modulo = Seccion;
 
 final Modulo cotizacionNueva = (
   nombre: 'Nueva cotización',

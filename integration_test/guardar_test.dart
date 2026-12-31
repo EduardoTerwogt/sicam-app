@@ -45,7 +45,7 @@ void main() {
       await esperar(tester, campo('Empresa'));
       await tester.pumpAndSettle();
       expect(find.text('TALLER MODELO'), findsNothing);
-      await tester.pageBack();
+      await tocar(tester, enMenu('Inicio'));
       await esperar(tester, find.text('Últimos folios'));
     },
   );
