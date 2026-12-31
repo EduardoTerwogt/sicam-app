@@ -125,6 +125,15 @@ Future<void> esperar(WidgetTester tester, Finder buscado) async {
   expect(buscado, findsOneWidget);
 }
 
+/// Espera a que ya no esté.
+Future<void> esperarQueSeVaya(WidgetTester tester, Finder buscado) async {
+  final limite = DateTime.now().add(const Duration(seconds: 25));
+  while (buscado.evaluate().isNotEmpty && DateTime.now().isBefore(limite)) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(buscado, findsNothing);
+}
+
 Future<String> _captura(WidgetTester tester) async {
   await tester.pump();
   final pantalla = tester.binding.renderViews.first;

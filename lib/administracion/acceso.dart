@@ -63,10 +63,12 @@ class Acceso extends StatefulWidget {
 }
 
 class _AccesoState extends State<Acceso> {
+  final _equipo = SharedPreferencesGotrueAsyncStorage();
   final _formulario = GlobalKey<FormState>();
   final _usuario = TextEditingController();
   final _contrasena = TextEditingController();
   StreamSubscription<AuthState>? _cambios;
+  Timer? _otraVez;
   bool _cargando = false;
   String? _permiso;
   String? _aviso;
@@ -82,19 +84,19 @@ class _AccesoState extends State<Acceso> {
   @override
   void dispose() {
     _cambios?.cancel();
+    _otraVez?.cancel();
     _usuario.dispose();
     _contrasena.dispose();
     super.dispose();
   }
 
-  // ponytail: sin señal no abre; guardar el permiso en el celular llega con #18.
   Future<void> _reanudar() => _intentar(() async {
     await widget.conectar();
     _cambios ??= _sesion.onAuthStateChange.listen(
       _alCambiar,
       onError: (_) {}, // Sin señal, la sesión se renueva después.
     );
-  });
+  }, conLoGuardado: true);
 
   Future<void> _entrar() async {
     if (_cargando || !_formulario.currentState!.validate()) return;
@@ -112,18 +114,59 @@ class _AccesoState extends State<Acceso> {
     });
   }
 
-  Future<void> _intentar(Future<void> Function() paso) async {
+  String get _clavePermiso => 'permiso-${_sesion.currentUser?.id}';
+
+  /// Lo que dice la base; se guarda en el equipo para abrir sin señal.
+  Future<String?> _pedirPermiso() async {
+    final clave = _clavePermiso;
+    final permiso = await Supabase.instance.client
+        .rpc<String?>('permiso')
+        .timeout(_espera);
+    if (permiso != null) await _equipo.setItem(key: clave, value: permiso);
+    return permiso;
+  }
+
+  /// La app ya abrió con el permiso guardado: revisa que siga igual, sin hacer esperar.
+  Future<void> _confirmar() async {
+    final clave = _clavePermiso;
+    final String? permiso;
+    try {
+      permiso = await _pedirPermiso();
+    } catch (error, pila) {
+      debugPrint('Confirmar permiso: $error\n$pila');
+      // Hasta que la base conteste.
+      _otraVez?.cancel();
+      if (mounted && _permiso != null) {
+        _otraVez = Timer(const Duration(seconds: 30), _confirmar);
+      }
+      return;
+    }
+    // Quizá ya salió, o entró alguien más.
+    if (!mounted || _permiso == null || clave != _clavePermiso) return;
+    if (permiso != null) {
+      _ponerPermiso(permiso);
+    } else {
+      _aviso = 'Usuario desactivado';
+      await salir();
+    }
+  }
+
+  Future<void> _intentar(
+    Future<void> Function() paso, {
+    bool conLoGuardado = false,
+  }) async {
     setState(() {
       _cargando = true;
       _aviso = null;
     });
     String? permiso;
+    var abrioConLoGuardado = false;
     try {
       await paso().timeout(_espera);
       if (_sesion.currentSession != null) {
-        permiso = await Supabase.instance.client
-            .rpc<String?>('permiso')
-            .timeout(_espera);
+        if (conLoGuardado) permiso = await _equipo.getItem(key: _clavePermiso);
+        abrioConLoGuardado = permiso != null;
+        permiso ??= await _pedirPermiso();
         if (permiso == null) {
           _aviso = 'Usuario desactivado';
           await salir();
@@ -138,25 +181,37 @@ class _AccesoState extends State<Acceso> {
       TextInput.finishAutofillContext(); // Ofrece guardar la contraseña antes de limpiarla.
       _contrasena.clear();
     }
-    setState(() {
-      _cargando = false;
-      _permiso = permiso;
-    });
+    _cargando = false;
+    _ponerPermiso(permiso);
+    if (abrioConLoGuardado) await _confirmar();
+  }
+
+  /// Si cambia, cierra lo que se haya abierto con el anterior.
+  void _ponerPermiso(String? permiso) {
+    _otraVez?.cancel();
+    if (permiso != _permiso) {
+      Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);
+    }
+    setState(() => _permiso = permiso);
   }
 
   void _alCambiar(AuthState cambio) {
     if (!mounted) return;
     // Con mala señal, la entrada puede llegar cuando ya se avisó "Sin conexión".
-    if (cambio.event == AuthChangeEvent.signedIn && !_cargando) {
+    if (cambio.event == AuthChangeEvent.signedIn &&
+        !_cargando &&
+        _permiso == null) {
       _intentar(() async {});
     }
+    // Cada hora.
+    if (cambio.event == AuthChangeEvent.tokenRefreshed && _permiso != null) {
+      _confirmar();
+    }
     if (cambio.event != AuthChangeEvent.signedOut) return;
-    setState(() {
-      _permiso = null;
-      if (cambio.signOutReason != SignOutReason.userInitiated) {
-        _aviso = 'Tu sesión terminó. Entra de nuevo.';
-      }
-    });
+    if (cambio.signOutReason != SignOutReason.userInitiated) {
+      _aviso = 'Tu sesión terminó. Entra de nuevo.';
+    }
+    _ponerPermiso(null);
   }
 
   @override
