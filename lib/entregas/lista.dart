@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../estilo.dart';
 import '../etiqueta.dart';
+import 'comprobante.dart' show rutaDeEntrega;
 import 'copia.dart';
+import 'entrega.dart' show dosCifras;
 import 'por_enviar.dart';
 
 /// Los folios guardados en el equipo que cumplen [cuales], también sin señal. Al tocar uno se
@@ -30,6 +32,9 @@ class ListaDeFolios extends StatefulWidget {
 }
 
 class _ListaDeFoliosState extends State<ListaDeFolios> {
+  /// Solo donde se puede buscar lo demás.
+  int get _tope => widget.conBusqueda ? 100 : widget.copia.folios!.length;
+
   String? _elegido;
   String _busca = '';
 
@@ -119,7 +124,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
         ...ListTile.divideTiles(
           color: linea,
           tiles: [
-            for (final f in folios)
+            for (final f in folios.take(_tope))
               ListTile(
                 title: Text(
                   '${f.folio} · ${f.empresa}',
@@ -149,6 +154,14 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
               ),
           ],
         ),
+        if (folios.length > _tope)
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              'Solo se muestran $_tope. Busca para encontrar otro.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
       ],
     ),
   );
@@ -157,6 +170,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   void _abrir(Folio folio) => Navigator.push(
     context,
     MaterialPageRoute<void>(
+      settings: rutaDeEntrega,
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(folio.folio)),
         body: ListenableBuilder(
@@ -173,7 +187,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   );
 }
 
-/// Mientras no hay nada guardado en el equipo.
+/// Todavía no hay nada guardado en el equipo.
 class SinCopia extends StatelessWidget {
   const SinCopia(this.copia, {super.key});
 
@@ -229,9 +243,8 @@ class AvisoDeSenal extends StatelessWidget {
 }
 
 String _hora(DateTime cuando) {
-  String dos(int n) => '$n'.padLeft(2, '0');
-  final hora = '${dos(cuando.hour)}:${dos(cuando.minute)}';
+  final hora = '${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';
   return DateUtils.isSameDay(cuando, DateTime.now())
       ? hora
-      : '${dos(cuando.day)}/${dos(cuando.month)} $hora';
+      : '${dosCifras(cuando.day)}/${dosCifras(cuando.month)} $hora';
 }

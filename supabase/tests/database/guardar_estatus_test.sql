@@ -32,6 +32,10 @@ select is(pg_temp.vigente(), 'Renovación', 'CIE-3: uno anterior que llega tarde
 select pg_temp.guardar('adelantado', jsonb_build_object('estatus', 'En obra', 'fecha', now() + interval '1 day'));
 select is((select max(registrado_en) from maquinaria_estatus), now(), 'CIE-3: una hora adelantada queda en la de ahora');
 
+select is((select (p ->> 'estatus_en')::timestamptz from jsonb_array_elements(datos_sin_senal() -> 'folios') f,
+    jsonb_array_elements(f -> 'partidas') p where p ->> 'id' = md5('SIC805rotomartillo')::uuid::text), now(),
+  'CIE-3: el celular recibe desde cuándo vale');
+
 select throws_ok(format('select pg_temp.guardar(''malo'', %L)', cambio), 'P0001', mensaje, 'CIE-3: ' || mensaje)
   from (values ('{"estatus": "Perdida"}'::jsonb, 'Falta el estatus'), ('{"estatus": null}', 'Falta el estatus'),
     ('{"fecha": null}', 'Falta la fecha'),

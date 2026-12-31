@@ -80,6 +80,9 @@ class Entrega {
   /// Dos obligatorias y una opcional.
   final List<Uint8List?> fotos = [null, null, null];
 
+  /// El PDF para quien recibe. Nulo si no se pudo crear: la entrega se guarda igual.
+  Uint8List? comprobante;
+
   /// La foto que se fue a tomar. Si Android cierra la app mientras tanto, aquí va al volver.
   int? tomando;
 
@@ -164,15 +167,20 @@ class Entrega {
   }
 }
 
-/// Todo lo que se manda de una entrega: la firma, las fotos y lo escrito.
+/// Todo lo que se manda de una entrega: la firma, las fotos, el comprobante y lo escrito.
 Future<Envio> prepararEnvio(String folio, Entrega entrega) async {
   final evidencia = {
     'firma': await entrega.imagenDeFirma(),
     for (final (i, foto) in entrega.fotos.indexed) 'foto${i + 1}': ?foto,
+    'comprobante': ?entrega.comprobante,
   };
   final archivos = {
     for (final MapEntry(key: parte, value: contenido) in evidencia.entries)
-      '$parte-${md5.convert(contenido)}.${parte == 'firma' ? 'png' : 'jpg'}':
+      '$parte-${md5.convert(contenido)}.${switch (parte) {
+            'firma' => 'png',
+            'comprobante' => 'pdf',
+            _ => 'jpg',
+          }}':
           contenido,
   };
   return Envio(
@@ -189,7 +197,7 @@ Future<Envio> prepararEnvio(String folio, Entrega entrega) async {
     },
     archivos: {
       for (final MapEntry(key: nombre, value: contenido) in archivos.entries)
-        '$folio/entrega-${entrega.clave}/$nombre': contenido,
+        rutaDeArchivo(folio, entrega.clave, nombre): contenido,
     },
   );
 }
@@ -209,12 +217,12 @@ const _meses = [
   'dic',
 ];
 
-String _dos(int n) => '$n'.padLeft(2, '0');
+String dosCifras(int n) => '$n'.padLeft(2, '0');
 
 /// 18-ene-27.
 String fecha(DateTime dia) =>
-    '${_dos(dia.day)}-${_meses[dia.month - 1]}-${_dos(dia.year % 100)}';
+    '${dosCifras(dia.day)}-${_meses[dia.month - 1]}-${dosCifras(dia.year % 100)}';
 
 /// 18-ene-27, 10:30.
 String fechaYHora(DateTime cuando) =>
-    '${fecha(cuando)}, ${_dos(cuando.hour)}:${_dos(cuando.minute)}';
+    '${fecha(cuando)}, ${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';

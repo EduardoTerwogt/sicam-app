@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'copia.dart';
+import 'historial.dart';
 import 'maquinaria.dart';
 import 'pendientes.dart';
 
@@ -19,6 +20,12 @@ const List<Seccion> secciones = [
     titulo: 'Entregas pendientes',
     icono: Icons.local_shipping_outlined,
     abrir: Pendientes.new,
+  ),
+  (
+    nombre: 'Historial',
+    titulo: 'Historial de entregas',
+    icono: Icons.format_list_bulleted,
+    abrir: Historial.new,
   ),
   (
     nombre: 'Maquinaria',

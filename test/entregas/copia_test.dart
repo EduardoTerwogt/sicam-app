@@ -579,6 +579,63 @@ void main() {
       });
     });
 
+    test(
+      'ENT-6: el comprobante sigue en el celular después de enviarlo',
+      () async {
+        final copia = await abrirCon();
+        hayRed = false;
+        final pdf = Uint8List.fromList([1, 2, 3]);
+        const ruta = 'SIC802/entrega-a/comprobante-x.pdf';
+        await copia.encolar(
+          Envio(
+            clave: 'a',
+            funcion: 'guardar_entrega',
+            datos: {
+              'folio': 'SIC802',
+              'fecha': '2026-12-30T16:00:00Z',
+              'recibe': 'SR. X',
+              'partidas': [
+                {'id': 'pala', 'cantidad': 3},
+              ],
+              'archivos': ['firma-x.png', 'comprobante-x.pdf'],
+            },
+            archivos: {'SIC802/entrega-a/firma-x.png': Uint8List(1), ruta: pdf},
+          ),
+        );
+        final folio = copia.folios!.first;
+        expect(folio.entregas.single.recibe, 'SR. X');
+        expect(folio.entregas.single.comprobante, ruta);
+        expect(folio.partidas.first.entregado, 3);
+        expect(folio.partidas.first.estatus, 'En parte');
+
+        await pumpEventQueue(); // Lo intenta sin señal.
+
+        hayRed = true;
+        await copia.enviar();
+        expect(llegaron, contains('a'));
+        hayRed = false;
+        expect(await copia.comprobante(ruta), pdf);
+      },
+    );
+
+    test('ENT-6: el de otro celular se descarga una vez', () async {
+      var descargas = 0;
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (_) async => _datos('SIC802'),
+        descargar: (_) async {
+          if (descargas++ > 0) throw const SocketException('');
+          return Uint8List.fromList([7]);
+        },
+      );
+      addTearDown(copia.dispose);
+      expect(await copia.comprobante('b'), [7]);
+      expect(await copia.comprobante('b'), [7]);
+      expect(descargas, 1);
+      await expectLater(copia.comprobante('c'), throwsA(anything));
+    });
+
     test('ENT-7: dice qué se entregó de más', () async {
       servidor = () => _datos('SIC802')
         ..['avisos'] = [
