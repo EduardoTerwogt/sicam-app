@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
 import '../cotizador/campos.dart';
+import '../archivos.dart';
 import 'envio.dart';
 
 /// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
@@ -31,7 +32,7 @@ class BaseLocal extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -54,6 +55,11 @@ class BaseLocal extends GeneratedDatabase {
     await customStatement(
       'create table if not exists envios (lugar integer primary key autoincrement, '
       'clave text not null unique, de text not null, funcion text not null, datos text not null)',
+    );
+    // Se quedan aquí para compartirlos otra vez sin señal.
+    // ponytail: no se borran; son pocos y de menos de 1 MB. Quitar los viejos si llegan a pesar.
+    await customStatement(
+      'create table if not exists comprobantes (ruta text primary key, pdf blob not null)',
     );
   }
 
@@ -107,9 +113,21 @@ class BaseLocal extends GeneratedDatabase {
         for (final MapEntry(key: ruta, value: contenido)
             in envio.archivos.entries) {
           await guardarBorrador(envio.clave, ruta, contenido);
+          if (esComprobante(ruta)) await guardarComprobante(ruta, contenido);
         }
         if (borrador != null) await quitarBorrador(borrador);
       });
+
+  Future<void> guardarComprobante(String ruta, Uint8List pdf) =>
+      customStatement('insert or replace into comprobantes values (?, ?)', [
+        ruta,
+        pdf,
+      ]);
+
+  Future<Uint8List?> leerComprobante(String ruta) async => (await customSelect(
+    'select pdf from comprobantes where ruta = ?',
+    variables: [Variable(ruta)],
+  ).getSingleOrNull())?.read<Uint8List>('pdf');
 
   /// Cada uno con quien lo hizo.
   Future<List<(String, Envio)>> leerEnvios() async => [
@@ -156,19 +174,44 @@ class Partida {
   Partida(Map<String, dynamic> datos)
     : id = datos['id'] as String,
       descripcion = datos['descripcion'] as String,
+      pedido = datos['pedido'] as num?,
+      entregado = datos['entregado'] as num? ?? 0,
+      cancelado = datos['cancelado'] as num? ?? 0,
       falta = datos['falta'] as num?,
+      conEntrega = datos['con_entrega'] as bool? ?? false,
       pendiente = datos['pendiente'] as bool;
 
   final String id;
   final String descripcion;
 
-  /// Nulo si se pidió sin cantidad.
+  /// Nulo si se pidió sin cantidad, igual que [falta].
+  final num? pedido;
+  final num entregado;
+  final num cancelado;
   final num? falta;
+  final bool conEntrega;
   final bool pendiente;
+
+  /// Igual que en `consultar_folio`.
+  String get estatus => pendiente
+      ? (conEntrega ? 'En parte' : 'Pendiente')
+      : (conEntrega ? 'Entregado' : 'Cancelado');
 
   String get loPendiente => falta == null
       ? 'Pendiente'
       : 'Pendientes: ${escribirNumero(falta!.toDouble())}';
+}
+
+/// Una entrega ya registrada, con la ruta de su comprobante si lo tiene.
+class EntregaHecha {
+  EntregaHecha(Map<String, dynamic> datos)
+    : fecha = DateTime.tryParse(datos['fecha'] as String? ?? '')?.toLocal(),
+      recibe = datos['recibe'] as String?,
+      comprobante = datos['comprobante'] as String?;
+
+  final DateTime? fecha;
+  final String? recibe;
+  final String? comprobante;
 }
 
 class Folio {
@@ -184,7 +227,10 @@ class Folio {
         for (final p in datos['partidas'] as List)
           Partida(p as Map<String, dynamic>),
       ],
-      entregas = (datos['entregas'] as List).length;
+      entregas = [
+        for (final e in datos['entregas'] as List)
+          EntregaHecha(e as Map<String, dynamic>),
+      ];
 
   final String id;
   final String folio;
@@ -195,8 +241,8 @@ class Folio {
   final String? telefono;
   final List<Partida> partidas;
 
-  /// Cuántas lleva.
-  final int entregas;
+  /// De la primera a la última.
+  final List<EntregaHecha> entregas;
 
   List<Partida> get pendientes => partidas.where((p) => p.pendiente).toList();
 }
@@ -220,6 +266,7 @@ class Copia extends ChangeNotifier {
     this.pedir = _pedirAlServidor,
     this.subir = subirArchivo,
     this.registrar = registrarEnvio,
+    this.descargar = descargarArchivo,
   }) : base = base ?? baseLocal {
     _vida = AppLifecycleListener(onShow: _volver, onHide: _pausar);
     _abrir();
@@ -237,6 +284,7 @@ class Copia extends ChangeNotifier {
   final Future<Map<String, dynamic>?> Function(String? huella) pedir;
   final Future<void> Function(String ruta, Uint8List contenido) subir;
   final Future<void> Function(Envio) registrar;
+  final Future<Uint8List> Function(String ruta) descargar;
   late final AppLifecycleListener _vida;
   Timer? _siguiente;
   Timer? _siguienteEnvio;
@@ -249,8 +297,11 @@ class Copia extends ChangeNotifier {
   /// Lo que se está mostrando.
   Map<String, dynamic>? _datos;
 
-  /// Las entregas que quizá no vengan en lo que manda el servidor, por su clave.
-  final Map<String, Map<String, dynamic>> _recientes = {};
+  /// Lo que quizá no venga en lo que manda el servidor, por su clave y en orden.
+  final Map<String, Envio> _recientes = {};
+
+  /// De [_recientes], los que ya llegaron: lo que se pida después los trae.
+  final Set<String> _llegaron = {};
 
   /// Lo que falta enviar, en orden.
   List<Envio> porEnviar = [];
@@ -324,8 +375,13 @@ class Copia extends ChangeNotifier {
       falla = 'No se pudo leer lo guardado en este equipo';
       await _leerCola();
       falla = null;
+      final antes = {..._llegaron};
       final datos = await pedir(_huella);
       if (_cerrada) return; // Otra ya guarda lo suyo.
+      _llegaron.removeAll(antes);
+      _recientes.removeWhere(
+        (clave, e) => antes.contains(clave) && e.funcion != 'guardar_entrega',
+      );
       llego = true;
       final ahora = DateTime.now();
       if (datos != null) {
@@ -350,6 +406,19 @@ class Copia extends ChangeNotifier {
     aviso = falla;
     notifyListeners();
     if (!_oculta) _siguiente = Timer(llego ? _siLlega : _siFalla, actualizar);
+  }
+
+  /// El de este celular o, si se hizo en otro, el del servidor, que se guarda para después.
+  Future<Uint8List> comprobante(String ruta) async {
+    if (await base.leerComprobante(ruta) case final guardado?) return guardado;
+    final pdf = await descargar(ruta);
+    try {
+      await base.guardarComprobante(ruta, pdf);
+    } catch (error, pila) {
+      // Se puede ver aunque no quede guardado.
+      debugPrint('Guardar comprobante: $error\n$pila');
+    }
+    return pdf;
   }
 
   /// Guarda [envio] en el celular y lo manda en cuanto se pueda. Si falla, no quedó guardado.
@@ -389,6 +458,7 @@ class Copia extends ChangeNotifier {
       try {
         if (!await _enviar(envio)) break;
         porEnviar.removeAt(i);
+        _llegaron.add(envio.clave);
         llegaron = true;
       } catch (error, pila) {
         debugPrint('Enviar ${envio.funcion}: $error\n$pila');
@@ -433,19 +503,26 @@ class Copia extends ChangeNotifier {
     return true;
   }
 
-  void _recordar(Envio envio) {
-    if (envio.funcion == 'guardar_entrega') {
-      _recientes[envio.clave] = envio.datos;
-    }
-  }
+  /// Sin los archivos, que ocupan memoria.
+  void _recordar(Envio envio) => _recientes[envio.clave] = Envio(
+    clave: envio.clave,
+    funcion: envio.funcion,
+    datos: envio.datos,
+  );
 
   /// Agrega las [_recientes] a [datos] como las mandaría `datos_sin_senal`.
   void _descontar(Map<String, dynamic> datos, {bool delServidor = false}) {
     for (final Map folio in datos['folios'] as List) {
       final entregas = folio['entregas'] as List;
-      for (final MapEntry(key: clave, value: entrega)
-          in _recientes.entries.toList()) {
+      for (final envio in _recientes.values.toList()) {
+        final Envio(:clave, datos: entrega) = envio;
         if (entrega['folio'] != folio['folio']) continue;
+        if (envio.funcion != 'guardar_entrega') {
+          _anotar(envio, folio);
+          // Ya no es lo que mandó el servidor: la próxima vez se pide todo.
+          datos['huella'] = '';
+          continue;
+        }
         if (entregas.any((e) => (e as Map)['id'] == clave)) {
           // Ya viene contada.
           if (delServidor) _recientes.remove(clave);
@@ -461,12 +538,24 @@ class Copia extends ChangeNotifier {
             'partidas',
           ])
             dato: entrega[dato],
+          for (final String archivo in entrega['archivos'] as List? ?? const [])
+            if (esComprobante(archivo))
+              'comprobante': rutaDeArchivo(
+                folio['folio'] as String,
+                clave,
+                archivo,
+              ),
         });
         final partidas = (folio['partidas'] as List).cast<Map>();
         for (final Map dada in entrega['partidas'] as List) {
           final p = partidas.where((p) => p['id'] == dada['id']).firstOrNull;
           if (p == null) continue;
           final falta = p['falta'] as num?;
+          p['con_entrega'] = true;
+          p['entregado'] = sinResiduo(
+            (p['entregado'] as num? ?? 0) +
+                (dada['cantidad'] as num? ?? falta ?? 0),
+          );
           final queda = falta == null
               ? null
               : max(0, sinResiduo(falta - (dada['cantidad'] as num? ?? falta)));
@@ -479,6 +568,9 @@ class Copia extends ChangeNotifier {
       }
     }
   }
+
+  /// Lo que no es una entrega, un caso por función.
+  void _anotar(Envio envio, Map folio) {}
 
   void _mostrar(Map<String, dynamic> datos, DateTime cuando) {
     _datos = datos;

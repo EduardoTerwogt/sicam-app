@@ -4,11 +4,11 @@ import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
 import 'entregas/copia.dart';
-import 'entregas/pendientes.dart';
 import 'entregas/por_enviar.dart';
+import 'entregas/secciones.dart';
 import 'estilo.dart';
 
-/// Lo primero que ve el vendedor. Los demás accesos se suman con sus tickets.
+/// Lo primero que ve el vendedor.
 class Inicio extends StatefulWidget {
   const Inicio(this.copia, {super.key});
 
@@ -49,15 +49,16 @@ class _InicioState extends State<Inicio> {
         label: const Text('Nueva cotización'),
       ),
       const SizedBox(height: 14),
-      TextButton.icon(
-        onPressed: () => _abrir(
-          Scaffold(
-            appBar: AppBar(title: const Text('Entregas pendientes')),
-            body: Pendientes(widget.copia),
-          ),
+      GridView(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisExtent: MediaQuery.textScalerOf(context).scale(60),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
         ),
-        icon: const Icon(Icons.local_shipping_outlined),
-        label: const Text('Entregas pendientes'),
+        children: [for (final s in secciones) _acceso(s)],
       ),
       const SizedBox(height: 14),
       Row(
@@ -75,5 +76,24 @@ class _InicioState extends State<Inicio> {
         alAbrir: (folio) => _abrir(PantallaFolio(folio)),
       ),
     ],
+  );
+
+  Widget _acceso(Seccion seccion) => TextButton.icon(
+    style: TextButton.styleFrom(
+      alignment: Alignment.centerLeft,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: linea),
+    ),
+    onPressed: () => _abrir(
+      Scaffold(
+        appBar: AppBar(title: Text(seccion.titulo)),
+        body: seccion.abrir(widget.copia),
+      ),
+    ),
+    icon: Icon(seccion.icono),
+    label: Text(
+      seccion.titulo,
+      style: const TextStyle(color: texto, fontWeight: FontWeight.w400),
+    ),
   );
 }

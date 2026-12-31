@@ -61,7 +61,7 @@ class EntregaGuardada extends StatelessWidget {
         ),
     ],
     archivo: ArchivoPdf(
-      nombre: '${folio.folio} Comprobante ${folio.entregas + 1}.pdf',
+      nombre: '${folio.folio} Comprobante ${folio.entregas.length + 1}.pdf',
       detalle: 'Sin precios',
       pedir: () async =>
           entrega.comprobante ?? await crearComprobante(folio, entrega),

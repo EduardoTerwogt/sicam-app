@@ -90,7 +90,7 @@ class _Lista extends StatelessWidget {
           for (final envio in copia.porEnviar)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text('${envio.datos['folio']} · Entrega'),
+              title: Text('${envio.datos['folio']} · ${envio.nombre}'),
               subtitle: Text(
                 envio.error ??
                     fechaYHora(

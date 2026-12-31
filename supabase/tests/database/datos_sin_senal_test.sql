@@ -10,6 +10,12 @@ insert into precios_producto (producto_id, unitario) select id, 987654 from prod
 insert into costos (id, partida_id, unitario_sin_iva)
   values (gen_random_uuid(), md5('SIC801cemento')::uuid, 987654);
 
+insert into archivos (folio_id, entrega_id, tipo, ruta)
+  select md5('SIC801')::uuid, md5('entrega801')::uuid, tipo, tipo || '.pdf' from unnest(array['firma', 'comprobante', 'final']) tipo;
+
+-- Sin fecha, como puede venir de las hojas.
+insert into entregas (id, folio_id) values (md5('sin fecha')::uuid, md5('SIC801')::uuid);
+
 create temp table datos (quien text, todo jsonb);
 create function pg_temp.pedir(quien text, conocida text default null) returns void language plpgsql as $$
 declare d jsonb;
@@ -45,7 +51,14 @@ select results_eq($$select p ->> 'descripcion', (p ->> 'pedido')::numeric, (p ->
     ('FLETE', null, 0, null, false)$$,
   'ENT-1: trae las cantidades de la versión vigente, sin las notas');
 select is((select e -> 'recibe' from folios_recibidos, jsonb_array_elements(f -> 'entregas') e
-    where folio = 'SIC801'), '"SR. RECIBE"'::jsonb, 'ENT-7: trae el historial');
+    where folio = 'SIC801' and e ->> 'recibe' is not null), '"SR. RECIBE"'::jsonb, 'ENT-7: trae el historial');
+select results_eq($$select f ->> 'folio', e ->> 'comprobante' from folios_recibidos, jsonb_array_elements(f -> 'entregas') e
+    where f ->> 'folio' in ('SIC801', 'SIC803')$$, $$values ('SIC803', null), ('SIC801', null), ('SIC801', 'comprobante.pdf')$$,
+  'ENT-6: cada entrega trae la ruta de su comprobante, y ninguna otra; sin fecha va primero');
+select results_eq($$select p ->> 'descripcion', (p ->> 'con_entrega')::boolean
+    from folios_recibidos, jsonb_array_elements(f -> 'partidas') p where folio = 'SIC801'$$,
+  $$values ('CEMENTO GRIS 50 KG', true), ('VARILLA 3/8 12 M', false), ('FLETE', true)$$,
+  'ENT-6: dice de cuáles productos ya hubo entrega');
 select is((select p ->> 'estatus' from folios_recibidos, jsonb_array_elements(f -> 'partidas') p
     where p ->> 'categoria' = 'MAQUINARIA' and p ->> 'descripcion' like 'REVOLVEDORA%'), 'En obra',
   'ENT-7: trae la maquinaria con su último estatus');

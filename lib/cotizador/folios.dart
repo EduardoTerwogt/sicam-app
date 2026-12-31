@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
+import '../archivos.dart';
+import '../avance.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../pdf.dart';
@@ -79,11 +81,6 @@ Future<List<Fila>> _preciosPorCompletar(String folio) async =>
             )
             .timeout(const Duration(seconds: 10)))
         .cast();
-
-Future<Uint8List> _descargar(String ruta) => Supabase.instance.client.storage
-    .from('archivos')
-    .download(ruta)
-    .timeout(const Duration(seconds: 20));
 
 const _finalFallo = 'No se ha podido crear. Se intenta de nuevo solo.';
 
@@ -627,7 +624,15 @@ class Detalle extends StatelessWidget {
         ]),
         Tarjeta([
           const Titulo('Productos'),
-          for (final producto in _lista('productos')) _Avance(producto),
+          for (final p in _lista('productos'))
+            Avance(
+              nombre: p['nombre'] as String,
+              pedido: p['pedido'] as num?,
+              entregado: p['entregado'] as num,
+              cancelado: p['cancelado'] as num? ?? 0,
+              estatus: p['estatus'] as String,
+              faltaPrecio: p['falta_precio'] as bool,
+            ),
           if (_lista('productos').any((p) => p['falta_precio'] as bool))
             TextButton(
               onPressed: completar,
@@ -709,7 +714,7 @@ class Detalle extends StatelessWidget {
       return archivo(
         nombre,
         detalle,
-        () async => _descargar(guardado['ruta'] as String),
+        () async => descargarArchivo(guardado['ruta'] as String),
       );
     }
 
@@ -764,58 +769,6 @@ class _Seccion extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Cuánto se ha entregado de un producto.
-class _Avance extends StatelessWidget {
-  const _Avance(this.producto);
-
-  final Fila producto;
-
-  @override
-  Widget build(BuildContext context) {
-    final pedido = (producto['pedido'] as num?)?.toDouble();
-    final entregado = (producto['entregado'] as num).toDouble();
-    final cancelado = (producto['cancelado'] as num?)?.toDouble() ?? 0;
-    final estatus = producto['estatus'] as String;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8,
-          children: [
-            Expanded(child: Text(producto['nombre'] as String)),
-            if (producto['falta_precio'] as bool)
-              const Etiqueta('Falta precio'),
-          ],
-        ),
-        LinearProgressIndicator(
-          value: pedido == null || pedido == 0
-              ? (estatus == 'Entregado' ? 1 : 0)
-              : (entregado / pedido).clamp(0, 1),
-          minHeight: 3,
-          borderRadius: BorderRadius.circular(2),
-          backgroundColor: linea,
-        ),
-        Text(
-          [
-            // Sin cantidad se entrega completo.
-            if (pedido == null || (pedido == 0 && entregado == 0))
-              estatus
-            else if (pedido == 0)
-              '${escribirNumero(entregado)} entregadas'
-            else
-              '${escribirNumero(entregado)} de ${escribirNumero(pedido)} entregadas',
-            if (cancelado > 0) '${escribirNumero(cancelado)} canceladas',
-            if (pedido == 0) 'Ya no está en la cotización',
-          ].join(' · '),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    );
-  }
 }
 
 class _Entrega extends StatelessWidget {

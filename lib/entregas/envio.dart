@@ -16,6 +16,8 @@ class Envio {
 
   /// La función de la base que lo recibe, con `clave` y `datos`.
   final String funcion;
+
+  /// Siempre con `folio` y `fecha`, la hora en que se hizo.
   final Map<String, dynamic> datos;
 
   /// Por su ruta en el servidor. Llegan antes que los datos. Solo vienen al encolar.
@@ -23,30 +25,23 @@ class Envio {
 
   /// Por qué no lo aceptó el servidor. Nulo si solo falta señal.
   String? error;
+
+  /// Como lo ve la persona en "Por enviar".
+  String get nombre => switch (funcion) {
+    'guardar_entrega' => 'Entrega',
+    'guardar_costo' => 'Costo',
+    'guardar_estatus' => 'Estatus de maquinaria',
+    _ => funcion,
+  };
 }
 
-Future<void> subirArchivo(String ruta, Uint8List contenido) async {
-  try {
-    await Supabase.instance.client.storage
-        .from('archivos')
-        .uploadBinary(
-          ruta,
-          contenido,
-          fileOptions: FileOptions(
-            contentType: switch (ruta.split('.').last) {
-              'png' => 'image/png',
-              'pdf' => 'application/pdf',
-              _ => 'image/jpeg',
-            },
-          ),
-        )
-        // Un minuto y lo que tarde a 10 KB por segundo: el comprobante pesa más que una foto.
-        .timeout(Duration(seconds: 60 + contenido.length ~/ 10000));
-  } on StorageException catch (error) {
-    // Ya había llegado en un intento anterior.
-    if (error.statusCode != '409') rethrow;
-  }
-}
+/// Por su nombre, con o sin carpeta.
+bool esComprobante(String ruta) =>
+    ruta.split('/').last.startsWith('comprobante-');
+
+/// Dónde queda en el servidor un archivo de una entrega.
+String rutaDeArchivo(String folio, String clave, String nombre) =>
+    '$folio/entrega-$clave/$nombre';
 
 Future<void> registrarEnvio(Envio envio) => Supabase.instance.client
     .rpc<void>(

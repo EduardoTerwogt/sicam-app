@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
+import 'package:sicam/entregas/copia.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -68,5 +69,63 @@ void main() {
       await base.storage.from('archivos').download(guardado['ruta'] as String),
       pdf,
     );
+  });
+
+  prueba('ENT-6: abre el historial y vuelve a compartir un comprobante', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(celular);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    fingirCamara();
+    final folio = await folioPorEntregar(tester);
+    await tocar(tester, find.textContaining(folio));
+    await tocar(tester, find.text('Registrar entrega'));
+    await tocar(tester, find.text('PALA CUADRADA'));
+    await terminarEntrega(tester, () async {});
+    await tocar(tester, find.text('Más entregas'));
+    await esperarQueSeEnvie(tester);
+
+    Future<List<int>> compartirDesdeHistorial() async {
+      menu.compartido = null;
+      await tocar(tester, find.text('$folio · GRUPO DEMO'));
+      expect(find.text('10 de 10 entregadas'), findsOneWidget);
+      expect(find.text('0 de 4 entregadas'), findsOneWidget);
+      expect(find.textContaining(r'$'), findsNothing);
+      await tocar(tester, find.byTooltip('Compartir'));
+      for (var i = 0; i < 100 && menu.compartido == null; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(menu.compartido!.fileNameOverrides, ['$folio Comprobante 1.pdf']);
+      await volver(tester);
+      return menu.compartido!.files!.single.readAsBytes();
+    }
+
+    // Sin señal: el de este celular.
+    sinSenal = true;
+    await tocar(tester, find.text('Historial'));
+    await tester.enterText(find.byType(TextField), folio.toLowerCase());
+    await tester.pumpAndSettle();
+    final pdf = await compartirDesdeHistorial();
+
+    // Como en otro celular: lo descarga con el permiso del operador.
+    sinSenal = false;
+    final guardado = BaseLocal();
+    addTearDown(guardado.close);
+    await guardado.customStatement('delete from comprobantes');
+    expect(await compartirDesdeHistorial(), pdf);
+  });
+
+  prueba('ENT-6: el vendedor consulta el historial en escritorio', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(escritorio);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await entrar(tester, 'vendedor');
+    await esperar(tester, find.text('Historial de entregas'));
+    await tocar(tester, find.text('Historial de entregas'));
+    await esperar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
+    await tocar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
+    expect(find.text('5 de 12 entregadas'), findsOneWidget);
+    expect(find.textContaining('SR. RECIBE · Sin comprobante'), findsOneWidget);
   });
 }
