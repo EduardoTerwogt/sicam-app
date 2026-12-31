@@ -139,7 +139,14 @@ Future<Finder> filaDe(WidgetTester tester, String texto) async {
   await tester.drag(tabla, const Offset(0, 5000));
   await tester.pumpAndSettle();
   final fila = find.descendant(of: tabla, matching: find.text(texto));
-  await tester.scrollUntilVisible(fila, 40, scrollable: tabla, maxScrolls: 200);
+  // Con pasos cortos, de 40, el rebote de la lista solo avanza 1 px por paso y no se llega
+  // a los renglones de más abajo.
+  await tester.scrollUntilVisible(
+    fila,
+    200,
+    scrollable: tabla,
+    maxScrolls: 200,
+  );
   await tester.pumpAndSettle();
   return fila;
 }
