@@ -103,17 +103,23 @@ void main() {
     final datos = _folio()..['archivos'] = <dynamic>[];
     await _ver(tester, {
       ...datos,
-      'final_por_crear': {'intentos': 1},
+      'final_pedido': {'intentos': 1},
     });
     expect(find.text('SIC900 Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
     await _ver(tester, {
       ...datos,
-      'final_por_crear': {'intentos': 2},
+      'final_pedido': {'intentos': 2},
     });
     expect(find.textContaining('No se ha podido crear'), findsOneWidget);
     await _ver(tester, datos);
     expect(find.text('SIC900 Final.pdf'), findsNothing);
+    await _ver(tester, {
+      ..._folio(),
+      'final_pedido': {'intentos': 2},
+    });
+    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.textContaining('No se ha podido crear'), findsNothing);
   });
 
   testWidgets('VEN-1: la utilidad resta costo con IVA y descuento', (

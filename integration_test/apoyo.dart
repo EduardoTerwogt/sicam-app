@@ -8,6 +8,7 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
     show FilledButton, IconButton, Image, ListTile, SizedBox;
+import 'package:printing/printing.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/guardar.dart';
@@ -235,6 +236,16 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
   await tester.tap(find.text('Guardar entrega'));
   await esperarQueSeVaya(tester, find.byType(Registrar));
   await esperar(tester, find.text('Entrega guardada'));
+}
+
+/// Abre un PDF, espera a ver la hoja dibujada y regresa.
+Future<void> verHoja(WidgetTester tester, Finder archivo) async {
+  await tocar(tester, archivo);
+  await esperar(
+    tester,
+    find.descendant(of: find.byType(PdfPreview), matching: find.byType(Image)),
+  );
+  await volver(tester);
 }
 
 /// A la pantalla anterior, sin que se vean las dos a la vez.

@@ -74,6 +74,10 @@ select is(pg_temp.final(md5('SIC801')::uuid) - 'fecha' #- '{entrega,fecha}', '{
     "firma": "la-firma.png"}}'::jsonb,
   'CIE-2: solo lo entregado, con sus totales y la entrega más reciente, aunque otra llegue después');
 
+update archivos set ruta = null, drive_id = 'x' where ruta = 'la-firma.png';
+select throws_ok($$select pg_temp.final(md5('SIC801')::uuid)$$, 'P0001', 'La firma ya solo está en Drive',
+  'CIE-2: si no puede leer la firma lo dice, y no crea un final sin ella');
+
 -- La misma entrega registrada dos veces, antes de completar el folio.
 select pg_temp.entrar('vendedor');
 select guardar_cotizacion(md5('doble')::uuid, '{"empresa": {"nombre": "PRUEBA"},

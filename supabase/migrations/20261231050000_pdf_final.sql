@@ -23,15 +23,18 @@ cross join lateral (
 ) s
 cross join lateral calcular_totales(s.suma, vp.con_iva, vp.descuento_tipo, vp.descuento) t;
 
--- Un renglón por folio que ya debe tener su final. Con la clave, y solo con ella, la función lo crea.
+-- Dónde se guarda.
+create function ruta_final(folio text) returns text
+language sql immutable set search_path = '' as $$ select folio || '/final.pdf' $$;
+
+-- Un renglón por folio al que se le pidió su final. Con la clave, y solo con ella, la función lo crea.
 create table finales (
   folio_id uuid primary key references folios,
   clave uuid not null unique default gen_random_uuid(),
   servidor text not null,
   peticion bigint, -- La última, en net._http_response.
   intentos integer not null default 0,
-  llamado_en timestamptz,
-  listo_en timestamptz
+  llamado_en timestamptz
 );
 alter table finales enable row level security;
 create trigger sin_borrar before delete on finales for each statement execute function impedir();
@@ -81,7 +84,9 @@ declare
 begin
   if este is null then return null; end if;
   for de_folio in select distinct p.folio_id from nuevas n join public.partidas p on p.id = n.partida_id loop
-    continue when not public.listo_para_final(de_folio);
+    -- Al cotizar se guardan precios uno por uno: sin entregas no hay nada que revisar.
+    continue when not exists (select from public.entregas where folio_id = de_folio)
+      or not public.listo_para_final(de_folio);
     insert into public.finales (folio_id, servidor) values (de_folio, este) on conflict do nothing;
     perform public.llamar_final(de_folio);
   end loop;
@@ -100,13 +105,13 @@ language plpgsql set search_path = '' as $$
 declare f public.finales; motivo text;
 begin
   for f in select * from public.finales
-    where listo_en is null and llamado_en <= now() - least(intentos, 12) * interval '5 minutes'
+    where not exists (select from public.archivos a where a.folio_id = finales.folio_id and a.tipo = 'final')
+      and llamado_en <= now() - least(intentos, 12) * interval '5 minutes'
       and public.listo_para_final(folio_id)
     for update skip locked
   loop
-    select coalesce(r.error_msg, r.status_code || ' ' || r.content) into motivo
-      from net._http_response r where r.id = f.peticion;
-    motivo := coalesce(motivo, 'El servidor no contestó');
+    motivo := coalesce((select coalesce(r.error_msg, r.status_code || ' ' || r.content)
+      from net._http_response r where r.id = f.peticion), 'El servidor no contestó');
     update public.bitacora set error = motivo, intentos = f.intentos
       where folio_id = f.folio_id and operacion = 'pdf_final' and resuelto_en is null;
     if not found then
@@ -124,7 +129,7 @@ language plpgsql stable security definer set search_path = '' as $$
 declare datos jsonb;
 begin
   select jsonb_build_object(
-    'ruta', f.folio || '/final.pdf', 'guardado', false,
+    'ruta', public.ruta_final(f.folio), 'guardado', false,
     'folio', f.folio, 'fecha', public.fecha_corta(v.creado_en),
     'empresa', e.nombre, 'obra', o.nombre,
     'contacto', c.nombre, 'correo', c.correo, 'telefono', c.telefono,
@@ -133,8 +138,7 @@ begin
     'entrega', (
       select jsonb_build_object('fecha', coalesce(public.fecha_corta(n.entregada_en), ''),
         'recibe', coalesce(n.recibe, ''), 'telefono', n.telefono, 'comentario', n.comentarios,
-        -- Sin firma solo si la entrega no la tuvo.
-        'firma', (select coalesce(ruta, 'solo-en-drive/' || drive_id) from public.archivos
+        'firma', (select jsonb_build_object('ruta', ruta) from public.archivos
           where entrega_id = n.id and tipo = 'firma' order by creado_en desc limit 1))
       from public.entregas n
       where n.folio_id = f.id and exists (select from public.entrega_partidas
@@ -165,9 +169,11 @@ begin
     ) r
   ) p
   cross join lateral public.calcular_totales(p.suma, vp.con_iva, vp.descuento_tipo, vp.descuento) t
-  where q.clave = clave_pedida and q.listo_en is null and public.listo_para_final(f.id);
+  where q.clave = clave_pedida and public.listo_para_final(f.id);
   if datos is null then raise exception 'No hay un final por crear' using errcode = 'P0002'; end if;
-  return datos;
+  -- Sin firma solo si la entrega no la tuvo.
+  if datos #> '{entrega,firma,ruta}' = 'null' then raise exception 'La firma ya solo está en Drive'; end if;
+  return jsonb_set(datos, '{entrega,firma}', coalesce(datos #> '{entrega,firma,ruta}', 'null'));
 end $$;
 
 -- Anota el PDF ya guardado. Repetirlo no lo duplica.
@@ -177,11 +183,10 @@ declare de_folio uuid; archivo text;
 begin
   select f.id, ob.name into de_folio, archivo
   from public.finales q join public.folios f on f.id = q.folio_id
-  join storage.objects ob on ob.bucket_id = 'archivos' and ob.name = f.folio || '/final.pdf'
+  join storage.objects ob on ob.bucket_id = 'archivos' and ob.name = public.ruta_final(f.folio)
   where q.clave = clave_pedida;
   if archivo is null then raise exception 'No se guardó el archivo'; end if;
   insert into public.archivos (folio_id, tipo, ruta) values (de_folio, 'final', archivo) on conflict do nothing;
-  update public.finales set listo_en = now() where folio_id = de_folio and listo_en is null;
   update public.bitacora set resuelto_en = now()
     where folio_id = de_folio and operacion = 'pdf_final' and resuelto_en is null;
 end $$;
@@ -230,16 +235,14 @@ begin
       values (de_version, nuevo.id, nuevo.unitario);
 
     -- Igual que al cotizar: un precio distinto actualiza el catálogo, y cero es un regalo.
-    select unitario into anterior from public.precios_producto
-      where producto_id = producto order by creado_en desc limit 1;
-    if nuevo.unitario > 0 and anterior is distinct from nuevo.unitario then
-      insert into public.precios_producto (producto_id, unitario, creado_en)
-        values (producto, nuevo.unitario, clock_timestamp());
-    end if;
+    insert into public.precios_producto (producto_id, unitario, creado_en)
+      select producto, nuevo.unitario, clock_timestamp()
+      where nuevo.unitario > 0 and nuevo.unitario is distinct from (select unitario
+        from public.precios_producto where producto_id = producto order by creado_en desc limit 1);
   end loop;
 end $$;
 
-revoke execute on function calcular_totales(numeric, boolean, text, numeric), precio_de_partida(uuid),
+revoke execute on function ruta_final(text), calcular_totales(numeric, boolean, text, numeric), precio_de_partida(uuid),
   listo_para_final(uuid), llamar_final(uuid), pedir_final(), reintentar_finales(), datos_final(uuid),
   anotar_final(uuid), precios_por_completar(text), completar_precios(text, jsonb)
   from public, anon, authenticated, service_role;

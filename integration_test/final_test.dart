@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:printing/printing.dart';
 import 'package:sicam/cotizador/campos.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -49,15 +47,7 @@ void main() {
         await esperar(tester, find.text('$folio Final.pdf'));
       }
       expect(actualizar, findsNothing);
-      await tocar(tester, find.text('$folio Final.pdf'));
-      await esperar(
-        tester,
-        find.descendant(
-          of: find.byType(PdfPreview),
-          matching: find.byType(Image),
-        ),
-      );
-      await volver(tester);
+      await verHoja(tester, find.text('$folio Final.pdf'));
       final base = Supabase.instance.client;
       expect(
         await base

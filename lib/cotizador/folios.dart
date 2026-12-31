@@ -51,16 +51,15 @@ Future<List<Fila>> buscarFolios(
 
 Future<Fila> _traerFolio(String folio) async {
   final base = Supabase.instance.client;
-  final [datos as Fila, porCrear as List] = await Future.wait<Object?>([
+  final [datos as Fila, pedidos as List] = await Future.wait<Object?>([
     base.rpc<Fila>('consultar_folio', params: {'folio_pedido': folio}),
-    // El PDF final que el servidor todavía no logra crear.
+    // Cuántas veces se le ha pedido el PDF final al servidor.
     base
         .from('finales')
         .select('intentos, folios!inner()')
-        .eq('folios.folio', folio)
-        .isFilter('listo_en', null),
+        .eq('folios.folio', folio),
   ]).timeout(const Duration(seconds: 10));
-  return {...datos, 'final_por_crear': porCrear.firstOrNull};
+  return {...datos, 'final_pedido': pedidos.firstOrNull};
 }
 
 Future<List<Fila>> _preciosPorCompletar(String folio) async =>
@@ -635,7 +634,7 @@ class Detalle extends StatelessWidget {
                     abrir('$folio · Entrega ${i + 1}', _Entrega(entrega)),
               ),
           ]),
-        _Seccion('Archivos', _archivos(folio, vigente, entregas)),
+        _Seccion('Archivos', _archivos(context, folio, vigente, entregas)),
       ],
     );
   }
@@ -643,7 +642,12 @@ class Detalle extends StatelessWidget {
   static String _resumen(Fila entrega) =>
       [?entrega['fecha'], ?entrega['recibe']].join(' · ');
 
-  List<Widget> _archivos(String folio, Fila vigente, List<Fila> entregas) {
+  List<Widget> _archivos(
+    BuildContext context,
+    String folio,
+    Fila vigente,
+    List<Fila> entregas,
+  ) {
     ArchivoPdf archivo(
       String nombre,
       String detalle,
@@ -690,16 +694,18 @@ class Detalle extends StatelessWidget {
         if (guardado['tipo'] != 'cotizacion' ||
             guardado['version'] != vigente['numero'])
           guardadoEnBase(guardado),
-      if (datos['final_por_crear'] case final Map porCrear)
+      if (datos['final_pedido'] case final Map pedido
+          when _lista('archivos').every((a) => a['tipo'] != 'final'))
         ListTile(
           minTileHeight: 60,
           contentPadding: const EdgeInsets.only(left: 16, right: 4),
           leading: const Icon(Icons.description_outlined, color: textoSuave),
           title: Text('$folio Final.pdf'),
           subtitle: Text(
-            (porCrear['intentos'] as int) > 1
+            (pedido['intentos'] as int) > 1
                 ? 'No se ha podido crear. Se intenta de nuevo solo.'
                 : 'Creando…',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           trailing: IconButton(
             tooltip: 'Actualizar',
@@ -846,26 +852,13 @@ class _PreciosState extends State<_Precios> {
       _error = null;
     });
     try {
-      await Supabase.instance.client
-          .rpc<void>(
-            'completar_precios',
-            params: {
-              'folio_pedido': widget.folio,
-              'precios': [
-                for (final MapEntry(key: id, value: unitario)
-                    in _precios.entries)
-                  {'id': id, 'unitario': unitario},
-              ],
-            },
-          )
-          .timeout(const Duration(seconds: 15));
+      await completarPrecios(widget.folio, _precios);
       if (mounted) Navigator.pop(context, true);
-    } catch (error, pila) {
-      debugPrint('Completar precios: $error\n$pila');
+    } on NoGuardado catch (error) {
       if (!mounted) return;
       setState(() {
         _guardando = false;
-        _error = '${noGuardado(error)}';
+        _error = error.mensaje;
       });
     }
   }
