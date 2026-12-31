@@ -741,9 +741,11 @@ class Detalle extends StatelessWidget {
 
     final guardados = _lista('archivos');
     final finales = guardados.where((a) => a['tipo'] == 'final');
-    final porCrear = datos['estatus'] == 'Entregado'
-        ? datos['final'] as String?
-        : null;
+    final porCrear = datos['estatus'] != 'Entregado' || datos['final'] == null
+        ? null
+        : _lista('productos').any((p) => p['falta_precio'] as bool)
+        ? 'Falta un precio'
+        : datos['final'] as String;
     return [
       // El de la versión en uso se crea al abrirlo, si aún no existe.
       archivo(

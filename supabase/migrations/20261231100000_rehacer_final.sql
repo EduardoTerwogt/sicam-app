@@ -5,7 +5,7 @@ alter table finales add column hecho text; -- El último creado. Nulo si hay uno
 drop index archivos_folio_id_idx1; -- Era un solo final por folio.
 create unique index on archivos (ruta) where tipo = 'final';
 
--- Las mismas piezas que cobra datos_final(): una entrega repetida no las cambia.
+-- Las mismas piezas que cobra datos_final(): una entrega repetida no las cambia. Si allá cambia la cuenta, aquí también.
 create or replace function ruta_final(folio text) returns text
 language sql stable set search_path = '' as $$
   select f.folio || '/final-' || left(md5(string_agg(p.partida_id || ':' || coalesce(trim_scale(
@@ -15,6 +15,10 @@ language sql stable set search_path = '' as $$
   where f.folio = $1 and p.con_entrega
   group by f.folio
 $$;
+
+-- Los que ya se habían creado no se repiten.
+update finales q set hecho = ruta_final(f.folio) from folios f
+  where f.id = q.folio_id and exists (select from archivos where folio_id = f.id and tipo = 'final');
 
 -- Hubo entrega, ya no falta nada, todo lo entregado tiene precio y aún no existe el de estas piezas.
 create or replace function listo_para_final(de_folio uuid) returns boolean
@@ -38,25 +42,28 @@ begin
   if este is null then return null; end if;
   for de_folio in select distinct p.folio_id from nuevas n join public.partidas p on p.id = n.partida_id loop
     -- Al cotizar se guardan precios uno por uno: sin entregas no hay nada que revisar.
-    continue when not exists (select from public.entregas where folio_id = de_folio)
-      or not public.listo_para_final(de_folio);
+    continue when not exists (select from public.entregas where folio_id = de_folio);
+    -- Aunque falte un precio para hacer el nuevo, el anterior ya no vale.
+    update public.finales q set hecho = null from public.folios f
+      where q.folio_id = de_folio and f.id = de_folio and q.hecho <> public.ruta_final(f.folio);
+    continue when not public.listo_para_final(de_folio);
     insert into public.finales (folio_id, servidor) values (de_folio, este)
-      on conflict (folio_id) do update set hecho = null, intentos = 0;
+      on conflict (folio_id) do update set intentos = 0;
     perform public.llamar_final(de_folio);
   end loop;
   return null;
 end $$;
 
--- Igual que antes, para los que están por crear.
+-- Igual que antes, para los que están por crear. También aparta el folio, para no trabarse con una entrega.
 create or replace function reintentar_finales() returns void
 language plpgsql set search_path = '' as $$
 declare f public.finales; motivo text;
 begin
-  for f in select * from public.finales
-    where hecho is null
-      and llamado_en <= now() - least(intentos, 12) * interval '5 minutes'
-      and public.listo_para_final(folio_id)
-    for update skip locked
+  for f in select q.* from public.finales q join public.folios fo on fo.id = q.folio_id
+    where q.hecho is null
+      and q.llamado_en <= now() - least(q.intentos, 12) * interval '5 minutes'
+      and public.listo_para_final(q.folio_id)
+    for update of fo, q skip locked
   loop
     motivo := coalesce((select coalesce(r.error_msg, r.status_code || ' ' || r.content)
       from net._http_response r where r.id = f.peticion), 'El servidor no contestó');

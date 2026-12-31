@@ -154,6 +154,31 @@ select anotar_final(clave) from finales where folio_id = md5('SIC801')::uuid;
 select is((select count(*)::int from archivos where folio_id = md5('SIC801')::uuid and tipo = 'final'), 2,
   'CIE-2: el anterior se conserva');
 
+-- La entrega tardía es de un producto cancelado y sin precio.
+select pg_temp.entrar('vendedor');
+select guardar_cotizacion(md5('sin precio')::uuid, '{"empresa": {"nombre": "PRUEBA"},
+  "contacto": {"nombre": "PRUEBA", "telefono": "1"}, "con_iva": false,
+  "partidas": [{"nombre": "A", "cantidad": 3, "unitario": 10}, {"nombre": "C", "cantidad": 2}]}');
+set local role postgres;
+create temp table otras as select p.partida_id, p.descripcion from partidas_estado p
+  where folio_id = md5('sin precio')::uuid;
+select pg_temp.entregar('E1', md5('sin precio')::uuid, (select jsonb_build_array(jsonb_build_array(partida_id, 3))
+  from otras where descripcion = 'A'));
+insert into cancelaciones (folio_id, partida_id)
+  select md5('sin precio')::uuid, partida_id from otras where descripcion = 'C';
+insert into storage.objects (bucket_id, name)
+  select 'archivos', ruta_final(folio) from folios where id = md5('sin precio')::uuid;
+select anotar_final(clave) from finales where folio_id = md5('sin precio')::uuid;
+select pg_temp.entregar('E2', md5('sin precio')::uuid, (select jsonb_build_array(jsonb_build_array(partida_id, 2))
+  from otras where descripcion = 'C'));
+select results_eq($$select hecho, pg_temp.pedidos(folio_id) from finales where folio_id = md5('sin precio')::uuid$$,
+  'values (null::text, 1)', 'CIE-2: el anterior ya no vale, y el nuevo espera el precio');
+select pg_temp.entrar('vendedor');
+select completar_precios(folio, (select jsonb_build_array(jsonb_build_object('id', id, 'unitario', 5))
+  from precios_por_completar(folio))) from folios where id = md5('sin precio')::uuid;
+set local role postgres;
+select is(pg_temp.pedidos(md5('sin precio')::uuid), 2, 'CIE-1, CIE-2: con el precio se pide el nuevo');
+
 -- Una carga directa, como la de los datos de hoy.
 select set_config('request.jwt.claims', '', true);
 select pg_temp.entregar('CARGA', folio_id, jsonb_agg(jsonb_build_array(partida_id, pedido)))
