@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../cotizador/campos.dart' show escribirNumero;
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../tabla.dart';
-import 'comprobante.dart' show rutaDeEntrega;
 import 'copia.dart';
 import 'entrega.dart' show dosCifras;
 import 'por_enviar.dart';
@@ -19,6 +19,8 @@ class ListaDeFolios extends StatefulWidget {
     required this.vacio,
     this.conBusqueda = false,
     this.resumen,
+    this.alTocar,
+    this.tarjeta,
   });
 
   final Copia copia;
@@ -31,6 +33,12 @@ class ListaDeFolios extends StatefulWidget {
 
   /// Lo que se dice de cada folio en lugar de su estatus: el nombre de la columna y el texto.
   final ({String columna, String Function(Folio) de})? resumen;
+
+  /// En lugar de abrir su detalle.
+  final void Function(BuildContext, Folio)? alTocar;
+
+  /// En el celular, en lugar de su renglón.
+  final Widget Function(BuildContext, Folio)? tarjeta;
 
   @override
   State<ListaDeFolios> createState() => _ListaDeFoliosState();
@@ -130,15 +138,18 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
           child: Tabla(
             columnas: [
               columna('Folio', 2, alReducir: true),
-              columna('Empresa y obra', 5),
-              columna(resumen?.columna ?? 'Estatus', 3, alReducir: true),
+              columna('Empresa', 4),
+              columna('Obra', 4),
+              columna(resumen?.columna ?? '', 3, alReducir: true),
             ],
             vacio: _nada,
             pie: _pie(folios),
             elegida: elegido?.folio,
-            alTocar: (folio) => setState(
-              () => _elegido = folio == elegido?.folio ? null : folio,
-            ),
+            alTocar: (folio) => widget.alTocar != null
+                ? widget.alTocar!(context, _buscar(folios, folio)!)
+                : setState(
+                    () => _elegido = folio == elegido?.folio ? null : folio,
+                  ),
             filas: [
               for (final f in folios.take(_tope))
                 (
@@ -147,11 +158,9 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                   fecha: null,
                   empresa: f.empresa,
                   obra: f.obra ?? 'Sin obra',
-                  estatus: [
-                    resumen == null
-                        ? Etiqueta(f.estatus)
-                        : Etiqueta(resumen.de(f), colores: enAmbar),
-                  ],
+                  estatus: resumen == null
+                      ? _parcial(f)
+                      : [Etiqueta(resumen.de(f), colores: enAmbar)],
                   ultimo: null,
                 ),
             ],
@@ -161,69 +170,64 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     );
   }
 
-  Widget _enCelular(List<Folio> folios) => Column(
-    children: [
-      if (widget.conBusqueda)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: _campo('Folio, empresa u obra'),
-        ),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: _copia.actualizar,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [folios.isEmpty ? _nada : _tarjetas(folios)],
-          ),
-        ),
-      ),
-    ],
-  );
-
-  Widget _tarjetas(List<Folio> folios) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
+  Widget _enCelular(List<Folio> folios) {
+    final tarjeta = widget.tarjeta;
+    return Column(
       children: [
-        ...ListTile.divideTiles(
-          color: linea,
-          tiles: [
-            for (final f in folios.take(_tope))
-              ListTile(
-                title: Text('${f.folio} · ${f.empresa}', style: negrita),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 6,
-                  children: [
-                    Text(f.obra ?? 'Sin obra'),
-                    if (widget.resumen case final resumen?)
-                      Etiqueta(
-                        '${resumen.de(f)} ${resumen.columna.toLowerCase()}',
-                        colores: enAmbar,
-                      )
-                    else
-                      Etiqueta(f.estatus),
-                  ],
-                ),
-                trailing: const Icon(Icons.chevron_right, color: acento),
-                onTap: () => _abrir(f),
-              ),
-          ],
-        ),
-        if (_pie(folios) case final pie?)
+        if (widget.conBusqueda)
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(pie, style: Theme.of(context).textTheme.bodySmall),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: _campo('Folio, empresa u obra'),
           ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _copia.actualizar,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: tarjeta == null || folios.isEmpty ? 1 : folios.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 16),
+              itemBuilder: (context, i) => folios.isEmpty
+                  ? _nada
+                  : tarjeta == null
+                  ? _renglones(folios)
+                  : tarjeta(context, folios[i]),
+            ),
+          ),
+        ),
       ],
-    ),
-  );
+    );
+  }
+
+  Widget _renglones(List<Folio> folios) {
+    return Column(
+      spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Renglones([
+          for (final f in folios.take(_tope))
+            ListTile(
+              title: Text('${f.folio} · ${f.empresa}', style: negrita),
+              subtitle: Text(f.obra ?? 'Sin obra'),
+              trailing: AlFinal(_parcial(f)),
+              onTap: () => (widget.alTocar ?? _abrir)(context, f),
+            ),
+        ]),
+        if (_pie(folios) case final pie?)
+          Text(pie, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+
+  /// Los demás estatus no aportan: ya se sabe por el módulo.
+  static List<Widget> _parcial(Folio folio) => [
+    if (folio.estatus == 'En parte') Etiqueta(folio.estatus),
+  ];
 
   /// Sigue al día mientras está abierta: el folio puede entregarse o cambiar.
-  void _abrir(Folio folio) => Navigator.push(
+  void _abrir(BuildContext context, Folio folio) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      settings: rutaDeEntrega,
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(folio.folio)),
         body: ListenableBuilder(
@@ -238,6 +242,107 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
       ),
     ),
   );
+}
+
+/// Un folio con sus productos en una o dos listas, sin precios.
+class DetalleDeEntregas extends StatelessWidget {
+  const DetalleDeEntregas(
+    this.folio, {
+    super.key,
+    required this.datos,
+    required this.listas,
+    this.comprobantes = const [],
+  });
+
+  final Folio folio;
+
+  /// Los que no son la empresa y la obra.
+  final List<(String, String)> datos;
+
+  /// Título, productos, cuántas piezas y si van tachados.
+  final List<({String titulo, bool ya, List<(String, num?)> productos})> listas;
+  final List<Widget> comprobantes;
+
+  static String _piezas(num? cuantas) =>
+      cuantas == null ? '' : escribirNumero(cuantas.toDouble());
+
+  @override
+  Widget build(BuildContext context) {
+    final estatus = _ListaDeFoliosState._parcial(folio);
+    final conAlgo = listas.where((l) => l.productos.isNotEmpty);
+    if (enEscritorio(context)) {
+      return DetalleEnHoja(
+        titulo: folio.folio,
+        estatus: estatus,
+        datos: [
+          ('Empresa', folio.empresa),
+          if (folio.obra case final obra?) ('Obra', obra),
+          ...datos,
+        ],
+        secciones: [
+          for (final lista in conAlgo)
+            (
+              titulo: lista.titulo,
+              cuantos: lista.productos.length,
+              columnas: const [cantidades],
+              renglones: [
+                for (final (nombre, cuantas) in lista.productos)
+                  (
+                    nombre: nombre,
+                    bajo: null,
+                    celdas: [
+                      Text(
+                        _piezas(cuantas),
+                        style: lista.ya ? numeros.merge(tachado) : numeros,
+                      ),
+                    ],
+                    tachado: lista.ya,
+                    elegido: false,
+                    alTocar: null,
+                  ),
+              ],
+            ),
+        ],
+        pie: comprobantes.isEmpty
+            ? null
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 110),
+                child: SingleChildScrollView(
+                  child: Enlaces('Comprobantes', comprobantes),
+                ),
+              ),
+      );
+    }
+    return ListaDeDetalle([
+      FichaCompacta(
+        titulo: folio.empresa,
+        lineas: [folio.obra ?? ''],
+        estatus: estatus,
+        datos: datos,
+      ),
+      if (comprobantes.isNotEmpty) Renglones(comprobantes),
+      for (final lista in conAlgo)
+        ListaCompacta(lista.titulo, [
+          for (final (nombre, cuantas) in lista.productos)
+            RenglonCompacto(
+              nombre,
+              derecha: _piezas(cuantas),
+              tachado: lista.ya,
+            ),
+        ]),
+    ]);
+  }
+}
+
+/// Lo entregado y lo que falta de un folio, para sus listas.
+extension ProductosDeEntrega on Folio {
+  List<(String, num?)> get porEntregar => [
+    for (final p in pendientes) (p.descripcion, p.falta),
+  ];
+  List<(String, num?)> get entregados => [
+    for (final p in partidas)
+      if (p.conEntrega) (p.descripcion, p.pedido == null ? null : p.entregado),
+  ];
 }
 
 /// Una lista con sus avisos abajo: al aparecer o quitarse no mueven lo que se va a tocar.

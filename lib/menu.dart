@@ -6,6 +6,7 @@ import 'barra.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
+import 'entregas/comprobante.dart' show rutaDeEntrega;
 import 'entregas/copia.dart';
 import 'entregas/por_enviar.dart';
 import 'entregas/secciones.dart';
@@ -79,6 +80,13 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
   /// Vacío en Inicio. El detalle de un folio sigue siendo su módulo.
   Modulo? modulo;
 
+  /// Se está registrando una entrega: la barra de módulos no estorba.
+  bool _capturando = false;
+
+  /// Se ve la barra del celular: en los módulos y sus detalles, no donde se captura en pasos.
+  bool get conBarra =>
+      modulo != null && modulo != cotizacionNueva && !_capturando;
+
   /// Cuántas veces se regresó a Inicio.
   int vueltas = 0;
 
@@ -93,11 +101,131 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
     } else if (topRoute.settings.arguments case final Modulo abierto) {
       modulo = abierto;
     }
+    if (topRoute is PageRoute) {
+      _capturando = topRoute.settings.name == rutaDeEntrega.name;
+    }
     notifyListeners();
+  }
+
+  /// Sin [abrir], a Inicio.
+  void ir(BuildContext context, Copia copia, [Modulo? abrir]) {
+    final navegador = navigator!;
+    final arriba = _arriba!;
+    if (arriba.settings.arguments == abrir &&
+        arriba.isFirst == (abrir == null)) {
+      return;
+    }
+    // Mientras se guarda no se sale: si falla, hay que decirlo.
+    if (arriba.popDisposition == RoutePopDisposition.doNotPop) {
+      navegador.maybePop();
+      return;
+    }
+    // "Deshacer" ya no tendría dónde.
+    ScaffoldMessenger.of(context).clearSnackBars();
+    if (abrir == null) return navegador.popUntil((ruta) => ruta.isFirst);
+    navegador.pushAndRemoveUntil(
+      rutaDe(abrir, copia, alMomento: true),
+      (ruta) => ruta.isFirst,
+    );
   }
 }
 
-const _ancho = 236.0;
+/// Los módulos abajo, en el celular. [child] no se reinicia al poner o quitar la barra.
+class ConBarra extends StatelessWidget {
+  const ConBarra(this.recorrido, this.copia, {super.key, required this.child});
+
+  final Recorrido recorrido;
+  final Copia copia;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: recorrido,
+    builder: (context, _) {
+      final hay =
+          recorrido.conBarra &&
+          !ConMenu.de(context) &&
+          MediaQuery.viewInsetsOf(context).bottom == 0;
+      return Column(
+        children: [
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: hay,
+              child: child,
+            ),
+          ),
+          if (hay) _barra(context),
+        ],
+      );
+    },
+  );
+
+  Widget _barra(BuildContext context) => Material(
+    color: Colors.white,
+    shape: const Border(top: BorderSide(color: linea)),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Row(
+            children: [
+              ...modulosDeEntregas.take(2).map((m) => _boton(context, m)),
+              _boton(context, null),
+              ...modulosDeEntregas.skip(2).map((m) => _boton(context, m)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _boton(BuildContext context, Modulo? modulo) {
+    final aqui = modulo == recorrido.modulo;
+    final color = aqui ? verde : textoSuave;
+    // En la barra cabe "Entregas"; en el menú, "Pendientes" ya está bajo "Entregas".
+    final nombre = modulo == null
+        ? 'Inicio'
+        : modulo == modulosDeEntregas.first
+        ? secciones.first.nombre
+        : modulo.nombre;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: aqui,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => recorrido.ir(context, copia, modulo),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 3,
+              children: [
+                Icon(modulo?.icono ?? Icons.home_outlined, color: color),
+                FittedBox(
+                  child: Text(
+                    nombre,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 16 / 12,
+                      color: color,
+                      fontWeight: aqui ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _ancho = 212.0;
 
 /// Pone el menú a la izquierda si la ventana es de escritorio.
 class ConMenu extends StatelessWidget {
@@ -108,19 +236,19 @@ class ConMenu extends StatelessWidget {
     required this.child,
   });
 
-  final Widget menu;
+  /// Nulo para el operador, que no lo tiene.
+  final Widget? menu;
   final Widget usuario;
   final Widget child;
 
-  /// El operador nunca lo tiene.
   static bool de(BuildContext context) => ConUsuario.de(context) != null;
 
   @override
   Widget build(BuildContext context) {
-    final hay = enEscritorio(context);
+    final hay = menu != null && enEscritorio(context);
     return Row(
       children: [
-        if (hay) menu,
+        if (hay) menu!,
         Expanded(
           key: const ValueKey(
             'contenido',
@@ -213,28 +341,6 @@ class Menu extends StatelessWidget {
   final Recorrido recorrido;
   final Copia copia;
 
-  /// Sin [modulo], a Inicio.
-  void _ir(BuildContext context, [Modulo? modulo]) {
-    final navegador = recorrido.navigator!;
-    final arriba = recorrido._arriba!;
-    if (arriba.settings.arguments == modulo &&
-        arriba.isFirst == (modulo == null)) {
-      return;
-    }
-    // Mientras se guarda no se sale: si falla, hay que decirlo.
-    if (arriba.popDisposition == RoutePopDisposition.doNotPop) {
-      navegador.maybePop();
-      return;
-    }
-    // "Deshacer" ya no tendría dónde.
-    ScaffoldMessenger.of(context).clearSnackBars();
-    if (modulo == null) return navegador.popUntil((ruta) => ruta.isFirst);
-    navegador.pushAndRemoveUntil(
-      rutaDe(modulo, copia, alMomento: true),
-      (ruta) => ruta.isFirst,
-    );
-  }
-
   @override
   Widget build(BuildContext context) => Material(
     color: const Color(0xFFEBF0F5),
@@ -247,11 +353,11 @@ class Menu extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
           children: [
             SizedBox(
-              height: 64,
+              height: 56,
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: InkWell(
-                  onTap: () => _ir(context),
+                  onTap: () => recorrido.ir(context, copia),
                   child: const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 8),
                     child: Logo(104),
@@ -299,7 +405,7 @@ class Menu extends StatelessWidget {
             m?.nombre ?? 'Inicio',
             style: m == recorrido.modulo ? negrita : null,
           ),
-          onTap: () => _ir(context, m),
+          onTap: () => recorrido.ir(context, copia, m),
         ),
       ),
   ];

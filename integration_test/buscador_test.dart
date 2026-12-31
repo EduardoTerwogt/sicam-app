@@ -26,7 +26,7 @@ void main() {
     await esperar(tester, find.text('Agregar “GRIZ CEMEBTO”'));
     expect(find.text(r'$200.00'), findsOneWidget);
     await tocar(tester, find.text('CEMENTO GRIS 50 KG'));
-    expect(find.text('1. CEMENTO GRIS 50 KG'), findsOneWidget);
+    expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
 
     // Lo que ya existe no se puede agregar otra vez; lo nuevo, después de ver parecidos.
     await tocar(tester, find.text('Agregar producto o nota'));
@@ -37,7 +37,7 @@ void main() {
     await esperar(tester, find.text('Agregar “PALA REDONDA”'));
     expect(find.text('PALA CUADRADA'), findsOneWidget);
     await tocar(tester, find.text('Agregar “PALA REDONDA”'));
-    expect(find.text('2. PALA REDONDA'), findsOneWidget);
+    expect(find.text('PALA REDONDA'), findsOneWidget);
     expect(find.text('Falta precio'), findsOneWidget);
 
     await tocar(tester, find.byTooltip('Empezar de nuevo'));

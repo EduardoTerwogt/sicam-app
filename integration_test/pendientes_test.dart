@@ -32,18 +32,21 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(celular);
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    fingirCamara();
     await entrar(tester, 'operador');
+    await irA(tester, 'Entregas pendientes');
     await esperar(tester, find.textContaining('SIC801'));
 
     sinSenal = true;
     await _reabrir(tester);
+    await irA(tester, 'Entregas pendientes');
     await esperar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
     await esperar(tester, find.textContaining('Sin señal · Datos de'));
     // Otras pruebas dejan folios en parte: se revisa el de este.
     expect(
       find.descendant(
         of: find.widgetWithText(ListTile, 'SIC801 · CONSTRUCTORA EJEMPLO'),
-        matching: find.text('En parte'),
+        matching: find.text('Parcial'),
       ),
       findsOneWidget,
     );
@@ -52,14 +55,13 @@ void main() {
     expect(find.textContaining('SIC804'), findsNothing);
 
     await tocar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
-    expect(find.text('EDIFICIO MUESTRA'), findsOneWidget);
-    expect(find.text('ING. PRUEBA'), findsOneWidget);
-    expect(find.text('5500000000'), findsOneWidget);
+    // Se registra ahí mismo.
+    expect(find.text('Selecciona los productos a entregar'), findsOneWidget);
     // De la versión 2: 12 pedidos y 5 entregados; 20 pedidos y 8 cancelados.
-    expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
-    expect(find.text('Pendientes: 7'), findsOneWidget);
-    expect(find.text('Pendientes: 12'), findsOneWidget);
-    expect(find.text('FLETE'), findsNothing);
+    expect(find.text('CEMENTO GRIS 50 KG'), findsNWidgets(2));
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget); // En "Ya entregado".
     expect(find.textContaining(r'$'), findsNothing);
     await volver(tester);
 
@@ -84,6 +86,7 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(escritorio);
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    fingirCamara(hay: false);
     await entrar(tester, 'vendedor');
     await esperar(tester, enMenu('Pendientes'));
     await tocar(tester, enMenu('Pendientes'));
@@ -92,8 +95,11 @@ void main() {
     await tocarFila(tester, 'SIC801');
     // El detalle va junto a la tabla.
     expect(find.text('ING. PRUEBA'), findsOneWidget);
-    expect(find.text('Pendientes: 7'), findsOneWidget);
-    expect(find.text('Empresa y obra'), findsNothing); // La tabla, reducida.
+    expect(find.textContaining('Pendientes de entregar'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.textContaining('Ya entregado'), findsOneWidget);
+    // La tabla se reduce: solo queda el del detalle.
+    expect(find.text('Obra'), findsOneWidget);
     await tocar(tester, enMenu('Inicio'));
   });
 }

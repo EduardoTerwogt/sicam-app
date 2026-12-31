@@ -10,15 +10,13 @@ void main() {
     await tester.binding.setSurfaceSize(celular);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await entrar(tester, 'operador');
-    await esperar(tester, find.textContaining('SIC801'));
-    await tocar(tester, find.text('Maquinaria'));
-    expect(find.text('Control de maquinaria'), findsOneWidget);
+    await irA(tester, 'Control de maquinaria');
 
     // Entregadas hace 9 días: una a 7 y otra a 30.
     final roto = find.widgetWithText(ListTile, 'ROTOMARTILLO');
     Finder en(Finder fila, String texto) =>
-        find.descendant(of: fila, matching: find.text(texto));
-    expect(en(roto, 'GRUPO DEMO · SIC805'), findsOneWidget);
+        find.descendant(of: fila, matching: find.textContaining(texto));
+    expect(en(roto, 'GRUPO DEMO · SIC805 · En obra'), findsOneWidget);
     expect(en(roto, 'Venció hace 2 días'), findsOneWidget);
     expect(find.text('Quedan 21 días'), findsOneWidget);
 
@@ -38,7 +36,7 @@ void main() {
 
     // La app se cierra y vuelve la señal: se envía sola.
     await reabrirApp(tester, () async => sinSenal = false);
-    await esperar(tester, find.textContaining('SIC801'));
+    await esperar(tester, find.text('Control de maquinaria'));
     await esperarQueSeEnvie(tester);
     await salir(tester);
 

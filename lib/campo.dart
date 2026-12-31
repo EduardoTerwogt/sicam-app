@@ -33,6 +33,7 @@ class Campo extends StatelessWidget {
     this.alCambiar,
     this.alTocar,
     this.icono,
+    this.sinNombre = false,
   });
 
   final String nombre;
@@ -62,16 +63,20 @@ class Campo extends StatelessWidget {
   final VoidCallback? alTocar;
   final IconData? icono;
 
+  /// El nombre no se escribe arriba: basta la [sugerencia].
+  final bool sinNombre;
+
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
+      spacing: enEscritorio(context) ? 2 : 4,
       children: [
-        Text.rich(
-          TextSpan(text: nombre, children: [if (obligatorio) asterisco]),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        if (!sinNombre)
+          Text.rich(
+            TextSpan(text: nombre, children: [if (obligatorio) asterisco]),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         TextFormField(
           controller: controller,
           focusNode: foco,
@@ -80,7 +85,12 @@ class Campo extends StatelessWidget {
           onTap: alTocar,
           decoration: InputDecoration(
             hintText: sugerencia,
-            suffixIcon: icono == null ? null : Icon(icono, color: textoSuave),
+            prefixIcon: icono == null || !sinNombre
+                ? null
+                : Icon(icono, size: 18, color: textoSuave),
+            suffixIcon: icono == null || sinNombre
+                ? null
+                : Icon(icono, color: textoSuave),
           ),
           keyboardType: teclado,
           inputFormatters: formatos,

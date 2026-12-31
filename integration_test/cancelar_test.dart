@@ -14,16 +14,17 @@ void main() {
       await tocar(tester, find.textContaining(folio));
       await esperar(tester, find.text('PALA CUADRADA'));
       expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
-      expect(find.text('Cancelar'), findsNothing);
+      expect(find.text('Cancelar folio'), findsNothing);
       await volver(tester);
       await salir(tester);
 
       Future<void> abrirCancelar() async {
         await entrar(tester, 'vendedor');
+        await irA(tester, 'Folios');
         await esperar(tester, find.textContaining(folio));
         await tocar(tester, find.textContaining(folio));
-        await esperar(tester, find.text('Cancelar'));
-        await tocar(tester, find.text('Cancelar'));
+        await esperar(tester, find.text('Cancelar folio'));
+        await tocar(tester, find.text('Cancelar folio'));
         await esperar(tester, find.text('Cancelar todo lo que falta'));
       }
 
@@ -40,12 +41,12 @@ void main() {
       sinSenal = false;
       await tocar(tester, find.text('Cancelar 1 producto'));
       await tester.tap(find.text('Sí, cancelar'));
-      await esperar(tester, find.text('0 de 10 entregadas · 10 canceladas'));
-      expect(find.text('0 de 4 entregadas'), findsOneWidget);
+      await esperar(tester, find.text('Cancelado'));
       await volver(tester);
       await salir(tester);
 
       await entrar(tester, 'operador');
+      await irA(tester, 'Entregas pendientes');
       await esperar(tester, find.textContaining(folio));
       await tocar(tester, find.textContaining(folio));
       await esperar(tester, find.text('CEMENTO GRIS 50 KG'));
@@ -57,14 +58,17 @@ void main() {
       expect(find.text('PALA CUADRADA'), findsNothing);
       await tocar(tester, find.text('Cancelar todo lo que falta'));
       await tester.tap(find.text('Sí, cancelar'));
-      await esperar(tester, find.text('0 de 4 entregadas · 4 canceladas'));
-      expect(find.text('Cancelado'), findsOneWidget);
-      expect(find.text('Cancelar'), findsNothing);
-      expect(find.text('$folio Final.pdf'), findsNothing);
+      // El folio y sus dos productos.
+      await esperarQueSeVaya(tester, find.text('Cancelar todo lo que falta'));
+      await esperarQueSeVaya(tester, find.text('Cancelar folio'));
+      expect(find.text('Cancelado'), findsNWidgets(3));
+      expect(find.text('Cancelar folio'), findsNothing);
+      expect(find.text('Final.pdf'), findsNothing);
       await volver(tester);
       await salir(tester);
 
       await entrar(tester, 'operador');
+      await irA(tester, 'Entregas pendientes');
       await esperar(tester, find.textContaining('SIC801'));
       await esperarQueSeVaya(tester, find.textContaining(folio));
     },

@@ -1,12 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/cotizador/campos.dart';
+import 'package:sicam/tabla.dart' show ListaCompacta;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
 
 void main() {
   prueba(
-    'ENT-2, ENT-3: entrega una parte y luego el resto, aunque se cierre a la mitad',
+    'ENT-2, ENT-3, ENT-6: entrega una parte y luego el resto, aunque se cierre a la mitad',
     (tester) async {
       await tester.binding.setSurfaceSize(celular);
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -14,7 +15,6 @@ void main() {
 
       final folio = await folioPorEntregar(tester);
       await tocar(tester, find.textContaining(folio));
-      await tocar(tester, find.text('Registrar entrega'));
 
       // Una parte: 3 de 10 palas. No deja escribir más de lo pendiente.
       await tocar(tester, find.text('PALA CUADRADA'));
@@ -23,15 +23,46 @@ void main() {
       await tester.pump();
       await tester.enterText(cantidad, '11');
       await tester.pumpAndSettle();
-      expect(find.text('Quedan 7 pendientes'), findsOneWidget);
+      expect(
+        find.descendant(of: cantidad, matching: find.text('3')),
+        findsOneWidget,
+      );
+      await tester.enterText(campo('Comentarios'), 'se dejó en bodega');
       await terminarEntrega(tester, () async {});
       await volver(tester);
-      expect(find.text('Pendientes: 7'), findsOneWidget);
-      expect(find.text('Pendientes: 4'), findsOneWidget);
+      await esperarQueSeEnvie(tester);
+
+      // El historial dice cuándo y a quién, qué se entregó, qué falta y el comentario.
+      await irA(tester, 'Historial de entregas');
+      await tocar(tester, find.textContaining(folio));
+      expect(find.text('Parcial'), findsOneWidget);
+      expect(find.text('ARQ. MODELO'), findsOneWidget);
+      expect(find.text('5500000001'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp('se dejó en bodega', caseSensitive: false)),
+        findsOneWidget,
+      );
+      expect(find.text('Productos entregados'), findsOneWidget);
+      expect(find.text('Pendientes de entregar'), findsOneWidget);
+      expect(find.text('PALA CUADRADA'), findsNWidgets(2));
+      for (final piezas in ['3', '7', '4']) {
+        expect(find.text(piezas), findsOneWidget);
+      }
+      await irA(tester, 'Entregas pendientes');
 
       // El resto: la app se cierra con la firma y una foto ya capturadas.
-      await tocar(tester, find.text('Registrar entrega'));
-      await tocar(tester, find.text('Entregar todo'));
+      await tocar(tester, find.textContaining(folio));
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Ya entregado'),
+            matching: find.byType(ListaCompacta),
+          ),
+          matching: find.text('3'),
+        ),
+        findsOneWidget,
+      );
+      await elegirTodo(tester);
       await tocar(tester, find.text('Siguiente'));
       await tester.enterText(campo('Recibe'), 'sr. almacén');
       await tester.enterText(campo('Teléfono'), '5511111111');
@@ -40,20 +71,20 @@ void main() {
       await tester.tap(find.textContaining('Foto 1'));
       await esperar(tester, fotoTomada(1));
       await reabrirApp(tester);
+      await irA(tester, 'Entregas pendientes');
       await esperar(tester, find.textContaining(folio));
       await tocar(tester, find.textContaining(folio));
-      await tocar(tester, find.text('Registrar entrega'));
       await esperar(tester, fotoTomada(1));
       await tester.tap(find.textContaining('Foto 2'));
       await esperar(tester, fotoTomada(2));
       await tocar(tester, find.text('Siguiente'));
       expect(find.text('SR. ALMACÉN'), findsOneWidget);
-      expect(find.text('7 PALA CUADRADA'), findsOneWidget);
+      expect(find.text('PALA CUADRADA'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
       await tester.tap(find.text('Guardar entrega'));
       await esperar(tester, find.text('Más entregas'));
       await volver(tester);
-      expect(find.text('Todo entregado'), findsOneWidget);
-      await volver(tester);
+      expect(find.textContaining(folio), findsNothing);
       await esperarQueSeEnvie(tester);
 
       final entregas = await Supabase.instance.client

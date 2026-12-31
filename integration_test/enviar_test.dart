@@ -28,11 +28,8 @@ void main() {
 
     sinSenal = true;
     await tocar(tester, find.textContaining(folio));
-    await tocar(tester, find.text('Registrar entrega'));
-    await tocar(tester, find.text('Entregar todo'));
+    await elegirTodo(tester);
     await terminarEntrega(tester, () async {});
-    await volver(tester);
-    expect(find.text('Todo entregado'), findsOneWidget);
     await volver(tester);
     // Primero lo intenta: en Windows tarda en saber que no hay señal.
     await esperar(tester, find.text('1 por enviar'));
@@ -77,8 +74,7 @@ void main() {
     fingirCamara();
     final folio = await folioPorEntregar(tester);
     await tocar(tester, find.textContaining(folio));
-    await tocar(tester, find.text('Registrar entrega'));
-    await tocar(tester, find.text('Entregar todo'));
+    await elegirTodo(tester);
     await terminarEntrega(tester, () async {});
     await tocar(tester, find.text('Más entregas'));
     await esperarQueSeEnvie(tester);

@@ -8,7 +8,9 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
     show
+        Checkbox,
         FilledButton,
+        Icons,
         Image,
         ListTile,
         Scrollable,
@@ -107,7 +109,29 @@ Future<void> entrar(
   await tester.pump();
 }
 
+/// El botón que empieza una cotización: Inicio ya se ve, en el celular y en escritorio.
+final botonDeNueva = find.ancestor(
+  of: find.text('Nueva cotización'),
+  matching: find.bySubtype<FilledButton>(),
+);
+
+/// En el celular: abre un módulo desde Inicio, con la barra si está en otro.
+Future<void> irA(WidgetTester tester, String titulo) async {
+  await _aInicio(tester);
+  final renglon = find.widgetWithText(ListTile, titulo);
+  await esperar(tester, renglon);
+  await tocar(tester, renglon);
+}
+
+Future<void> _aInicio(WidgetTester tester) async {
+  final barra = find.byIcon(Icons.home_outlined).hitTestable();
+  if (find.byType(Menu).evaluate().isEmpty && barra.evaluate().isNotEmpty) {
+    await tocar(tester, barra);
+  }
+}
+
 Future<void> salir(WidgetTester tester) async {
+  await _aInicio(tester);
   final conMenu = find.byTooltip('Usuario').evaluate().isNotEmpty;
   await tocar(tester, _salir);
   if (conMenu) await tocar(tester, find.text('Salir'));
@@ -124,6 +148,16 @@ Future<void> tocar(WidgetTester tester, Finder donde) async {
   await tester.ensureVisible(donde);
   await tester.pump();
   await tester.tap(donde);
+  await tester.pumpAndSettle();
+}
+
+/// Baja por la lista hasta que se vea.
+Future<void> bajarA(WidgetTester tester, Finder donde) async {
+  await tester.scrollUntilVisible(
+    donde,
+    200,
+    scrollable: find.byType(Scrollable).last,
+  );
   await tester.pumpAndSettle();
 }
 
@@ -172,9 +206,8 @@ Future<void> abrirCotizacion(WidgetTester tester, Size pantalla) async {
   await tester.binding.setSurfaceSize(pantalla);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await entrar(tester, 'vendedor');
-  await esperar(tester, find.text('Últimos folios'));
-  // En escritorio también está en el menú.
-  await tocar(tester, find.text('Nueva cotización').last);
+  await esperar(tester, botonDeNueva);
+  await tocar(tester, botonDeNueva);
   await esperar(tester, campo('Empresa'));
   final vaciar = pantalla == celular
       ? find.byTooltip('Empezar de nuevo')
@@ -195,13 +228,13 @@ Future<void> elegir(
   await tocar(tester, fila);
 }
 
-/// Genera un folio con 10 palas y 4 cementos, y entra como operador hasta verlo.
+/// Genera un folio con 10 palas y 4 cementos, y entra como operador hasta verlo en pendientes.
 Future<String> folioPorEntregar(
   WidgetTester tester, {
   double? precioDePala = 180,
 }) async {
   await entrar(tester, 'vendedor');
-  await esperar(tester, find.text('Últimos folios'));
+  await esperar(tester, botonDeNueva);
   final folio = await guardar(nuevaClave(), {
     'empresa': {'id': null, 'nombre': 'GRUPO DEMO'},
     'obra': {'id': null, 'nombre': 'BODEGA 1'},
@@ -221,14 +254,19 @@ Future<String> folioPorEntregar(
   });
   await salir(tester);
   await entrar(tester, 'operador');
+  await irA(tester, 'Entregas pendientes');
   await esperar(tester, find.textContaining(folio));
   return folio;
 }
 
 /// Toma siempre la misma foto. La cámara de verdad se prueba con Patrol, en Android.
 class _CamaraFingida extends ImagePickerPlatform {
+  _CamaraFingida(this.hay);
+
+  final bool hay;
+
   @override
-  bool supportsImageSource(ImageSource source) => true;
+  bool supportsImageSource(ImageSource source) => hay;
 
   @override
   Future<XFile?> getImageFromSource({
@@ -241,10 +279,21 @@ class _CamaraFingida extends ImagePickerPlatform {
   );
 }
 
-void fingirCamara() {
+/// Con [hay] en falso, un equipo sin cámara: ahí las entregas solo se consultan.
+void fingirCamara({bool hay = true}) {
   final camara = ImagePickerPlatform.instance;
-  ImagePickerPlatform.instance = _CamaraFingida();
+  ImagePickerPlatform.instance = _CamaraFingida(hay);
   addTearDown(() => ImagePickerPlatform.instance = camara);
+}
+
+/// Marca todos los productos pendientes, completos.
+Future<void> elegirTodo(WidgetTester tester) async {
+  final sinMarcar = find.byWidgetPredicate(
+    (w) => w is Checkbox && w.value == false,
+  );
+  while (sinMarcar.evaluate().isNotEmpty) {
+    await tocar(tester, sinMarcar.first);
+  }
 }
 
 /// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
@@ -300,16 +349,16 @@ Future<void> verHoja(WidgetTester tester, Finder archivo) async {
 }
 
 /// Desde el folio: el servidor crea el PDF final solo, en unos segundos.
-Future<void> esperarFinal(WidgetTester tester, String folio) async {
+Future<void> esperarFinal(WidgetTester tester) async {
   await tester.pumpAndSettle();
   final actualizar = find.byTooltip('Actualizar');
   for (var i = 0; i < 20 && actualizar.evaluate().isNotEmpty; i++) {
     await tester.pump(const Duration(milliseconds: 500));
     await tocar(tester, actualizar);
-    await esperar(tester, find.text('$folio Final.pdf'));
+    await esperar(tester, find.text('Final.pdf'));
   }
   expect(actualizar, findsNothing);
-  expect(find.text('$folio Final.pdf'), findsOneWidget);
+  expect(find.text('Final.pdf'), findsOneWidget);
 }
 
 /// A la pantalla anterior, sin que se vean las dos a la vez.
@@ -321,6 +370,9 @@ Future<void> volver(WidgetTester tester) async {
 
 /// Espera a que no falte nada por enviar.
 Future<void> esperarQueSeEnvie(WidgetTester tester) async {
+  for (var i = 0; i < 250 && (await baseLocal.leerEnvios()).isNotEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   await esperarQueSeVaya(
     tester,
     find.textContaining(RegExp('por enviar|Enviando')),

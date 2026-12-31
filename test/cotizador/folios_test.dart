@@ -78,22 +78,28 @@ Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
   ],
 };
 
-Future<void> _ver(WidgetTester tester, Map<String, dynamic> datos) =>
-    tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: Detalle(datos))),
-      ),
-    );
+/// Alto, para que se dibuje todo.
+Future<void> _ver(
+  WidgetTester tester,
+  Map<String, dynamic> datos, [
+  Size tamano = const Size(800, 2000),
+]) {
+  tester.view
+    ..physicalSize = tamano
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  return tester.pumpWidget(MaterialApp(home: Scaffold(body: Detalle(datos))));
+}
 
 void main() {
   testWidgets('VEN-1: cada archivo aparece una vez, con lo que lo distingue', (
     tester,
   ) async {
     await _ver(tester, _folio());
-    expect(find.text('SIC900 Cotización.pdf'), findsOneWidget);
-    expect(find.text('SIC900 Comprobante 1.pdf'), findsOneWidget);
+    expect(find.text('Cotización.pdf'), findsOneWidget);
+    expect(find.text('Comprobante 1.pdf'), findsOneWidget);
     expect(find.text('29-dic-2026 · SR. X'), findsNWidgets(2));
-    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Final.pdf'), findsOneWidget);
     expect(find.text('Falta precio'), findsOneWidget);
   });
 
@@ -105,17 +111,17 @@ void main() {
     final [pala, ...] = datos['productos'] as List;
     (pala as Map)['falta_precio'] = false;
     await _ver(tester, {...datos, 'final': 'creando'});
-    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
     await _ver(tester, datos);
-    expect(find.text('SIC900 Final.pdf'), findsNothing);
+    expect(find.text('Final.pdf'), findsNothing);
     // Llegó otra entrega: el anterior ya no se ofrece, y después solo el último.
     await _ver(tester, {
       ..._folio(),
       'productos': datos['productos'],
       'final': 'creando',
     });
-    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
     final dos = _folio();
     (dos['archivos'] as List).add({
@@ -125,7 +131,7 @@ void main() {
       'entrega': null,
     });
     await _ver(tester, dos);
-    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Final.pdf'), findsOneWidget);
     expect(find.text('31-dic-2026'), findsOneWidget);
   });
 
@@ -144,30 +150,22 @@ void main() {
   testWidgets('VEN-1: el avance cabe en un celular con letra grande', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(360, 740);
-    tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-    addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await _ver(tester, _folio());
-    expect(
-      find.text('350 de 1200 entregadas · 800 canceladas'),
-      findsOneWidget,
-    );
+    await _ver(tester, _folio(), const Size(360, 2400));
+    expect(find.textContaining('350 de 1200'), findsOneWidget);
     // Se entregó y después se quitó de la cotización.
-    expect(
-      find.text('5 entregadas · Ya no está en la cotización'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Ya no está en la cotización'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
   });
 
   testWidgets('VEN-2: solo se cancela si falta entregar algo', (tester) async {
     final datos = _folio();
     await _ver(tester, datos);
-    expect(find.text('Cancelar'), findsOneWidget);
+    expect(find.text('Cancelar folio'), findsOneWidget);
     (datos['productos'] as List).removeLast();
     await _ver(tester, {...datos});
-    expect(find.text('Cancelar'), findsNothing);
+    expect(find.text('Cancelar folio'), findsNothing);
   });
 
   for (final ancho in [1280.0, 800.0]) {

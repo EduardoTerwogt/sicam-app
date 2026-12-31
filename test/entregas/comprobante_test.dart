@@ -33,7 +33,9 @@ Future<int> _hojas(
     'entregas': <Object>[],
   });
   final entrega = Entrega()
-    ..entregarTodo(folio)
+    ..piezas.addAll({
+      for (final p in folio.pendientes) p.id: p.falta?.toDouble(),
+    })
     ..recibe = 'ING. PRUEBA'
     ..telefono = '5500000000'
     ..comentarios = comentarios

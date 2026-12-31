@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../campo.dart';
+import 'calculos.dart' show cifra;
 import '../estilo.dart';
 import 'buscador.dart';
 
@@ -59,7 +60,18 @@ Future<List<Opcion>> opcionesDeCatalogo(
   ValueChanged<Elegido> alElegir,
 ) async {
   final texto = escrito.trim();
-  final filas = await buscarEn(catalogo, texto);
+  var filas = await buscarEn(catalogo, texto);
+  // Ya está elegida: al tocar el campo se ven también las demás, para cambiarla.
+  if (catalogo == .empresas &&
+      texto.isNotEmpty &&
+      filas.any((fila) => fila['igual'] as bool)) {
+    final vistas = {for (final fila in filas) fila['id']};
+    filas = [
+      ...filas,
+      for (final fila in await buscarEn(catalogo, ''))
+        if (!vistas.contains(fila['id'])) fila,
+    ];
+  }
   return [
     for (final fila in filas)
       Opcion(
@@ -98,6 +110,7 @@ class CampoVivo extends StatefulWidget {
     this.foco,
     this.alTocar,
     this.icono,
+    this.sinNombre = false,
   });
 
   final String nombre;
@@ -122,6 +135,7 @@ class CampoVivo extends StatefulWidget {
   final FocusNode? foco;
   final VoidCallback? alTocar;
   final IconData? icono;
+  final bool sinNombre;
 
   @override
   State<CampoVivo> createState() => _CampoVivoState();
@@ -254,6 +268,7 @@ class _CampoVivoState extends State<CampoVivo> {
     alCambiar: widget.alCambiar,
     alTocar: widget.alTocar,
     icono: widget.icono,
+    sinNombre: widget.sinNombre,
     alTerminar: elegirResaltada == null
         ? null
         : () => _alTerminar(elegirResaltada),
@@ -328,7 +343,7 @@ class _FilaOpcion extends StatelessWidget {
       });
     }
     return ListTile(
-      minTileHeight: enEscritorio(context) ? 40 : 48,
+      minTileHeight: enEscritorio(context) ? 32 : 48,
       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       selected: resaltada,
@@ -365,6 +380,8 @@ class CampoNumero extends StatefulWidget {
     this.alineado = TextAlign.right,
     this.foco,
     this.alTerminar,
+    this.estilo,
+    this.dinero = false,
   });
 
   final String etiqueta;
@@ -375,6 +392,10 @@ class CampoNumero extends StatefulWidget {
   final TextAlign alineado;
   final FocusNode? foco;
   final VoidCallback? alTerminar;
+  final TextStyle? estilo;
+
+  /// Mientras no se escribe en él, con centavos: "1,250.50".
+  final bool dinero;
 
   @override
   State<CampoNumero> createState() => _CampoNumeroState();
@@ -383,16 +404,30 @@ class CampoNumero extends StatefulWidget {
 class _CampoNumeroState extends State<CampoNumero> {
   static final _soloDigitos = RegExp(r'^\d*\.?\d*$');
   static final _numero = RegExp(r'^\d*\.?\d{0,6}$');
-  late final _controller = TextEditingController(
-    text: escribirNumero(widget.valor),
-  );
+  late final _controller = TextEditingController(text: _escrito);
+  bool _escribiendo = false;
+
+  String get _escrito => switch (widget.valor) {
+    final valor? when widget.dinero && !_escribiendo => cifra(valor),
+    final valor => escribirNumero(valor),
+  };
 
   @override
   void didUpdateWidget(CampoNumero anterior) {
     super.didUpdateWidget(anterior);
-    if (widget.valor != leerNumero(_controller.text)) {
-      _controller.text = escribirNumero(widget.valor);
+    // Lo que se está escribiendo no se toca: "12." ya vale 12.
+    if (!_escribiendo || widget.valor != leerNumero(_controller.text)) {
+      if (_controller.text != _escrito) _controller.text = _escrito;
     }
+  }
+
+  void _alEnfocar(bool enfocado) {
+    _escribiendo = enfocado;
+    if (_controller.text == _escrito) return;
+    _controller.value = TextEditingValue(
+      text: _escrito,
+      selection: TextSelection(baseOffset: 0, extentOffset: _escrito.length),
+    );
   }
 
   @override
@@ -421,17 +456,22 @@ class _CampoNumeroState extends State<CampoNumero> {
   @override
   Widget build(BuildContext context) => Semantics(
     label: widget.etiqueta,
-    child: TextField(
-      controller: _controller,
-      focusNode: widget.foco,
-      textAlign: widget.alineado,
-      decoration: widget.decoracion,
-      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      textInputAction: TextInputAction.next,
-      inputFormatters: [TextInputFormatter.withFunction(_limpiar)],
-      onChanged: (escrito) => widget.alCambiar(leerNumero(escrito)),
-      onEditingComplete: widget.alTerminar,
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: _alEnfocar,
+      child: TextField(
+        controller: _controller,
+        focusNode: widget.foco,
+        textAlign: widget.alineado,
+        decoration: widget.decoracion,
+        style: numeros.merge(widget.estilo),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textInputAction: TextInputAction.next,
+        inputFormatters: [TextInputFormatter.withFunction(_limpiar)],
+        onChanged: (escrito) => widget.alCambiar(leerNumero(escrito)),
+        onEditingComplete: widget.alTerminar,
+      ),
     ),
   );
 }

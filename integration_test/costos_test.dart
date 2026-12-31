@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show ListTile, TextField;
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:sicam/cotizador/campos.dart' show CampoNumero;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -42,24 +42,18 @@ void main() {
     await tester.binding.setSurfaceSize(celular);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await entrar(tester, 'operador');
-    await esperar(tester, find.textContaining('SIC801'));
+    await irA(tester, 'Registrar costos');
+    // Los productos van juntos por folio, y se captura al tocar uno.
+    await bajarA(tester, find.text('SIC805 · GRUPO DEMO'));
     await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
 
     sinSenal = true;
-    await tocar(tester, find.text('Costos'));
     // SIC803 ya tiene su costo, y SIC802 no se ha entregado.
     expect(find.textContaining('SIC803'), findsNothing);
     expect(find.textContaining('SIC802'), findsNothing);
-    expect(
-      find.descendant(
-        of: find.widgetWithText(ListTile, 'SIC805 · GRUPO DEMO'),
-        matching: find.text('2 productos sin costo'),
-      ),
-      findsOneWidget,
-    );
-    await tocar(tester, find.textContaining('SIC805'));
-    expect(find.text('2 piezas'), findsOneWidget);
+    expect(find.textContaining('ROTOMARTILLO'), findsOneWidget);
     await tocar(tester, find.textContaining('REVOLVEDORA'));
+    expect(find.text('SIC805 · 2 piezas'), findsOneWidget);
 
     // Si falta algo, lo marca.
     await tocar(tester, find.text('Guardar'));
@@ -91,7 +85,6 @@ void main() {
     expect(find.text(r'$1,160.58'), findsOneWidget);
     await _escribir(tester, '900', 'CASA DE PRUEBA');
     await tocar(tester, find.text('Guardar'));
-    await volver(tester);
     // El aviso queda encima unos segundos.
     await esperarQueSeVaya(tester, find.text('Costo guardado'));
     await esperar(tester, find.text('2 por enviar'));
@@ -106,10 +99,8 @@ void main() {
     expect(await _costos('FERRETERÍA FICTICIA'), [1000.5]);
     expect(await _costos('CASA DE PRUEBA'), [900]);
     await esperarQueSeVaya(tester, find.textContaining('Sin señal'));
-    await tocar(tester, find.textContaining('SIC805'));
     expect(find.textContaining('ROTOMARTILLO'), findsOneWidget);
     expect(find.textContaining('REVOLVEDORA'), findsNothing);
-    await volver(tester);
   });
 
   prueba('CIE-3: el vendedor registra un costo en escritorio', (tester) async {

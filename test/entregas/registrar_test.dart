@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
+import 'package:sicam/cotizador/cotizar.dart' show Piezas;
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/entrega.dart';
 import 'package:sicam/entregas/registrar.dart';
@@ -39,10 +40,8 @@ void main() {
     expect(fechaYHora(DateTime(2027, 1, 8, 9, 5)), '08-ene-27, 09:05');
   });
 
-  test('ENT-2: entregar todo toma lo pendiente, con o sin cantidad', () {
-    final entrega = Entrega()
-      ..entregarTodo(_folio({'pala': 4, 'flete': null, 'disco': 0}));
-    expect(entrega.piezas, {'pala': 4, 'flete': null});
+  test('ENT-2: pide al menos un producto y cuántas piezas', () {
+    final entrega = Entrega()..piezas.addAll({'pala': 4, 'flete': null});
     expect(entrega.faltaProductos, isNull);
     expect(Entrega().faltaProductos, 'Elige al menos un producto');
     entrega.piezas['pala'] = 0;
@@ -147,7 +146,7 @@ void main() {
 
     /// Abre la captura con [borrador] en el equipo.
     Future<void> abrir(WidgetTester tester, Entrega borrador) async {
-      base = BaseLocal(NativeDatabase.memory());
+      base = _BaseLenta(NativeDatabase.memory());
       await base.guardarBorrador('yo-f1', Entrega.datos, borrador.borrador());
       for (final i in [0, 1]) {
         await base.guardarBorrador(
@@ -262,7 +261,10 @@ void main() {
         find.text('Cambió lo pendiente. Revisa los productos.'),
         findsOneWidget,
       );
-      expect(find.text('Completo'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is Piezas && w.valor == 2),
+        findsOneWidget,
+      );
 
       servidor = {'huella': 'x', 'folios': <Object>[]};
       await copia.actualizar();
@@ -271,6 +273,33 @@ void main() {
       await tester.tap(find.text('Siguiente'));
       await tester.pumpAndSettle();
       expect(find.text('Elige al menos un producto'), findsOneWidget);
+      await cerrar(tester);
+    });
+
+    testWidgets('ENT-3: al verse una foto ya se puede tomar la que sigue', (
+      tester,
+    ) async {
+      final camara = ImagePickerPlatform.instance;
+      ImagePickerPlatform.instance = _FotoPerdida();
+      addTearDown(() => ImagePickerPlatform.instance = camara);
+      servidor = datos(4);
+      await abrir(tester, llena()..paso = 2);
+      final lenta = (base as _BaseLenta)..espera = Completer();
+      await tester.scrollUntilVisible(
+        find.text('Foto opcional'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Foto opcional'));
+      await tester.pump(const Duration(milliseconds: 100));
+      // Algo más redibuja la pantalla mientras se guarda.
+      servidor = datos(3);
+      await copia.actualizar();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Foto opcional'), findsOneWidget);
+      lenta.espera!.complete();
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Foto opcional tomada'), findsOneWidget);
       await cerrar(tester);
     });
 
@@ -301,7 +330,30 @@ void main() {
   });
 }
 
+/// Con [espera], tarda en guardar.
+class _BaseLenta extends BaseLocal {
+  _BaseLenta(super.base);
+
+  Completer<void>? espera;
+
+  @override
+  Future<void> guardarBorrador(
+    String clave,
+    String parte,
+    Uint8List contenido,
+  ) async {
+    if (parte != Entrega.datos) await espera?.future;
+    await super.guardarBorrador(clave, parte, contenido);
+  }
+}
+
 class _FotoPerdida extends ImagePickerPlatform {
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async => (await getLostData()).file;
+
   @override
   Future<LostDataResponse> getLostData() async {
     final foto = XFile.fromData(

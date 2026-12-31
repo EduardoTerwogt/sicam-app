@@ -12,7 +12,6 @@ void main() {
       final folio = await folioPorEntregar(tester);
       await tocar(tester, find.textContaining(folio));
 
-      await tocar(tester, find.text('Registrar entrega'));
       await tocar(tester, find.text('PALA CUADRADA'));
       await tocar(tester, find.byTooltip('Menos'));
       await terminarEntrega(tester, $.platform.android.takeCameraPhoto);
@@ -27,13 +26,13 @@ void main() {
       );
       await $.platform.android.pressBack();
       await volver(tester);
-      expect(find.text('Pendientes: 1'), findsOneWidget);
 
-      await tocar(tester, find.text('Registrar entrega'));
-      await tocar(tester, find.text('Entregar todo'));
+      await tocar(tester, find.textContaining(folio));
+      expect(find.text('Ya entregado'), findsOneWidget);
+      await elegirTodo(tester);
       await terminarEntrega(tester, $.platform.android.takeCameraPhoto);
       await volver(tester);
-      expect(find.text('Todo entregado'), findsOneWidget);
+      expect(find.textContaining(folio), findsNothing);
     },
   );
 }

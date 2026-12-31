@@ -7,9 +7,10 @@ import 'package:share_plus/share_plus.dart';
 
 import 'barra.dart';
 import 'estilo.dart';
+import 'tabla.dart' show Enlace;
 
 /// Un PDF para verlo, descargarlo y compartirlo. [pedir] lo trae, y se repite si falla.
-/// [enLista], es un renglón entre otros y se pide hasta que se toca.
+/// [enLista], es un renglón entre otros y se pide hasta que se toca; con [enlace], solo ese texto.
 class ArchivoPdf extends StatefulWidget {
   const ArchivoPdf({
     super.key,
@@ -17,12 +18,18 @@ class ArchivoPdf extends StatefulWidget {
     required this.detalle,
     required this.pedir,
     this.enLista = false,
+    this.titulo,
+    this.enlace,
   });
 
   final String nombre;
   final String detalle;
   final Future<Uint8List> Function() pedir;
   final bool enLista;
+
+  /// Lo que se lee, si no es el nombre del archivo.
+  final String? titulo;
+  final String? enlace;
 
   @override
   State<ArchivoPdf> createState() => _ArchivoPdfState();
@@ -83,8 +90,13 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
   Future<void> _ver() => Navigator.push(
     context,
     MaterialPageRoute<void>(
+      // Sigue siendo parte de donde se abrió: así no aparece la barra al entregar.
+      settings: ModalRoute.settingsOf(context),
       builder: (_) => Scaffold(
-        appBar: AppBar(title: Text(widget.nombre)),
+        appBar: AppBar(
+          title: Text(widget.nombre),
+          actions: [..._acciones(), const SizedBox(width: 4)],
+        ),
         body: PdfPreview(
           build: (_) => _pdf!,
           useActions: false,
@@ -128,14 +140,41 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     }
   }
 
+  List<Widget> _acciones({bool compartir = true}) => [
+    IconButton(
+      tooltip: 'Descargar',
+      icon: const Icon(Icons.download_outlined),
+      onPressed: _al('Descargar', _descargar),
+    ),
+    if (compartir)
+      Builder(
+        builder: (boton) => IconButton(
+          tooltip: 'Compartir',
+          icon: const Icon(Icons.ios_share),
+          onPressed: _al('Compartir', () => _compartir(boton)),
+        ),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final enLista = widget.enLista;
+    if (widget.enlace case final enlace?) {
+      return Enlace(
+        _pidiendo
+            ? 'Abriendo…'
+            : _fallo
+            ? 'No se pudo abrir. Reintentar'
+            : enlace,
+        color: _fallo ? rojo : null,
+        alTocar: _al('Abrir', _ver),
+      );
+    }
     final enAndroid = defaultTargetPlatform == TargetPlatform.android;
     final renglon = ListTile(
-      contentPadding: margenConBoton(context),
+      contentPadding: margenConBoton,
       leading: const Icon(Icons.description_outlined, color: acento),
-      title: Text(widget.nombre, style: negrita),
+      title: Text(widget.titulo ?? widget.nombre, style: negrita),
       subtitle: Text(
         _pidiendo
             ? (enLista ? 'Abriendo…' : 'Creando…')
@@ -150,21 +189,7 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
           ? TextButton(onPressed: _pedir, child: const Text('Reintentar'))
           : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Descargar',
-                  icon: const Icon(Icons.download_outlined),
-                  onPressed: _al('Descargar', _descargar),
-                ),
-                if (enAndroid || enLista)
-                  Builder(
-                    builder: (boton) => IconButton(
-                      tooltip: 'Compartir',
-                      icon: const Icon(Icons.ios_share),
-                      onPressed: _al('Compartir', () => _compartir(boton)),
-                    ),
-                  ),
-              ],
+              children: _acciones(compartir: enAndroid || enLista),
             ),
     );
     if (enLista) return renglon;

@@ -57,9 +57,9 @@ void main() {
     final enLista = find.textContaining(folio);
     void sinPrecios() => expect(find.textContaining(r'$'), findsNothing);
     Future<void> entregar(Map<String, String?> productos) async {
-      await tocar(tester, find.text('Registrar entrega'));
       for (final MapEntry(key: producto, value: piezas) in productos.entries) {
-        await tocar(tester, find.textContaining(producto));
+        // También puede estar en "Ya entregado", abajo.
+        await tocar(tester, find.textContaining(producto).first);
         if (piezas != null) {
           await tester.enterText(find.byType(CampoNumero), piezas);
           await tester.pumpAndSettle();
@@ -73,13 +73,12 @@ void main() {
 
     // El operador entrega una parte sin señal y cierra la app.
     await entrar(tester, 'operador');
+    await irA(tester, 'Entregas pendientes');
     await esperar(tester, enLista);
     sinSenal = true;
     await tocar(tester, enLista);
     sinPrecios();
     await entregar({'PALA CUADRADA': '4', 'ROTOMARTILLO': null});
-    expect(find.text('Pendientes: 6'), findsOneWidget);
-    await volver(tester);
     await esperar(tester, find.text('1 por enviar'));
     await reabrirApp(tester);
     await esperar(tester, find.text('1 por enviar'));
@@ -87,13 +86,13 @@ void main() {
     // Vuelve la señal: se envía sola, y entrega otra parte.
     sinSenal = false;
     await esperarQueSeEnvie(tester);
+    await irA(tester, 'Entregas pendientes');
     await tocar(tester, enLista);
     await entregar({'PALA CUADRADA': '3', 'DISCO DE CORTE': null});
-    expect(find.text('Pendientes: 3'), findsOneWidget);
-    await volver(tester);
     await esperarQueSeEnvie(tester);
 
     // El equipo quedó en renta.
+    // Con la barra de abajo se pasa de un módulo a otro.
     await tocar(tester, find.text('Maquinaria'));
     final renta = find.ancestor(of: enLista, matching: find.byType(ListTile));
     expect(
@@ -104,7 +103,7 @@ void main() {
 
     // Lo que costó.
     await tocar(tester, find.text('Costos'));
-    await tocar(tester, enLista);
+    await esperar(tester, enLista);
     sinPrecios();
     await tocar(tester, find.textContaining('DISCO DE CORTE'));
     await tester.enterText(find.byType(CampoNumero), '100');
@@ -114,46 +113,50 @@ void main() {
     await tocar(tester, find.text('Guardar'));
     await esperar(tester, find.text('Costo guardado'));
     await esperarQueSeVaya(tester, find.text('Costo guardado'));
-    expect(find.textContaining('DISCO DE CORTE'), findsNothing);
-    await volver(tester);
     await esperarQueSeEnvie(tester);
     await salir(tester);
 
     // El vendedor cancela las palas que ya no van y completa el precio.
     await entrar(tester, 'vendedor');
+    await irA(tester, 'Folios');
     await esperar(tester, enLista);
     await tocar(tester, enLista);
-    await esperar(tester, find.text('7 de 10 entregadas'));
-    expect(find.text('2 de 2 entregadas'), findsOneWidget);
-    expect(find.text('1 de 1 entregadas'), findsOneWidget);
-    await tocar(tester, find.text('Cancelar'));
+    await esperar(tester, find.text('7 de 10'));
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    await bajarA(tester, find.text('Cancelar folio'));
+    await tocar(tester, find.text('Cancelar folio'));
     await esperar(tester, find.text('Cancelar todo lo que falta'));
     await tocar(tester, find.text('Cancelar todo lo que falta'));
     await tester.tap(find.text('Sí, cancelar'));
-    await esperar(tester, find.text('7 de 10 entregadas · 3 canceladas'));
+    await esperar(tester, find.text('7 · 3 canceladas'));
     await esperar(tester, find.text('Falta precio'));
     await tocar(tester, find.text('Completar precios'));
     await esperar(tester, find.byType(CampoNumero));
     await tester.enterText(find.byType(CampoNumero), '150');
     await tester.pump();
     await tocar(tester, find.text('Guardar precios'));
-    await esperar(tester, find.text(r'$3,000.00'));
-    await esperarFinal(tester, folio);
-    await verHoja(tester, find.text('$folio Final.pdf'));
+    await esperarQueSeVaya(tester, find.text('Guardar precios'));
+    await esperarQueSeVaya(tester, find.text('Falta precio'));
+    expect(find.text(r'$3,000.00'), findsNWidgets(2)); // Subtotal y total.
+    await esperarFinal(tester);
+    await verHoja(tester, find.text('Final.pdf'));
     await volver(tester);
     await salir(tester);
 
     // Al operador ya no le queda pendiente, y conserva sus dos comprobantes.
     await entrar(tester, 'operador');
+    await irA(tester, 'Entregas pendientes');
     await esperar(tester, find.textContaining('SIC801'));
     await esperarQueSeVaya(tester, enLista);
     await tocar(tester, find.text('Historial'));
     await tocar(tester, find.text('$folio · GRUPO DEMO'));
-    expect(find.text('7 de 10 entregadas · 3 canceladas'), findsOneWidget);
-    expect(find.text('$folio Comprobante 1.pdf'), findsOneWidget);
+    expect(find.text('Productos entregados'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('Pendientes de entregar'), findsNothing);
+    expect(find.text('Comprobante 1.pdf'), findsOneWidget);
     expect(find.textContaining('Final'), findsNothing);
     sinPrecios();
-    await verHoja(tester, find.text('$folio Comprobante 2.pdf'));
+    await verHoja(tester, find.text('Comprobante 2.pdf'));
     await volver(tester);
   });
 }

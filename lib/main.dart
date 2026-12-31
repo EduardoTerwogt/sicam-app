@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'administracion/acceso.dart';
 import 'barra.dart';
 import 'entregas/copia.dart';
-import 'entregas/secciones.dart';
 import 'estilo.dart';
 import 'inicio.dart';
 import 'menu.dart';
@@ -43,9 +42,6 @@ class _PrincipalState extends State<Principal> {
 
   final _recorrido = Recorrido();
 
-  /// La que ve el operador.
-  int _seccion = 0;
-
   @override
   void dispose() {
     _recorrido.dispose();
@@ -54,53 +50,46 @@ class _PrincipalState extends State<Principal> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.permiso == 'total'
-      ? _conMenu()
-      : _pantalla(
-          secciones[_seccion].titulo,
-          secciones[_seccion].abrir(_copia),
-          menu: NavigationBar(
-            selectedIndex: _seccion,
-            onDestinationSelected: (i) => setState(() => _seccion = i),
-            destinations: [
-              for (final s in secciones)
-                NavigationDestination(icon: Icon(s.icono), label: s.nombre),
-            ],
+  Widget build(BuildContext context) {
+    final vende = widget.permiso == 'total';
+    final inicio = Inicio(_copia, vende: vende);
+    // Las pantallas se abren dentro, para que el menú o la barra se queden.
+    return ConMenu(
+      menu: vende ? Menu(_recorrido, _copia) : null,
+      usuario: MenuDeUsuario(_copia),
+      child: ConBarra(
+        _recorrido,
+        _copia,
+        child: NavigatorPopHandler(
+          onPopWithResult: (_) => _recorrido.navigator!.maybePop(),
+          child: Navigator(
+            observers: [_recorrido],
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (context) => ConMenu.de(context)
+                  ? Scaffold(
+                      appBar: barra(
+                        context,
+                        'Inicio',
+                        acciones: [nuevaCotizacion(context, _copia)],
+                      ),
+                      body: InicioDeEscritorio(_copia, _recorrido),
+                    )
+                  : _pantalla(inicio),
+            ),
           ),
-        );
-
-  /// Las pantallas se abren dentro, para que en escritorio el menú se quede.
-  Widget _conMenu() => ConMenu(
-    menu: Menu(_recorrido, _copia),
-    usuario: MenuDeUsuario(_copia),
-    child: NavigatorPopHandler(
-      onPopWithResult: (_) => _recorrido.navigator!.maybePop(),
-      child: Navigator(
-        observers: [_recorrido],
-        onGenerateRoute: (_) => MaterialPageRoute<void>(
-          builder: (context) => ConMenu.de(context)
-              ? Scaffold(
-                  appBar: barra(
-                    context,
-                    'Inicio',
-                    acciones: [nuevaCotizacion(context, _copia)],
-                  ),
-                  body: Inicio(_copia, _recorrido),
-                )
-              : _pantalla('Inicio', Inicio(_copia, _recorrido)),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _pantalla(String titulo, Widget contenido, {Widget? menu}) => Scaffold(
+  Widget _pantalla(Widget contenido) => Scaffold(
     appBar: AppBar(
       leadingWidth: 98,
       leading: const Padding(
         padding: EdgeInsets.only(left: 16, right: 6),
         child: Logo(76),
       ),
-      title: Text(titulo),
+      title: const Text('Inicio'),
       actions: [
         IconButton(
           tooltip: 'Salir',
@@ -110,6 +99,5 @@ class _PrincipalState extends State<Principal> {
       ],
     ),
     body: contenido,
-    bottomNavigationBar: menu,
   );
 }

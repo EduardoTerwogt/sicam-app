@@ -9,8 +9,12 @@ Future<void> _abrirFolios(WidgetTester tester, Size pantalla) async {
   await tester.binding.setSurfaceSize(pantalla);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await entrar(tester, 'vendedor');
-  await esperar(tester, find.text('Ver todos'));
-  await tocar(tester, find.text('Ver todos'));
+  await esperar(tester, botonDeNueva);
+  if (pantalla == celular) {
+    await irA(tester, 'Folios');
+  } else {
+    await tocar(tester, find.text('Ver todos'));
+  }
   await esperar(tester, find.byType(TextField));
 }
 
@@ -43,25 +47,25 @@ void main() {
     await tocar(tester, folio);
 
     await esperar(tester, find.text(r'$5,637.60'));
-    expect(find.text('En parte'), findsOneWidget);
-    expect(find.text('5 de 12 entregadas'), findsOneWidget);
-    expect(find.text('0 de 20 entregadas · 8 canceladas'), findsOneWidget);
+    expect(find.text('Parcial'), findsOneWidget);
+    expect(find.text('5 de 12'), findsOneWidget);
+    expect(find.text('8 canceladas'), findsOneWidget);
 
     await tocar(tester, find.text('Versión 1'));
     expect(find.text('SIC801 · Versión 1'), findsOneWidget);
-    expect(find.text(r'10 pzas · $200.00'), findsOneWidget);
+    expect(find.text(r'$2,000.00'), findsOneWidget);
     expect(find.text('Editar'), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
     await tocar(tester, find.text('Entrega 1'));
     expect(find.text('SR. RECIBE'), findsOneWidget);
-    expect(find.text('5 pzas'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await verHoja(tester, find.textContaining('Versión 2 ·'));
-    await verHoja(tester, find.textContaining('Versión 1 ·'));
+    await verHoja(tester, find.text('Cotización.pdf'));
+    await verHoja(tester, find.text('Cotización versión 1.pdf'));
   });
 
   prueba(
@@ -72,10 +76,10 @@ void main() {
       // Otras pruebas dejan folios cancelados: se abre el de ejemplo.
       await esperar(tester, find.text('SIC804'));
       await tocar(tester, find.text('SIC804'));
-      await esperar(tester, find.text('SIC804 Cotización.pdf'));
+      await esperar(tester, find.text('Cotización.pdf'));
       expect(find.text('SIC801'), findsNothing);
       await tocar(tester, find.byTooltip('Cerrar'));
-      expect(find.text('SIC804 Cotización.pdf'), findsNothing);
+      expect(find.text('Cotización.pdf'), findsNothing);
 
       await tocar(tester, find.text('Todos'));
       await esperar(tester, find.text('SIC803'));

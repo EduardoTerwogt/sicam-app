@@ -29,8 +29,6 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('SIC001'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('PALA'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar'));
@@ -144,7 +142,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '10');
     await tester.pumpAndSettle();
 
-    // Angosta, solo queda lo que se está capturando; ancha, vuelve la tabla.
+    // Angosta, solo queda el folio abierto; ancha, vuelve la tabla.
     for (final (ancho, tabla) in [(700.0, findsNothing), (1280.0, findsOne)]) {
       tester.view.physicalSize = Size(ancho, 800);
       await tester.pumpAndSettle();
@@ -181,8 +179,6 @@ void main() {
       },
     );
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('SIC001'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('pala'));
     await tester.pumpAndSettle();

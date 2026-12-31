@@ -15,6 +15,7 @@ import '../menu.dart';
 import 'comprobante.dart';
 import 'copia.dart';
 import 'entrega.dart';
+import 'lista.dart' show ProductosDeEntrega;
 
 const _pasos = ['Productos', 'Recibe', 'Fotos', 'Resumen'];
 
@@ -178,8 +179,9 @@ class _RegistrarState extends State<Registrar> {
     final lugar = _entrega.tomando!;
     try {
       if (await archivo?.readAsBytes() case final foto?) {
-        _entrega.fotos[lugar] = foto;
         await _guardarParte(_entrega.parteDeFoto(lugar), foto);
+        // Al verse ya se puede tomar la que sigue.
+        _entrega.fotos[lugar] = foto;
       }
     } catch (error, pila) {
       debugPrint('Leer foto: $error\n$pila');
@@ -268,19 +270,7 @@ class _RegistrarState extends State<Registrar> {
       if (!_guardando) _irA(_entrega.paso - 1);
     },
     child: Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(_folio.folio),
-            Text(
-              _folio.empresa,
-              style: Theme.of(context).textTheme.bodySmall,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
+      appBar: AppBar(title: Text(_folio.folio)),
       body: _abierta == null
           ? const Center(child: CircularProgressIndicator())
           : AbsorbPointer(
@@ -305,71 +295,105 @@ class _RegistrarState extends State<Registrar> {
   );
 
   List<Widget> _productos() => [
-    Titulo(
-      '¿Qué entregas?',
-      accion: 'Entregar todo',
-      alTocar: () => _cambiar(() => _entrega.entregarTodo(_folio)),
-    ),
-    for (final p in _folio.pendientes)
-      Padding(
-        key: ValueKey(p.id),
-        padding: const EdgeInsets.only(top: 12),
-        child: _producto(p),
+    const Titulo('Selecciona los productos a entregar'),
+    const SizedBox(height: 12),
+    Card(
+      clipBehavior: Clip.antiAlias,
+      child: DefaultTextStyle.merge(
+        style: letraCompacta,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(14, 10, 14, 8),
+              child: Text('Pendientes de entregar', style: negrita),
+            ),
+            for (final p in _folio.pendientes)
+              KeyedSubtree(key: ValueKey(p.id), child: _producto(p)),
+          ],
+        ),
       ),
+    ),
+    const SizedBox(height: 16),
+    Tarjeta([
+      CampoVivo(
+        'Comentarios',
+        valor: _entrega.comentarios,
+        sugerencia: 'Opcional',
+        alCambiar: (valor) => _cambiar(() => _entrega.comentarios = valor),
+      ),
+    ]),
+    if (_folio.entregados.isNotEmpty) ...[
+      const SizedBox(height: 16),
+      ListaCompacta('Ya entregado', [
+        for (final (nombre, cuantas) in _folio.entregados)
+          RenglonCompacto(
+            nombre,
+            derecha: escribirNumero(cuantas?.toDouble()),
+            tachado: true,
+          ),
+      ]),
+    ],
   ];
 
   Widget _producto(Partida p) {
     final piezas = _entrega.piezas;
     final marcado = piezas.containsKey(p.id);
     final falta = p.falta?.toDouble();
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      color: marcado ? elegido : null,
-      child: Column(
+    void marcar(bool si) =>
+        _cambiar(() => si ? piezas[p.id] = falta : piezas.remove(p.id));
+    return Material(
+      color: marcado ? elegido : Colors.white,
+      textStyle: letraDeRenglon(context),
+      shape: const Border(top: BorderSide(color: linea)),
+      child: Row(
         children: [
-          CheckboxListTile(
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(p.descripcion),
-            subtitle: Text(p.loPendiente),
-            value: marcado,
-            onChanged: (si) => _cambiar(
-              () => si! ? piezas[p.id] = falta : piezas.remove(p.id),
-            ),
-          ),
-          if (marcado && falta != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Row(
-                spacing: 12,
-                children: [
-                  Piezas(
-                    piezas[p.id] == 0 ? null : piezas[p.id],
-                    maximo: falta,
-                    alCambiar: (valor) =>
-                        _cambiar(() => piezas[p.id] = valor ?? 0),
+          Expanded(
+            child: MergeSemantics(
+              child: InkWell(
+                onTap: () => marcar(!marcado),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Checkbox(value: marcado, onChanged: (si) => marcar(si!)),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Text(p.descripcion),
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: Text(
-                      switch (_resta(p)) {
-                        0 => 'Completo',
-                        final resta =>
-                          'Quedan ${escribirNumero(resta)} pendientes',
-                      },
-                      textAlign: TextAlign.right,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
+          ),
+          if (falta != null)
+            if (marcado)
+              Piezas(
+                piezas[p.id] == 0 ? null : piezas[p.id],
+                maximo: falta,
+                enLista: true,
+                estilo: negrita.copyWith(
+                  // Es una parte: se nota sin escribirlo.
+                  color: (piezas[p.id] ?? 0) < falta ? morado : null,
+                ),
+                alCambiar: (valor) => _cambiar(() => piezas[p.id] = valor ?? 0),
+              )
+            else
+              SizedBox(
+                width: Piezas.anchoEnLista,
+                child: Text(
+                  escribirNumero(falta),
+                  textAlign: TextAlign.center,
+                  style: numeros.copyWith(color: textoSuave),
+                ),
+              ),
         ],
       ),
     );
   }
-
-  /// Lo que seguirá pendiente.
-  double _resta(Partida p) =>
-      sinResiduo((p.falta ?? 0) - (_entrega.piezas[p.id] ?? 0)).toDouble();
 
   List<Widget> _recibe() {
     final contacto = _folio.contacto;
@@ -403,12 +427,6 @@ class _RegistrarState extends State<Registrar> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-        CampoVivo(
-          'Comentarios',
-          valor: _entrega.comentarios,
-          sugerencia: 'Opcional',
-          alCambiar: (valor) => _cambiar(() => _entrega.comentarios = valor),
-        ),
       ]),
       const SizedBox(height: 16),
       Tarjeta([
@@ -469,61 +487,53 @@ class _RegistrarState extends State<Registrar> {
     );
   }
 
-  List<Widget> _resumen() {
-    String linea(double? piezas, Partida p) =>
-        '${escribirNumero(piezas)} ${p.descripcion}'.trim();
-    final queda = [
+  List<Widget> _resumen() => [
+    FichaCompacta(
+      titulo: _entrega.recibe,
+      bajo: 'Nombre de quien recibe',
+      alEditar: () => _irA(1),
+    ),
+    const SizedBox(height: 16),
+    ListaCompacta('Productos entregados', alEditar: () => _irA(0), [
       for (final p in _folio.pendientes)
-        if (p.falta == null
-            ? !_entrega.piezas.containsKey(p.id)
-            : _resta(p) > 0)
-          linea(p.falta == null ? null : _resta(p), p),
-    ];
-    return [
-      Tarjeta([
-        Titulo('Entrego', accion: 'Editar', alTocar: () => _irA(0)),
-        for (final p in _folio.pendientes)
-          if (_entrega.piezas.containsKey(p.id))
-            Text(linea(_entrega.piezas[p.id], p)),
-        if (queda.isNotEmpty)
-          Text(
-            'Queda pendiente: ${queda.join(', ')}',
-            style: Theme.of(context).textTheme.bodySmall,
+        if (_entrega.piezas.containsKey(p.id))
+          RenglonCompacto(
+            p.descripcion,
+            derecha: escribirNumero(_entrega.piezas[p.id]),
           ),
-      ]),
-      const SizedBox(height: 16),
-      Tarjeta([
-        Titulo('Recibe', accion: 'Editar', alTocar: () => _irA(1)),
-        Dato('Nombre', _entrega.recibe),
-        Dato('Teléfono', _entrega.telefono),
-        Dato('Fecha', fechaYHora(_entrega.fecha ?? DateTime.now())),
-        if (_entrega.comentarios.trim().isNotEmpty)
-          Dato('Comentarios', _entrega.comentarios),
-        SizedBox(height: 90, child: FittedBox(child: _Firma(_entrega))),
-      ]),
-      const SizedBox(height: 16),
-      Tarjeta([
-        Titulo('Fotos', accion: 'Editar', alTocar: () => _irA(2)),
-        SizedBox(
-          height: 90,
-          child: Row(
-            spacing: 10,
-            children: [
-              for (final (i, foto) in _entrega.fotos.indexed)
-                Expanded(
-                  child: foto == null
-                      ? const SizedBox()
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: _Miniatura(foto, 'Foto ${i + 1}'),
-                        ),
-                ),
-            ],
-          ),
+    ]),
+    const SizedBox(height: 16),
+    FichaCompacta(
+      titulo: 'Firma',
+      alEditar: () => _irA(1),
+      contenido: SizedBox(
+        height: 90,
+        child: FittedBox(child: _Firma(_entrega)),
+      ),
+    ),
+    const SizedBox(height: 16),
+    FichaCompacta(
+      titulo: 'Fotos',
+      alEditar: () => _irA(2),
+      contenido: SizedBox(
+        height: 90,
+        child: Row(
+          spacing: 10,
+          children: [
+            for (final (i, foto) in _entrega.fotos.indexed)
+              Expanded(
+                child: foto == null
+                    ? const SizedBox()
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: _Miniatura(foto, 'Foto ${i + 1}'),
+                      ),
+              ),
+          ],
         ),
-      ]),
-    ];
-  }
+      ),
+    ),
+  ];
 }
 
 class _Miniatura extends StatelessWidget {

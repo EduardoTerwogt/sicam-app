@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../avance.dart';
 import '../estilo.dart';
-import '../etiqueta.dart';
 import '../pdf.dart';
 import '../tabla.dart';
 import 'copia.dart';
@@ -32,44 +30,62 @@ class _Detalle extends StatelessWidget {
   final Folio folio;
 
   @override
-  Widget build(BuildContext context) => ListaDeDetalle([
-    Ficha(
-      titulo: folio.folio,
-      bajo: folio.empresa,
-      estatus: [Etiqueta(folio.estatus)],
-      datos: [('Obra', folio.obra ?? 'Sin obra')],
-    ),
-    Tarjeta([
-      const Titulo('Productos'),
-      for (final p in folio.partidas)
-        Avance(
-          nombre: p.descripcion,
-          pedido: p.pedido,
-          entregado: p.entregado,
-          cancelado: p.cancelado,
-          estatus: p.estatus,
+  Widget build(BuildContext context) {
+    final ultima = folio.entregas.last;
+    return DetalleDeEntregas(
+      folio,
+      datos: [
+        for (final (nombre, valor) in [
+          (
+            'Fecha de entrega',
+            ultima.fecha == null ? null : fechaYHora(ultima.fecha!),
+          ),
+          ('Entregado a', ultima.recibe),
+          ('Teléfono', ultima.telefono),
+          ('Comentarios', ultima.comentarios),
+        ])
+          if (valor != null && valor.trim().isNotEmpty) (nombre, valor),
+      ],
+      listas: [
+        (
+          titulo: 'Productos entregados',
+          ya: false,
+          productos: folio.entregados,
         ),
-    ]),
-    SeccionDeDetalle('Comprobantes', [
-      for (final (i, e) in folio.entregas.indexed)
-        _comprobante(context, i + 1, e),
-    ]),
-  ]);
+        (
+          titulo: 'Pendientes de entregar',
+          ya: false,
+          productos: folio.porEntregar,
+        ),
+      ],
+      comprobantes: [
+        for (final (i, e) in folio.entregas.indexed)
+          _comprobante(context, i + 1, e),
+      ],
+    );
+  }
 
   Widget _comprobante(BuildContext context, int numero, EntregaHecha entrega) {
+    final comentarios = entrega.comentarios?.trim() ?? '';
     final detalle = [
       if (entrega.fecha case final fecha?) fechaYHora(fecha),
       ?entrega.recibe,
+      // El de la última ya está arriba.
+      if (comentarios.isNotEmpty && entrega != folio.entregas.last) comentarios,
       if (entrega.comprobante == null) 'Sin comprobante',
     ].join(' · ');
+    final escritorio = enEscritorio(context);
     return switch (entrega.comprobante) {
       final ruta? => ArchivoPdf(
         key: ValueKey(ruta),
         nombre: '${folio.folio} Comprobante $numero.pdf',
+        titulo: 'Comprobante $numero.pdf',
+        enlace: escritorio ? 'Comprobante $numero.pdf · $detalle' : null,
         detalle: detalle,
         pedir: () => copia.comprobante(ruta),
         enLista: true,
       ),
+      null when escritorio => Text('Entrega $numero · $detalle'),
       null => ListTile(
         title: Text('Entrega $numero', style: negrita),
         subtitle: Text(detalle),

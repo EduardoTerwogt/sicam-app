@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show ListTile;
 import 'package:sicam/cotizador/campos.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -15,34 +16,39 @@ void main() {
       // El operador entrega todo; a la pala le falta precio.
       final folio = await folioPorEntregar(tester, precioDePala: null);
       await tocar(tester, find.textContaining(folio));
-      await tocar(tester, find.text('Registrar entrega'));
-      await tocar(tester, find.text('Entregar todo'));
+      await elegirTodo(tester);
       await terminarEntrega(tester, () async {});
       // Sale del comprobante.
-      await volver(tester);
-      await esperar(tester, find.text('Todo entregado'));
       await volver(tester);
       await esperarQueSeEnvie(tester);
       await salir(tester);
 
       // El vendedor completa el precio.
       await entrar(tester, 'vendedor');
+      await irA(tester, 'Folios');
       final enLista = find.textContaining(folio);
       await esperar(tester, enLista);
-      expect(find.text('Falta precio'), findsOneWidget);
+      // Hay otros folios: el aviso es del suyo.
+      final sinPrecio = find.descendant(
+        of: find.ancestor(of: enLista, matching: find.byType(ListTile)),
+        matching: find.text('Falta precio'),
+      );
+      expect(sinPrecio, findsOneWidget);
       await tocar(tester, enLista);
       await esperar(tester, find.text('Falta precio'));
-      expect(find.text('$folio Final.pdf'), findsNothing);
+      expect(find.text('Final.pdf'), findsNothing);
       await tocar(tester, find.text('Completar precios'));
       await esperar(tester, find.byType(CampoNumero));
       await tester.enterText(find.byType(CampoNumero), '190');
       await tester.pump();
       await tocar(tester, find.text('Guardar precios'));
-      await esperar(tester, find.text(r'$2,700.00'));
+      await esperarQueSeVaya(tester, find.text('Guardar precios'));
+      await esperarQueSeVaya(tester, find.text('Falta precio'));
+      expect(find.text(r'$2,700.00'), findsNWidgets(2)); // Subtotal y total.
       expect(find.text('Falta precio'), findsNothing);
 
-      await esperarFinal(tester, folio);
-      await verHoja(tester, find.text('$folio Final.pdf'));
+      await esperarFinal(tester);
+      await verHoja(tester, find.text('Final.pdf'));
       final base = Supabase.instance.client;
       final [{'ruta': String ruta}] = await base
           .from('archivos')
@@ -51,7 +57,8 @@ void main() {
           .eq('tipo', 'final');
       await volver(tester);
       // En la lista tampoco.
-      await esperarQueSeVaya(tester, find.text('Falta precio'));
+      await esperar(tester, enLista);
+      await esperarQueSeVaya(tester, sinPrecio);
       await salir(tester);
 
       // Ni sabiendo dónde está, el operador puede abrirlo.
@@ -72,7 +79,6 @@ void main() {
       fingirCamara();
 
       Future<void> entregar(String producto, [String? piezas]) async {
-        await tocar(tester, find.text('Registrar entrega'));
         await tocar(tester, find.text(producto));
         if (piezas != null) {
           await tester.enterText(find.byType(CampoNumero), piezas);
@@ -84,6 +90,7 @@ void main() {
 
       Future<void> verFolio(String folio) async {
         await entrar(tester, 'vendedor');
+        await irA(tester, 'Folios');
         await esperar(tester, find.textContaining(folio));
         await tocar(tester, find.textContaining(folio));
         await esperar(tester, find.text('Archivos'));
@@ -93,12 +100,11 @@ void main() {
       final folio = await folioPorEntregar(tester);
       await tocar(tester, find.textContaining(folio));
       await entregar('CEMENTO GRIS 50 KG');
-      await volver(tester);
       await esperarQueSeEnvie(tester);
       await tocar(tester, find.textContaining(folio));
       sinSenal = true;
       await entregar('PALA CUADRADA', '3');
-      await volver(tester);
+      await tocar(tester, find.text('Inicio'));
       await tocar(tester, find.byTooltip('Salir'));
       await tocar(tester, find.text('Salir'));
       await esperar(tester, campo('Usuario'));
@@ -106,12 +112,12 @@ void main() {
 
       // El vendedor cancela lo que falta y se crea el final.
       await verFolio(folio);
-      await tocar(tester, find.text('Cancelar'));
+      await tocar(tester, find.text('Cancelar folio'));
       await esperar(tester, find.text('Cancelar todo lo que falta'));
       await tocar(tester, find.text('Cancelar todo lo que falta'));
       await tester.tap(find.text('Sí, cancelar'));
-      await esperar(tester, find.text('0 de 10 entregadas · 10 canceladas'));
-      await esperarFinal(tester, folio);
+      await esperar(tester, find.text('Cancelado'));
+      await esperarFinal(tester);
       final base = Supabase.instance.client;
       Future<int> finales() => base
           .from('archivos')
@@ -139,10 +145,10 @@ void main() {
       await salir(tester);
 
       await verFolio(folio);
-      expect(find.text('3 de 10 entregadas · 7 canceladas'), findsOneWidget);
-      await esperarFinal(tester, folio);
+      expect(find.text('3 · 7 canceladas'), findsOneWidget);
+      await esperarFinal(tester);
       expect(await finales(), 2);
-      await verHoja(tester, find.text('$folio Final.pdf'));
+      await verHoja(tester, find.text('Final.pdf'));
     },
   );
 }
