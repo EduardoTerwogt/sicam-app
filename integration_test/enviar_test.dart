@@ -47,9 +47,7 @@ void main() {
     // Al salir avisa que falta enviar.
     await tocar(tester, find.byTooltip('Salir'));
     await tocar(tester, find.text('Quedarme'));
-    final guardado = BaseLocal();
-    addTearDown(guardado.close);
-    final (_, envio) = (await guardado.leerEnvios()).single;
+    final (_, envio) = (await baseLocal.leerEnvios()).single;
 
     // Vuelve la señal: se envía sola.
     sinSenal = false;
@@ -63,12 +61,12 @@ void main() {
     );
 
     // Como si se hubiera perdido la respuesta: lo manda otra vez y no se duplica.
-    await guardado.encolar(envio, de: quienEntro());
+    await baseLocal.encolar(envio, de: quienEntro());
     await reabrirApp(tester);
-    for (var i = 0; i < 100 && (await guardado.leerEnvios()).isNotEmpty; i++) {
+    for (var i = 0; i < 100 && (await baseLocal.leerEnvios()).isNotEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(await guardado.leerEnvios(), isEmpty);
+    expect(await baseLocal.leerEnvios(), isEmpty);
     expect(await _entregas(folio), hasLength(1));
   });
 

@@ -109,9 +109,7 @@ void main() {
 
     // Como en otro celular: lo descarga con el permiso del operador.
     sinSenal = false;
-    final guardado = BaseLocal();
-    addTearDown(guardado.close);
-    await guardado.customStatement('delete from comprobantes');
+    await baseLocal.customStatement('delete from comprobantes');
     expect(await compartirDesdeHistorial(), pdf);
   });
 

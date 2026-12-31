@@ -65,9 +65,7 @@ void main() {
 
     // Lo que quedó en el archivo: historial, proveedores y maquinaria, sin precios. De los
     // costos, solo si ya se registraron.
-    final archivo = BaseLocal();
-    addTearDown(archivo.close);
-    final (guardado, _) = (await archivo.leerCopia())!;
+    final (guardado, _) = (await baseLocal.leerCopia())!;
     expect(guardado, contains('SR. RECIBE'));
     expect(guardado, contains('PROVEEDOR DE PRUEBA'));
     expect(guardado, contains('MAQUINARIA'));
