@@ -17,23 +17,33 @@ class NoGuardado implements Exception {
 }
 
 /// Guarda todo o nada y regresa el folio. Repetir la misma [clave] no crea otro.
-Future<String> guardar(String clave, Map<String, dynamic> datos) async {
+Future<String> guardar(String clave, Map<String, dynamic> datos) =>
+    _enviar('guardar_cotizacion', {'clave': clave, 'datos': datos});
+
+/// Pone precio a partidas que no lo tenían, por su id: todos o ninguno.
+Future<void> completarPrecios(String folio, Map<String, double> precios) =>
+    _enviar<void>('completar_precios', {
+      'folio_pedido': folio,
+      'precios': [
+        for (final MapEntry(key: id, value: unitario) in precios.entries)
+          {'id': id, 'unitario': unitario},
+      ],
+    });
+
+Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   try {
     return await Supabase.instance.client
-        .rpc<String>(
-          'guardar_cotizacion',
-          params: {'clave': clave, 'datos': datos},
-        )
+        .rpc<T>(funcion, params: datos)
         .timeout(const Duration(seconds: 15));
   } catch (error, pila) {
-    debugPrint('Guardar cotización: $error\n$pila');
+    debugPrint('$funcion: $error\n$pila');
     throw noGuardado(error);
   }
 }
 
 @visibleForTesting
 NoGuardado noGuardado(Object error) => switch (error) {
-  // Mensajes escritos por guardar_cotizacion, ya en español.
+  // Mensajes escritos por la base, ya en español.
   PostgrestException(code: 'P0001', :final message) => NoGuardado(message),
   PostgrestException(code: 'SIC01', :final message) => NoGuardado(
     message,

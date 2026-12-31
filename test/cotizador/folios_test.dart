@@ -95,6 +95,18 @@ void main() {
     expect(find.text('Falta precio'), findsOneWidget);
   });
 
+  testWidgets('CIE-2: dice si el final se está creando', (tester) async {
+    final datos = _folio()..['archivos'] = <dynamic>[];
+    await _ver(tester, {...datos, 'final': 'Creando…'});
+    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Creando…'), findsOneWidget);
+    await _ver(tester, datos);
+    expect(find.text('SIC900 Final.pdf'), findsNothing);
+    await _ver(tester, {..._folio(), 'final': 'Creando…'});
+    expect(find.text('SIC900 Final.pdf'), findsOneWidget);
+    expect(find.text('Creando…'), findsNothing);
+  });
+
   testWidgets('VEN-1: la utilidad resta costo con IVA y descuento', (
     tester,
   ) async {
@@ -126,4 +138,18 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final ancho in [1280.0, 800.0]) {
+    testWidgets('VEN-1: el teclado no aprieta una ventana baja de $ancho', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(ancho, 340);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: Folios()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

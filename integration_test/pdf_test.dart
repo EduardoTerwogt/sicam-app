@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:printing/printing.dart';
 import 'package:sicam/cotizador/generada.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,17 +18,7 @@ void main() {
     await esperar(tester, archivo);
     await esperar(tester, find.text('Versión 1'));
     final folio = tester.widget<Text>(archivo).data!.split(' ').first;
-    await tocar(tester, archivo);
-    // La hoja dibujada, no solo la pantalla.
-    await esperar(
-      tester,
-      find.descendant(
-        of: find.byType(PdfPreview),
-        matching: find.byType(Image),
-      ),
-    );
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await verHoja(tester, archivo);
     expect(find.byTooltip('Descargar'), findsOneWidget);
 
     // Volver a pedirlo entrega el mismo archivo, ya guardado.
