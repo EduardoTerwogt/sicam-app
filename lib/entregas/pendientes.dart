@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import 'copia.dart';
+import 'registrar.dart';
 
 /// Lo que falta entregar. Se consulta también sin señal.
 class Pendientes extends StatefulWidget {
@@ -70,7 +70,7 @@ class _PendientesState extends State<Pendientes> {
                 width: 400,
                 child: elegido == null
                     ? const _TodoEntregado()
-                    : _Detalle(elegido, key: ValueKey(elegido.folio)),
+                    : _Detalle(_copia, elegido, key: ValueKey(elegido.folio)),
               ),
             ],
           );
@@ -148,7 +148,7 @@ class _PendientesState extends State<Pendientes> {
             final actual = _buscar(_copia.folios!, folio.folio);
             return actual == null || actual.pendientes.isEmpty
                 ? const _TodoEntregado()
-                : _Detalle(actual);
+                : _Detalle(_copia, actual);
           },
         ),
       ),
@@ -216,9 +216,25 @@ class _TodoEntregado extends StatelessWidget {
 }
 
 class _Detalle extends StatelessWidget {
-  const _Detalle(this.folio, {super.key});
+  const _Detalle(this.copia, this.folio, {super.key});
 
+  final Copia copia;
   final Folio folio;
+
+  Future<void> _entregar(BuildContext context) async {
+    // El aviso de la entrega anterior taparía "Siguiente".
+    final avisos = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+    final aviso = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => Registrar(copia, folio)),
+    );
+    if (aviso == null) return;
+    avisos
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(content: Text(aviso), behavior: SnackBarBehavior.floating),
+      );
+  }
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -244,9 +260,7 @@ class _Detalle extends StatelessWidget {
                   ListTile(
                     title: Text(p.descripcion),
                     subtitle: Text(
-                      p.falta == null
-                          ? 'Pendiente'
-                          : 'Pendientes: ${escribirNumero(p.falta!.toDouble())}',
+                      p.loPendiente,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
@@ -255,6 +269,13 @@ class _Detalle extends StatelessWidget {
           ],
         ),
       ),
+      if (puedeEntregar) ...[
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: () => _entregar(context),
+          child: const Text('Registrar entrega'),
+        ),
+      ],
     ],
   );
 }

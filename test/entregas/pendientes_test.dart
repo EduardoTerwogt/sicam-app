@@ -7,9 +7,9 @@ import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/pendientes.dart';
 
 const _guardado =
-    '{"huella": "x", "folios": [{"folio": "SIC802", "estatus": "Pendiente", '
+    '{"huella": "x", "folios": [{"id": "f1", "entregas": [], "folio": "SIC802", "estatus": "Pendiente", '
     '"empresa": "GRUPO DEMO", "obra": null, "contacto": null, "telefono": null, '
-    '"partidas": [{"descripcion": "PALA", "falta": 4, "pendiente": true}]}]}';
+    '"partidas": [{"id": "p1", "descripcion": "PALA", "falta": 4, "pendiente": true}]}]}';
 
 void main() {
   testWidgets('ENT-1: al quitarse el aviso, la lista no se mueve', (

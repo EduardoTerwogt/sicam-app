@@ -175,7 +175,7 @@ void main() {
     expect(otra.sinPrecio, 1);
     expect(otra.faltaDatos, isNull);
     expect(c.aJson().containsKey('clave'), isFalse);
-    expect(c.clave, hasLength(32));
+    expect(c.clave, hasLength(36));
     expect(c.clave, isNot(Cotizacion().clave));
   });
 
