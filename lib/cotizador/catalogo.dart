@@ -466,8 +466,31 @@ class _Historial extends StatelessWidget {
   );
 }
 
-/// Lo que se guardó y cómo regresarlo.
-typedef Guardado = ({String aviso, Paso paso});
+/// Lo que se guardó y cómo regresarlo, si se puede.
+typedef Guardado = ({String aviso, Paso? paso});
+
+/// Dice lo que se guardó y ofrece deshacerlo.
+void avisarGuardado(ScaffoldMessengerState avisos, Guardado guardado) {
+  final paso = guardado.paso;
+  if (paso != null) cambios.anotar(paso);
+  avisos
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(guardado.aviso),
+        persist: false,
+        action: paso == null
+            ? null
+            : SnackBarAction(
+                label: 'Deshacer',
+                onPressed: () async {
+                  final aviso = await cambios.deshacer(solo: paso);
+                  avisos.showSnackBar(SnackBar(content: Text(aviso!)));
+                },
+              ),
+      ),
+    );
+}
 
 /// Regresa de [ahora] a [antes], ya guardado. [guardar] recibe lo que hay y lo que debe quedar.
 Paso pasoDeCambio<T>(
@@ -509,7 +532,7 @@ mixin Escrito<T, W extends StatefulWidget> on State<W> {
 class CamposDeCatalogo extends StatefulWidget {
   const CamposDeCatalogo({
     super.key,
-    required this.titulo,
+    this.titulo,
     this.sub,
     required this.campos,
     required this.revisar,
@@ -517,7 +540,7 @@ class CamposDeCatalogo extends StatefulWidget {
     required this.alGuardar,
   });
 
-  final String titulo;
+  final String? titulo;
   final String? sub;
   final List<Widget> campos;
 
@@ -547,8 +570,7 @@ class _CamposDeCatalogoState extends State<CamposDeCatalogo> {
       final guardado = await widget.guardar();
       widget.alGuardar();
       if (guardado == null) return;
-      cambios.anotar(guardado.paso);
-      _avisar(avisos, guardado);
+      avisarGuardado(avisos, guardado);
     } on NoGuardado catch (error) {
       if (!mounted) {
         avisos.showSnackBar(SnackBar(content: Text(error.mensaje)));
@@ -560,39 +582,20 @@ class _CamposDeCatalogoState extends State<CamposDeCatalogo> {
     }
   }
 
-  static void _avisar(ScaffoldMessengerState avisos, Guardado guardado) =>
-      avisos
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(guardado.aviso),
-            persist: false,
-            action: SnackBarAction(
-              label: 'Deshacer',
-              onPressed: () async {
-                final aviso = await cambios.deshacer(solo: guardado.paso);
-                avisos.showSnackBar(SnackBar(content: Text(aviso!)));
-              },
-            ),
-          ),
-        );
-
   @override
   Widget build(BuildContext context) => NoSalir(
     mientras: _guardando,
     child: AbsorbPointer(
       absorbing: _guardando,
       child: Tarjeta([
-        if (enEscritorio(context) || widget.sub != null)
+        if (enEscritorio(context) && widget.titulo != null ||
+            widget.sub != null)
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // En el celular ya está en la barra.
-              if (enEscritorio(context))
-                Text(
-                  widget.titulo,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+              if (widget.titulo case final titulo? when enEscritorio(context))
+                Text(titulo, style: Theme.of(context).textTheme.titleMedium),
               if (widget.sub case final sub?)
                 Text(sub, style: Theme.of(context).textTheme.bodySmall),
             ],
