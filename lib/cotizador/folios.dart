@@ -664,7 +664,7 @@ class Detalle extends StatelessWidget {
       (faltan) => _Precios(folio, faltan),
     );
     // Junto a la tabla, ahí mismo; si no, en otra pantalla.
-    void cancelar() => switch (alCancelar) {
+    void porCancelar() => switch (alCancelar) {
       final aqui? when enEscritorio(context) => aqui(true),
       _ => abrir(
         'Cancelar piezas de $folio',
@@ -675,6 +675,17 @@ class Detalle extends StatelessWidget {
         ),
       ),
     };
+    final cancelar = _Boton(
+      'Cancelar',
+      estilo: botonDeCancelar,
+      sinSenal: 'Cancelar necesita señal',
+      hacer: (_, _) async {
+        await _traerFolio(folio); // Lo visto antes se abriría sin señal.
+        if (context.mounted && (ModalRoute.isCurrentOf(context) ?? true)) {
+          porCancelar();
+        }
+      },
+    );
     final modificar = _Boton(
       'Modificar',
       sinSenal: 'Modificar necesita señal',
@@ -733,12 +744,7 @@ class Detalle extends StatelessWidget {
               child: const Text('Completar precios'),
             ),
           boton,
-          if (sePuedeCancelar)
-            TextButton(
-              style: botonDeCancelar,
-              onPressed: cancelar,
-              child: const Text('Cancelar'),
-            ),
+          if (sePuedeCancelar) cancelar,
         ],
         datos: arriba,
         abiertas: false,
@@ -859,12 +865,7 @@ class Detalle extends StatelessWidget {
         _archivos(context, folio, vigente, entregas),
       ),
       boton,
-      if (sePuedeCancelar)
-        TextButton(
-          style: botonDeCancelar,
-          onPressed: cancelar,
-          child: const Text('Cancelar'),
-        ),
+      if (sePuedeCancelar) cancelar,
     ]);
   }
 

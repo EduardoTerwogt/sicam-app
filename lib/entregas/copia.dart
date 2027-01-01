@@ -14,7 +14,8 @@ import '../recientes.dart';
 import 'envio.dart';
 import 'renta.dart';
 
-/// La base del celular. Aquí nunca llega un precio de venta: el servidor no lo manda.
+/// La base del celular. Al operador nunca le llega un precio de venta: el servidor no lo manda. Con
+/// acceso total guarda además el catálogo y las cotizaciones por enviar.
 // ponytail: los folios se leen todos al abrir; con 6,000 tarda unos 0.3 s. Si llega a pesar, que cada
 // pantalla consulte solo los suyos.
 class BaseLocal extends GeneratedDatabase {
@@ -26,7 +27,10 @@ class BaseLocal extends GeneratedDatabase {
               native: DriftNativeOptions(
                 databaseDirectory: getApplicationSupportDirectory,
                 // Si está ocupada, espera en vez de fallar.
-                setup: (base) => base.execute('pragma busy_timeout = 5000'),
+                // Lo que se borra no queda en el archivo.
+                setup: (base) => base
+                  ..execute('pragma busy_timeout = 5000')
+                  ..execute('pragma secure_delete = on'),
               ),
             ),
       );
@@ -35,7 +39,7 @@ class BaseLocal extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -67,6 +71,11 @@ class BaseLocal extends GeneratedDatabase {
     // ponytail: no se borran; son pocos y de cerca de 1 MB. Quitar los viejos si llegan a pesar.
     await customStatement(
       'create table if not exists comprobantes (ruta text primary key, pdf blob not null)',
+    );
+    // Un solo renglón: lo que se necesita para cotizar sin señal, de quien está dentro.
+    await customStatement(
+      'create table if not exists catalogo (id integer primary key check (id = 1), '
+      'de text not null, datos text not null)',
     );
   }
 
@@ -120,6 +129,24 @@ class BaseLocal extends GeneratedDatabase {
       }
     });
   }
+
+  Future<Map<String, dynamic>?> leerCatalogo(String de) async {
+    final fila = await customSelect(
+      'select datos from catalogo where de = ?',
+      variables: [Variable(de)],
+    ).getSingleOrNull();
+    return fila == null
+        ? null
+        : jsonDecode(fila.read<String>('datos')) as Map<String, dynamic>;
+  }
+
+  Future<void> guardarCatalogo(String de, Map<String, dynamic> datos) =>
+      customStatement('insert or replace into catalogo values (1, ?, ?)', [
+        de,
+        jsonEncode(datos),
+      ]);
+
+  Future<void> borrarCatalogo() => customStatement('delete from catalogo');
 
   Future<Map<String, Uint8List>> leerBorrador(String de) async => {
     for (final fila in await customSelect(
@@ -315,6 +342,7 @@ Future<Map<String, dynamic>?> _pedirAlServidor(String? huella) => Supabase
 class Copia extends ChangeNotifier {
   Copia({
     required this.usuario,
+    this.cotiza = true,
     BaseLocal? base,
     this.pedir = _pedirAlServidor,
     this.subir = subirArchivo,
@@ -333,16 +361,22 @@ class Copia extends ChangeNotifier {
   /// Para ver lo que se hizo en otro equipo. Si nada cambió, la respuesta va vacía.
   static const _revisar = Duration(seconds: 30);
   static const _actualizando = 'Actualizando';
+  static const _sinSenal = 'Sin señal';
 
   /// Quien está dentro: solo se manda lo suyo, para que quede a su nombre.
   final String usuario;
+
+  /// Con acceso total. Si se le quitó, sus cotizaciones por enviar llevan precios: no se ven ni se mandan.
+  final bool cotiza;
   final BaseLocal base;
 
   /// Recibe la huella de lo que ya se tiene; regresa nulo si no ha cambiado. Con `parcial`, solo
   /// trae los folios que cambiaron, y con `siguen` falta pedir más.
   final Future<Map<String, dynamic>?> Function(String? huella) pedir;
   final Future<void> Function(String ruta, Uint8List contenido) subir;
-  final Future<void> Function(Envio) registrar;
+
+  /// Regresa lo que contestó la base; de una cotización, su folio.
+  final Future<Object?> Function(Envio) registrar;
   final Future<void> Function(Envio, String? motivo) reportar;
   final Future<Uint8List> Function(String ruta) descargar;
   late final AppLifecycleListener _vida;
@@ -403,8 +437,13 @@ class Copia extends ChangeNotifier {
   /// Qué hacer si no se pudo deshacer algo porque otra persona lo cambió después.
   void Function(String motivo)? alRechazar;
 
+  /// Llegaron cotizaciones hechas sin señal: ya tienen estos folios.
+  void Function(List<String> folios)? alGenerar;
+
   /// Lo que se ve trae algo que el servidor no aceptó: se pide completo.
   bool _pedirTodo = false;
+
+  bool get sinSenal => aviso == _sinSenal;
 
   /// Por qué lo que se ve puede no ser lo último. Nulo si el servidor ya lo confirmó.
   String? aviso;
@@ -435,7 +474,7 @@ class Copia extends ChangeNotifier {
       if (_recientes.containsKey(envio.clave)) continue; // Se acaba de encolar.
       _recientes[envio.clave] = envio;
       // Lo de otra persona no se manda, pero en este celular ya se entregó.
-      if (de == usuario) {
+      if (de == usuario && (cotiza || !envio.esCotizacion)) {
         porEnviar.add(envio);
       } else {
         deOtros++;
@@ -513,7 +552,7 @@ class Copia extends ChangeNotifier {
       debugPrint('Actualizar la copia: $error\n$pila');
       if (error case PostgrestException(code: '42501')) cambioElPermiso.value++;
       falla ??= switch (error) {
-        _ when sinConexion(error) => 'Sin señal',
+        _ when sinConexion(error) => _sinSenal,
         PostgrestException(code: '42501', :final message) => message,
         _ => 'No se pudo actualizar',
       };
@@ -608,6 +647,17 @@ class Copia extends ChangeNotifier {
     unawaited(enviar());
   }
 
+  /// La quita de la cola para corregirla. Falso si se está enviando.
+  Future<bool> retirar(Envio envio) async {
+    if (enviando) return false;
+    porEnviar.remove(envio);
+    _recientes.remove(envio.clave);
+    notifyListeners();
+    await base.quitarEnvio(envio.clave);
+    reportar(envio, null).ignore(); // Ya no es un envío con error.
+    return true;
+  }
+
   /// Manda lo que falte, en orden. Sin señal se detiene; lo que el servidor no acepta se
   /// queda, con su motivo, y se sigue con lo demás.
   Future<void> enviar() async {
@@ -616,6 +666,7 @@ class Copia extends ChangeNotifier {
     enviando = true;
     notifyListeners();
     var llegaron = false;
+    final generados = <String>[];
     var sinRed = false;
     var i = 0; // Lo que se agregue mientras tanto queda al final.
     while (!_cerrada && !sinRed && i < porEnviar.length) {
@@ -627,7 +678,9 @@ class Copia extends ChangeNotifier {
       }
       try {
         try {
-          if (!await _enviar(envio)) break;
+          final (llego, respuesta) = await _enviar(envio);
+          if (!llego) break;
+          if (envio.esCotizacion) generados.add(respuesta! as String);
         } on PostgrestException catch (error) {
           // No se enviará: que tampoco quede como error. Sin señal, se intenta después.
           if (error.code == 'SIC02') {
@@ -686,24 +739,25 @@ class Copia extends ChangeNotifier {
     if (porEnviar.isNotEmpty && !_oculta) {
       _siguienteEnvio = Timer(sinRed ? _siFalla : _siLlega, enviar);
     }
+    if (generados.isNotEmpty) alGenerar?.call(generados);
     if (llegaron) unawaited(actualizarDeNuevo());
   }
 
-  /// Regresa si llegó. Si alguien salió a la mitad, se detiene: lo que siga iría a nombre de
+  /// Regresa si llegó y qué contestó la base. Si alguien salió a la mitad, se detiene: lo que siga iría a nombre de
   /// quien entre después.
-  Future<bool> _enviar(Envio envio) async {
+  Future<(bool, Object?)> _enviar(Envio envio) async {
     for (;;) {
       final archivo = await base.siguienteArchivo(envio.clave);
       if (archivo == null) break;
-      if (_cerrada) return false;
+      if (_cerrada) return (false, null);
       final (ruta, contenido) = archivo;
       await subir(ruta, contenido);
       await base.quitarArchivo(envio.clave, ruta); // Si se corta, sigue aquí.
     }
-    if (_cerrada) return false;
-    await registrar(envio);
+    if (_cerrada) return (false, null);
+    final respuesta = await registrar(envio);
     await base.quitarEnvio(envio.clave);
-    return true;
+    return (true, respuesta);
   }
 
   /// Agrega las [_recientes] a [datos] como las mandaría `cambios_sin_senal`.

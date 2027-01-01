@@ -231,7 +231,7 @@ class ListoParaEnviar extends StatelessWidget {
     required this.modulo,
     required this.titulo,
     this.datos = const [],
-    required this.archivo,
+    this.archivo,
     required this.seguir,
     required this.alSeguir,
   });
@@ -240,7 +240,9 @@ class ListoParaEnviar extends StatelessWidget {
   final String modulo;
   final String titulo;
   final List<Widget> datos;
-  final ArchivoPdf archivo;
+
+  /// Nulo si se hará al volver la señal.
+  final ArchivoPdf? archivo;
   final String seguir;
   final VoidCallback alSeguir;
 
@@ -262,7 +264,7 @@ class ListoParaEnviar extends StatelessWidget {
                 Text(titulo, style: Theme.of(context).textTheme.headlineSmall),
                 ...datos,
                 const SizedBox(height: 8),
-                archivo,
+                ?archivo,
                 if (conMenu) ...[
                   SizedBox(
                     width: double.infinity,

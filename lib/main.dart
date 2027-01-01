@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'administracion/acceso.dart';
 import 'barra.dart';
+import 'cotizador/sin_senal.dart';
 import 'deshacer.dart';
 import 'entregas/copia.dart';
 import 'estilo.dart';
@@ -23,7 +24,10 @@ class SicamApp extends StatelessWidget {
       theme: estiloDeCelular,
       builder: conMedidas,
       debugShowCheckedModeBanner: false,
-      home: Acceso(abrir: (permiso) => Principal(permiso: permiso)),
+      home: Acceso(
+        // Con otro permiso se empieza de nuevo: nada queda de lo que se veía.
+        abrir: (permiso) => Principal(key: ValueKey(permiso), permiso: permiso),
+      ),
     );
   }
 }
@@ -40,24 +44,40 @@ class Principal extends StatefulWidget {
 
 class _PrincipalState extends State<Principal> {
   /// Una para todas las pantallas, mientras alguien esté dentro.
-  final _copia = Copia(usuario: quienEntro());
+  late final _copia = Copia(
+    usuario: quienEntro(),
+    cotiza: widget.permiso == 'total',
+  );
 
   final _recorrido = Recorrido();
+  CatalogoAlDia? _catalogo;
 
   @override
   void initState() {
     super.initState();
-    _copia.alRechazar = (motivo) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(motivo)));
-    };
+    _copia
+      ..alRechazar = _avisar
+      ..alGenerar = (folios) => _avisar(
+        '${folios.join(', ')} ${folios.length == 1 ? 'enviado' : 'enviados'}. Ya tiene${folios.length == 1 ? '' : 'n'} su PDF',
+      );
+    if (esCelular && widget.permiso == 'total') {
+      _catalogo = CatalogoAlDia(_copia.usuario);
+    } else {
+      olvidarCatalogo(); // Por si quedó algo de quien estuvo antes.
+    }
+  }
+
+  void _avisar(String texto) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(texto)));
   }
 
   @override
   void dispose() {
     cambios.vaciar(); // Quien entre después no deshace lo de otro.
+    _catalogo?.cerrar();
     _recorrido.dispose();
     _copia.dispose();
     super.dispose();

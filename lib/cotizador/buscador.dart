@@ -11,6 +11,7 @@ import '../tabla.dart';
 import '../teclado.dart';
 import '../recientes.dart';
 import 'calculos.dart';
+import 'sin_senal.dart';
 
 /// Lo que se eligió. Sin `id`, es nuevo: se agrega al generar la cotización.
 typedef Elegido = ({String? id, String nombre, double? precio, bool esNota});
@@ -75,6 +76,7 @@ Future<List<Map<String, dynamic>>> _pedir(
   Catalogo catalogo,
   String texto,
 ) async =>
+    catalogoLocal?.buscar(catalogo, texto) ??
     (await Supabase.instance.client
             .rpc<List<dynamic>>(
               'buscar_${catalogo.name}',
