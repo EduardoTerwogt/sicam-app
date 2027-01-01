@@ -113,6 +113,7 @@ void main() {
 
       // El vendedor cancela lo que falta y se crea el final.
       await verFolio(folio);
+      await bajarA(tester, find.text('Cancelar'));
       await tocar(tester, find.text('Cancelar'));
       await esperar(tester, find.text('Marcar todo'));
       await tocar(tester, find.text('Marcar todo'));
