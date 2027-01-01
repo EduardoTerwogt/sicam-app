@@ -95,6 +95,21 @@ select is(pg_temp.estado('SIC802disco') || ' ' || pg_temp.estado('SIC802pala'), 
 select is((select count(*)::int from cancelaciones where partida_id = md5('SIC802disco')::uuid and reactivada_por = md5('vendedor')::uuid), 1,
   'VEN-2: la cancelación se conserva, con quién la deshizo');
 select is(pg_temp.total('SIC802'), 540::numeric, 'VEN-2: y el total regresa');
+select throws_like($$select cancelar('SIC802', pg_temp.piezas('SIC802pala 3', 'SIC802disco 10'), md5('todo')::uuid)$$,
+  'Alguien ya reactivó%', 'VEN-2: si llega tarde la repetición de algo ya reactivado, no dice que canceló');
+
+-- Se entrega con otra versión en uso, y se vuelve a la que tenía lo cancelado.
+select cancelar('SIC802', pg_temp.piezas('SIC802pala 2'), md5('dos')::uuid);
+select guardar_version('SIC802', md5('v2')::uuid, d ->> 'marca', (d - 'marca' - 'version' - 'folio') || jsonb_build_object(
+  'partidas', jsonb_build_array(jsonb_path_query_first(d, '$.partidas[*] ? (@.nombre == "PALA CUADRADA")') || '{"cantidad": 4}')))
+  from folio_por_modificar('SIC802') d;
+reset role;
+insert into entregas (id, folio_id, entregada_en) values (md5('entre')::uuid, md5('SIC802')::uuid, now());
+insert into entrega_partidas values (md5('SIC802')::uuid, md5('entre')::uuid, md5('SIC802pala')::uuid, 2);
+select pg_temp.entrar('vendedor');
+select usar_version('SIC802', md5('SIC802-v1')::uuid, md5('v2')::uuid);
+select is(pg_temp.estado('SIC802pala') || ' ' || pg_temp.total('SIC802'), '4/2/2/0/false 360.00',
+  'VEN-2, COT-8: lo entregado mientras tanto se cobra y ya no está cancelado');
 -- La de antes no tiene clave.
 select reactivar('SIC804', array(select (c ->> 'clave')::uuid from jsonb_array_elements(abrir_folio('SIC804') -> 'cancelaciones') c));
 select is((select estatus from folios_estado where folio = 'SIC804'), 'Pendiente', 'VEN-2: reactiva un folio entero');

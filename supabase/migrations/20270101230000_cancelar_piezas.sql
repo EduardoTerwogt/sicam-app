@@ -58,6 +58,27 @@ begin
   return datos;
 end $$;
 
+-- Igual que antes, y también al usar otra versión: lo que se entregó mientras tanto ya no está cancelado ahí.
+create or replace function descontar_cancelado() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.cancelaciones c set cantidad = n.piezas
+  from (
+    select ca.id, greatest(least(ca.cantidad, pe.cancelado - coalesce(sum(ca.cantidad) over (
+      partition by ca.partida_id
+      order by ca.creado_en, ca.id rows between unbounded preceding and 1 preceding), 0)), 0) as piezas
+    from public.cancelaciones ca join public.partidas_estado pe using (partida_id)
+    join public.folios f on f.id = ca.folio_id and f.version_vigente_id = ca.version_id
+    where ca.reactivada_en is null and pe.pedido > 0
+      and case tg_table_name when 'folios' then ca.folio_id = (to_jsonb(new) ->> 'id')::uuid
+        else ca.partida_id = (to_jsonb(new) ->> 'partida_id')::uuid end
+  ) n where c.id = n.id and c.cantidad > n.piezas;
+  return null;
+end $$;
+create trigger descontar_cancelado after update of version_vigente_id on folios
+  for each row when (old.version_vigente_id is distinct from new.version_vigente_id)
+  execute function descontar_cancelado();
+
 -- Con piezas: [{"partida", "cantidad"}], sin cantidad si se pidió sin ella. "clave" la crea la app una vez:
 -- repetirla no cancela de más.
 drop function cancelar(text, uuid[], uuid);
@@ -72,7 +93,11 @@ begin
   select id into de_folio from public.folios where folio = folio_pedido for update; -- Uno a la vez por folio.
   if de_folio is null then raise exception 'No existe el folio'; end if;
   if clave is null or jsonb_path_exists(piezas, '$[*]') is not true then raise exception 'Elige qué cancelar'; end if;
-  if exists (select from public.cancelaciones c where c.folio_id = de_folio and c.clave = clave) then return; end if;
+  if exists (select from public.cancelaciones c
+      where c.folio_id = de_folio and c.clave = clave and c.reactivada_en is null) then return; end if;
+  if exists (select from public.cancelaciones c where c.folio_id = de_folio and c.clave = clave) then
+    raise exception 'Alguien ya reactivó esas piezas. Revisa qué cancelar.';
+  end if;
 
   if exists (select from jsonb_array_elements(piezas) x where not exists (select from public.partidas_estado p
       where p.folio_id = de_folio and p.partida_id = (x ->> 'partida')::uuid)) then

@@ -1323,6 +1323,7 @@ mixin _Guarda<T extends StatefulWidget> on State<T> {
     Future<void> Function() enviar, {
     VoidCallback? seguir,
   }) async {
+    final avisos = ScaffoldMessenger.of(context);
     setState(() {
       _guardando = true;
       _error = null;
@@ -1331,7 +1332,8 @@ mixin _Guarda<T extends StatefulWidget> on State<T> {
       await enviar();
       if (mounted) seguir == null ? Navigator.pop(context) : seguir();
     } on NoGuardado catch (error) {
-      if (!mounted) return;
+      // Junto a la tabla se puede cerrar antes de saber: se dice donde esté.
+      if (!mounted) return avisar(avisos, error.mensaje);
       setState(() {
         _guardando = false;
         _error = error.mensaje;
@@ -1489,10 +1491,12 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
   /// Lo elegido, por partida. Nulo si está vacío o si se pidió sin cantidad.
   Map<String, double?> _elegidas = {};
 
-  /// Una por cada grupo que se intenta: repetirlo no cancela de más.
-  final Map<String, String> _claves = {};
+  /// Lo que se mandó y quizá sí llegó, con lo que se veía: hasta que se cambie lo elegido se repite
+  /// igual, para no cancelar de más.
+  ({Fila datos, String clave})? _intento;
 
-  List<Fila> get _pendientes => (widget.datos['pendientes'] as List).cast();
+  Fila get _datos => _intento?.datos ?? widget.datos;
+  List<Fila> get _pendientes => (_datos['pendientes'] as List).cast();
   static double? _falta(Fila p) => (p['falta'] as num?)?.toDouble();
 
   /// Si mientras tanto se entregó algo, no más de lo que queda.
@@ -1513,11 +1517,16 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
       this,
       _elegidas,
       leer: () => _elegidas,
-      poner: (antes) => setState(() => _elegidas = antes),
+      poner: _elegir,
       campo: campo,
     );
-    setState(() => _elegidas = elegidas);
+    _elegir(elegidas);
   }
+
+  void _elegir(Map<String, double?> elegidas) => setState(() {
+    _elegidas = elegidas;
+    _intento = null;
+  });
 
   void _marcar(Fila p, bool si) => _poner({
     for (final MapEntry(:key, :value) in _elegidas.entries)
@@ -1535,15 +1544,24 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
 
   Future<void> _enviar() async {
     final elegidas = _porCancelar;
-    final folio = widget.datos['folio'] as String;
+    final folio = _datos['folio'] as String;
     final piezas = [
       for (final (p, cantidad) in elegidas)
         (partida: p['partida'] as String, cantidad: cantidad),
     ];
-    final clave = _claves.putIfAbsent('$piezas', nuevaClave);
+    final (datos: _, :clave) = _intento ??= (
+      datos: widget.datos,
+      clave: nuevaClave(),
+    );
     final avisos = ScaffoldMessenger.of(context);
     await _guardar(seguir: widget.alTerminar, () async {
-      await cancelar(folio, piezas, clave);
+      try {
+        await cancelar(folio, piezas, clave);
+      } on NoGuardado catch (error) {
+        // No se guardó: que se vea lo de ahora.
+        if (!error.sinRed) _intento = null;
+        rethrow;
+      }
       avisarConDeshacer(
         avisos,
         [
@@ -1559,7 +1577,7 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
   Widget _contenido(BuildContext context) {
     if (_pendientes.isEmpty) return const Text('Ya no falta entregar nada');
     final elegidas = _porCancelar;
-    final (cotizacion, _) = _enUso(widget.datos);
+    final (cotizacion, _) = _enUso(_datos);
     final antes = pesos(cotizacion.totales.total);
     final nuevo = pesos(
       cotizacion.totalesSin([

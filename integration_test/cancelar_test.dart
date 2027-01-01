@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show EditableText;
 import 'package:sicam/cotizador/campos.dart' show CampoNumero;
+import 'package:sicam/cotizador/cotizacion.dart' show nuevaClave;
+import 'package:sicam/cotizador/guardar.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -112,6 +114,23 @@ void main() {
       await tester.tap(find.text('Cancelar 10 piezas'));
       await esperar(tester, find.textContaining('Sin conexión'));
       sinSenal = false;
+      // Quizá sí llegó: aunque ya falten menos, se repite lo mismo, para no cancelar de más.
+      final otro = nuevaClave();
+      final base = Supabase.instance.client;
+      final [pala] = await base
+          .from('partidas_estado')
+          .select('partida_id, folios!inner()')
+          .eq('folios.folio', folio)
+          .eq('descripcion', 'PALA CUADRADA');
+      await cancelar(folio, [
+        (partida: pala['partida_id'] as String, cantidad: 3),
+      ], otro);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      await tocar(tester, find.text('Cancelar 10 piezas'));
+      await esperar(tester, find.textContaining('ya cambió'));
+      await esperar(tester, find.text('Cancelar 7 piezas'));
+      await reactivar(folio, [otro]);
+      await esperar(tester, find.text('Cancelar 10 piezas'));
       await tocar(tester, find.text('Cancelar 10 piezas'));
       await esperar(tester, find.text('PALA CUADRADA: 10 piezas canceladas'));
       await esperar(tester, find.text(r'$800.00').first);
@@ -134,14 +153,14 @@ void main() {
       await tocar(tester, find.text('Marcar todo'));
       await tocar(tester, find.text('Cancelar 4 piezas'));
       await esperar(tester, find.text(r'$0.00').last);
-      final reactivar = find.text('Reactivar folio');
-      await bajarA(tester, reactivar);
+      final reactivarTodo = find.text('Reactivar folio');
+      await bajarA(tester, reactivarTodo);
       expect(find.text('Modificar'), findsNothing);
       expect(find.text('Final.pdf'), findsNothing);
 
-      await tocar(tester, reactivar);
+      await tocar(tester, reactivarTodo);
       await esperar(tester, find.text('Folio reactivado'));
-      await esperarQueSeVaya(tester, reactivar);
+      await esperarQueSeVaya(tester, reactivarTodo);
       await volver(tester);
       await salir(tester);
 
