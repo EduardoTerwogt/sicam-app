@@ -43,10 +43,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo_sicam.png
-    # Los PDF que crea el celular. Carlito mide igual que Calibri y es libre (OFL 1.1).
+    # Los PDF que crea el celular, que solo aceptan .ttf: Inter 4 (OFL 1.1) con números del mismo ancho.
     - assets/logo_pdf.png
-    - assets/Carlito-Regular.ttf
-    - assets/Carlito-Bold.ttf
+    - assets/Inter-Regular.ttf
+    - assets/Inter-SemiBold.ttf
   fonts:
     # Solo las letras de español, de Inter 4 (OFL 1.1).
     - family: Inter

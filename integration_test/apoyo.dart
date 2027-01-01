@@ -355,10 +355,13 @@ Future<void> guardarLaEntrega(WidgetTester tester) async {
 /// Abre un PDF, espera a ver la hoja dibujada y regresa.
 Future<void> verHoja(WidgetTester tester, Finder archivo) async {
   await tocar(tester, archivo);
-  await esperar(
-    tester,
-    find.descendant(of: find.byType(PdfPreview), matching: find.byType(Image)),
+  final hoja = find.descendant(
+    of: find.byType(PdfPreview),
+    matching: find.byType(Image),
   );
+  await esperar(tester, hoja);
+  // Todos los PDF son tamaño carta.
+  expect(tester.getSize(hoja.first).aspectRatio, closeTo(8.5 / 11, .005));
   await volver(tester);
 }
 
