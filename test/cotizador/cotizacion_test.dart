@@ -288,6 +288,23 @@ void main() {
       );
     });
 
+    test('los decimales se suman sin error', () {
+      final c = Cotizacion.porModificar(
+        folio()
+          ..['partidas'] = [
+            {
+              'partida': 'a',
+              'nombre': 'ARENA',
+              'cantidad': 2.2,
+              'unitario': 1,
+              'con_entrega': true,
+              'entregado': 1.1,
+            },
+          ],
+      );
+      expect(c.renglones.single.total, 3.3);
+    });
+
     test('quitar algo entregado solo quita lo que falta', () {
       final c = Cotizacion.porModificar(folio());
       final antes = c.borrador();

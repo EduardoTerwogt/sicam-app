@@ -17,6 +17,7 @@ import 'buscador.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
+import 'folios.dart' show PantallaFolio;
 import 'guardar.dart';
 
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
@@ -79,20 +80,29 @@ const rutaDeModificar = RouteSettings(name: 'modificar');
 /// Captura una cotización y la guarda en el equipo mientras tanto: si la app se cierra,
 /// sigue donde iba. Con [modificar] cambia un folio, y lo que no se guarda se descarta.
 class Cotizar extends StatefulWidget {
-  const Cotizar({super.key, required this.generar, this.modificar});
+  const Cotizar({
+    super.key,
+    required this.generar,
+    this.modificar,
+    this.debajo,
+  });
 
   static Route<void> modificando(
     Cotizacion folio,
     Future<Widget> Function(Cotizacion) generar,
+    Route<Object?>? debajo,
   ) => MaterialPageRoute(
     settings: rutaDeModificar,
-    builder: (_) => Cotizar(generar: generar, modificar: folio),
+    builder: (_) => Cotizar(generar: generar, modificar: folio, debajo: debajo),
   );
 
   /// Guarda el folio y regresa la pantalla que sigue. Si falla, el texto del error es el
   /// aviso, y lo capturado se queda.
   final Future<Widget> Function(Cotizacion) generar;
   final Cotizacion? modificar;
+
+  /// Donde está abierto el folio que se modifica: ahí se regresa.
+  final Route<Object?>? debajo;
 
   @override
   State<Cotizar> createState() => _CotizarState();
@@ -174,13 +184,23 @@ class _CotizarState extends State<Cotizar> {
     if (!_avisos.mounted || !_navegador.mounted) return; // Cerró la sesión.
     avisar(
       _avisos,
-      'Cambios descartados',
+      _cotizacion.enviada
+          ? 'Quizá sí se guardó. Revisa el folio.'
+          : 'Cambios descartados',
       SnackBarAction(
         label: 'Deshacer',
         onPressed: () {
-          if (_navegador.mounted) {
-            _navegador.push(Cotizar.modificando(_cotizacion, widget.generar));
+          if (!_navegador.mounted) return;
+          var debajo = widget.debajo;
+          if (debajo?.isCurrent == false) {
+            debajo = MaterialPageRoute<void>(
+              builder: (_) => PantallaFolio(_cotizacion.folio!),
+            );
+            _navegador.push(debajo);
           }
+          _navegador.push(
+            Cotizar.modificando(_cotizacion, widget.generar, debajo),
+          );
         },
       ),
     );
@@ -496,7 +516,10 @@ class _CotizarState extends State<Cotizar> {
       debugPrint('Generar: $error\n$pila');
       if (!mounted) return;
       setState(() => _generando = false);
-      if (!_modifica) _apartar();
+      // Sin respuesta, quizá sí se guardó.
+      _modifica
+          ? _cotizacion.enviada = error is NoGuardado && error.sinRed
+          : _apartar();
       _avisar('$error');
     }
   }

@@ -128,5 +128,31 @@ select usar_version('SIC805', md5('SIC805-v1')::uuid, md5('v805')::uuid);
 select is((select hecho from finales where folio_id = md5('SIC805')::uuid), null, 'COT-8, CIE-2: con otra versión se crea otro final');
 select is((select jsonb_array_length(jsonb_path_query_array(consultar_folio('SIC805'), '$.archivos[*] ? (@.tipo == "final")'))), 0, 'CIE-2: y el anterior ya no se ofrece');
 
+
+-- Lo cancelado en otra versión ya no regresa nada: lo dice.
+select pg_temp.entrar('vendedor');
+select cancelar('SIC802', array[md5('SIC802pala')::uuid], md5('antes')::uuid);
+select reactivar('SIC802', md5('antes')::uuid);
+select pg_temp.guardar('SIC802', 'v2-802', pg_temp.datos('SIC802', 'SIC802pala', '{"cantidad": 1}'));
+select throws_like($$select reactivar('SIC802', md5('antes')::uuid)$$, 'Se canceló en otra versión%',
+  'VEN-2: no dice que reactivó lo de otra versión');
+-- El PDF que se pide es el de su versión, aunque ya no esté en uso.
+select is(datos_cotizacion('SIC802', 1) ->> 'ruta', ruta_cotizacion('SIC802', 1), 'COT-6: el PDF es el de la versión que se pide');
+
+-- Un producto sin cantidad se quita, y su entrega llega después.
+select pg_temp.guardar('SIC802', 'v3-802', jsonb_insert(pg_temp.datos('SIC802'), '{partidas,-1}', '{"nombre": "FLETE", "cantidad": null}', true));
+create temp table flete as select partida_id as id from partidas_estado
+  where folio_id = md5('SIC802')::uuid and descripcion = 'FLETE';
+select pg_temp.guardar('SIC802', 'v4-802', datos || jsonb_build_object('partidas', jsonb_build_array(datos -> 'partidas' -> 0))) from (select pg_temp.datos('SIC802') as datos) x;
+reset role;
+insert into entregas (id, folio_id, entregada_en) values (md5('tarde')::uuid, md5('SIC802')::uuid, now());
+insert into entrega_partidas select md5('SIC802')::uuid, md5('tarde')::uuid, id, null from flete;
+select pg_temp.entrar('vendedor');
+select is((select p -> 'entregado' from jsonb_array_elements(folio_por_modificar('SIC802') -> 'partidas') p
+  where p ->> 'nombre' = 'FLETE'), 'null', 'COT-7: lo entregado sin cantidad sigue sin cantidad');
+select usar_version('SIC802', md5('v3-802')::uuid, md5('v4-802')::uuid);
+select is((select numero from versiones where id = (select version_vigente_id from folios where folio = 'SIC802')), 3,
+  'COT-8: y se puede volver a la versión que lo tenía');
+
 select * from finish();
 rollback;

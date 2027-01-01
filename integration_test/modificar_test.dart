@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/campos.dart' show CampoNumero;
 import 'package:sicam/cotizador/cotizacion.dart' show nuevaClave;
+import 'package:sicam/cotizador/folios.dart' show DetalleFolio;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -103,7 +104,7 @@ void main() {
       // Salir descarta, y se puede deshacer.
       await _escribir(tester, _numero('Cantidad').last, '6');
       expect(find.text(r'$3,000.00'), findsWidgets);
-      await volver(tester);
+      await tocar(tester, enMenu('Inicio')); // También por el menú.
       await esperar(tester, find.text('Cambios descartados'));
       await tocar(tester, find.text('Deshacer'));
       await esperar(tester, guardar);
@@ -113,9 +114,10 @@ void main() {
       await esperar(tester, find.text('$folio actualizado'));
       await tocar(tester, find.text('Ver folio'));
       await esperar(tester, find.text('Versión 2'));
-      final detalle = find.byKey(const ValueKey('detalle'));
-      Finder total(String cuanto) =>
-          find.descendant(of: detalle, matching: find.text(cuanto));
+      Finder total(String cuanto) => find.descendant(
+        of: find.byType(DetalleFolio),
+        matching: find.text(cuanto),
+      );
       await esperar(tester, total(r'$3,000.00').last);
 
       await tocar(tester, find.text('Usar esta'));

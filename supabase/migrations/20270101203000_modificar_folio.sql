@@ -250,7 +250,8 @@ create function entregado_fijo(de_folio uuid)
 returns table (partida_id uuid, descripcion text, cantidad numeric, unitario numeric)
 language sql stable set search_path = '' as $$
   select p.partida_id, p.descripcion,
-    case when p.pedido = 0 then p.entregado when p.pedido > 0 then least(p.entregado, p.pedido) end,
+    -- Entregada sin cantidad y ya fuera de la versión en uso: sigue sin cantidad.
+    case when p.pedido = 0 then nullif(p.entregado, 0) when p.pedido > 0 then least(p.entregado, p.pedido) end,
     public.precio_de_partida(p.partida_id)
   from public.partidas_estado p where p.folio_id = de_folio and p.con_entrega
 $$;
@@ -522,6 +523,71 @@ begin
   if datos is null then raise exception 'No existe el folio %', folio_pedido using errcode = 'P0002'; end if;
   return datos;
 end $$;
+
+-- Lo de otra versión ya no está en juego: reactivarlo no regresaría nada.
+create or replace function reactivar(folio_pedido text, clave_pedida uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare f public.folios;
+begin
+  if public.permiso() is distinct from 'total' then
+    raise exception 'No tienes permiso para reactivar' using errcode = '42501';
+  end if;
+  select * into f from public.folios where folio = folio_pedido for update; -- Uno a la vez por folio.
+  if not exists (select from public.cancelaciones where folio_id = f.id and clave = clave_pedida) then
+    raise exception 'No existe esa cancelación';
+  end if;
+  if not exists (select from public.cancelaciones
+      where folio_id = f.id and clave = clave_pedida and version_id = f.version_vigente_id) then
+    raise exception 'Se canceló en otra versión de %. Modifica el folio para regresar los productos.', folio_pedido;
+  end if;
+  update public.cancelaciones set reactivada_en = now(), reactivada_por = auth.uid()
+    where folio_id = f.id and clave = clave_pedida and reactivada_en is null;
+end $$;
+
+-- Igual que antes, pero se puede pedir una versión: la que está en uso pudo cambiar mientras tanto.
+drop function datos_cotizacion(text);
+create function datos_cotizacion(folio_pedido text, version_pedida integer default null) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare datos jsonb;
+begin
+  if public.permiso() is distinct from 'total' then
+    raise exception 'No tienes permiso para ver cotizaciones' using errcode = '42501';
+  end if;
+  select jsonb_build_object(
+    'ruta', public.ruta_cotizacion(f.folio, v.numero),
+    'guardado', exists (select from public.archivos where version_id = v.id and tipo = 'cotizacion'),
+    'folio', f.folio,
+    'fecha', to_char(dia, 'DD-') || (array['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago',
+      'sep', 'oct', 'nov', 'dic'])[extract(month from dia)] || to_char(dia, '-YYYY'),
+    'empresa', e.nombre, 'obra', o.nombre,
+    'contacto', c.nombre, 'correo', c.correo, 'telefono', c.telefono,
+    'partidas', p.partidas,
+    'subtotal', t.subtotal, 'otros', nullif(-t.descuento, 0), 'iva', t.iva, 'total', t.total
+  ) into datos
+  from public.folios f
+  join public.versiones v on v.folio_id = f.id
+    and case when version_pedida is null then v.id = f.version_vigente_id else v.numero = version_pedida end
+  join public.version_totales t on t.version_id = v.id
+  join public.empresas e on e.id = v.empresa_id
+  left join public.obras o on o.id = v.obra_id
+  left join public.contactos c on c.id = v.contacto_id
+  cross join lateral (select v.creado_en at time zone 'America/Mexico_City' as dia) fecha
+  cross join lateral (
+    select jsonb_agg(jsonb_build_object(
+      'descripcion', coalesce(pr.descripcion, r.nota), 'cantidad', r.cantidad,
+      'unitario', round(pp.unitario, 2), 'importe', round(r.cantidad * pp.unitario, 2)
+    ) order by r.orden) as partidas
+    from public.version_partidas r
+    left join public.productos pr on pr.id = r.producto_id
+    left join public.partida_precios pp using (version_id, partida_id)
+    where r.version_id = v.id
+  ) p
+  where f.folio = folio_pedido;
+  if datos is null then raise exception 'No existe el folio %', folio_pedido using errcode = 'P0002'; end if;
+  return datos;
+end $$;
+revoke execute on function datos_cotizacion(text, integer) from public, anon, authenticated;
+grant execute on function datos_cotizacion(text, integer) to authenticated;
 
 revoke execute on function resolver_cliente(jsonb), guardar_renglones(uuid, uuid, jsonb, text), entregado_fijo(uuid),
   cambia_lo_entregado(uuid, uuid), marca_de_folio(uuid), revisar_final(uuid), folio_por_modificar(text), sin_cancelar(text),

@@ -6,7 +6,7 @@ class Rechazo extends Error {
   }
 }
 
-// Con { folio } crea o entrega la cotización, con la sesión de quien la pide: la base decide si puede.
+// Con { folio, version } crea o entrega la cotización, con la sesión de quien la pide: la base decide si puede.
 // Con { clave } crea el PDF final, sin entregarlo. La clave la crea la base para un folio y solo ella la
 // conoce; aquí se usa la clave secreta del servidor.
 export async function atender(
@@ -48,7 +48,10 @@ export async function atender(
     }
     const datos: Cotizacion & { ruta: string; guardado: boolean } = await (clave
       ? await enBase("datos_final", { clave_pedida: clave })
-      : await enBase("datos_cotizacion", { folio_pedido: cuerpo.folio }))
+      : await enBase("datos_cotizacion", {
+        folio_pedido: cuerpo.folio,
+        version_pedida: cuerpo.version, // Sin ella, la que está en uso.
+      }))
       .json();
     const enArchivos = (ruta: unknown) =>
       `storage/v1/object/archivos/${ruta}`;

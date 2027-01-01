@@ -42,15 +42,18 @@ Future<Widget> generar(Cotizacion cotizacion) async {
   }
 }
 
-/// El PDF de la [version] vigente. El servidor lo crea la primera vez y lo guarda.
+/// El PDF de esa [version]. El servidor lo crea la primera vez y lo guarda.
 Future<Uint8List> pdfDeCotizacion(String folio, int version) =>
-    archivosRecientes.leerOTraer((folio, version), () => _pedirPdf(folio));
+    archivosRecientes.leerOTraer((
+      folio,
+      version,
+    ), () => _pedirPdf(folio, version));
 
-Future<Uint8List> _pedirPdf(String folio) async {
+Future<Uint8List> _pedirPdf(String folio, int version) async {
   final respuesta = await Supabase.instance.client.functions
       .invoke(
         'cotizacion-pdf',
-        body: {'folio': folio},
+        body: {'folio': folio, 'version': version},
         region: 'us-east-1', // Junto a la base; sin esto corre en otra región.
       )
       .timeout(const Duration(seconds: 20));

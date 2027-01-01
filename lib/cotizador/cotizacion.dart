@@ -96,7 +96,8 @@ class Renglon {
       ? cantidad
       : entregado == null
       ? null
-      : entregado! + (cantidad ?? 0);
+      // Sin el error de los decimales binarios: 1.1 + 2.2 es 3.3.
+      : double.parse((entregado! + (cantidad ?? 0)).toStringAsFixed(6));
 
   /// Unitario sin IVA. Solo al consultar un folio que ya lo tiene.
   final double? costo;
