@@ -72,6 +72,9 @@ class Cotizacion extends ChangeNotifier {
   Cotizacion.deBorrador(Map<String, dynamic> json) {
     clave = json['clave'] as String;
     folio = json['folio'] as String?;
+    enviada =
+        json['enviada'] as bool? ??
+        true; // Los borradores de antes no lo dicen.
     final {'empresa': Map empresa, 'contacto': Map contacto} = json;
     _empresa = empresa['nombre'] as String;
     _obra = _obraConfirmada =
@@ -119,10 +122,14 @@ class Cotizacion extends ChangeNotifier {
   /// El apartado para esta [clave]. Vacío mientras llega.
   String? folio;
 
+  /// Ya se intentó generar: si la base dice que la [clave] tiene folio, es el de esta.
+  bool enviada = false;
+
   /// La anterior ya generó su folio: esta necesita otro.
   void otraClave() {
     clave = nuevaClave();
     folio = null;
+    enviada = false;
   }
 
   String _empresa = '';
@@ -332,6 +339,7 @@ class Cotizacion extends ChangeNotifier {
   Map<String, dynamic> borrador() => {
     'clave': clave,
     'folio': folio,
+    'enviada': enviada,
     ...aJson(),
     'local': {
       'elegida': _elegida == null

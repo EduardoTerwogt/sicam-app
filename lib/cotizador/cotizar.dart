@@ -93,6 +93,9 @@ class _CotizarState extends State<Cotizar> {
   bool _porGuardar = false;
   bool _avisado = false;
 
+  /// Había un borrador que no se pudo leer: no se reemplaza hasta capturar algo.
+  bool _sinLeer = false;
+
   /// Vacía mientras se lee el borrador.
   Cotizacion? _abierta;
   Cotizacion get _cotizacion => _abierta!;
@@ -143,6 +146,7 @@ class _CotizarState extends State<Cotizar> {
       }
     } catch (error, pila) {
       debugPrint('Borrador: $error\n$pila');
+      _sinLeer = true;
       if (mounted) _avisar('No se pudo recuperar lo que estabas capturando.');
     }
     if (!mounted) return;
@@ -165,13 +169,14 @@ class _CotizarState extends State<Cotizar> {
       _sinFolio = null;
       if (folio != null) {
         cotizacion.cambiar(() => cotizacion.folio = folio);
-      } else if (cotizacion.vacia) {
-        cotizacion.otraClave(); // Se generó sin que llegara la respuesta.
+      } else if (!cotizacion.enviada) {
+        // La de antes de vaciar sí se generó, sin que llegara la respuesta.
+        cotizacion.cambiar(cotizacion.otraClave);
         await _apartar();
       }
     } catch (error, pila) {
       debugPrint('Folio: $error\n$pila');
-      if (!vigente() || cotizacion.folio != null) return;
+      if (!vigente()) return;
       setState(
         () => _sinFolio = sinConexion(error)
             ? 'Folio al volver la señal'
@@ -206,6 +211,7 @@ class _CotizarState extends State<Cotizar> {
   Future<void> _escribirBorrador() async {
     while (_porGuardar) {
       _porGuardar = false;
+      if (_sinLeer && _cotizacion.vacia) continue;
       try {
         // Aun vacía: lleva el folio apartado.
         await _equipo.setItem(
@@ -365,6 +371,9 @@ class _CotizarState extends State<Cotizar> {
     if (_incompleto(3) case final paso?) return setState(() => _paso = paso);
     ScaffoldMessenger.of(context).clearSnackBars(); // Ya no se puede deshacer.
     setState(() => _generando = true);
+    _cotizacion.enviada = true;
+    _guardarBorrador();
+    await _guardando;
     try {
       final siguiente = await widget.generar(_cotizacion);
       _abierta!.removeListener(_alCambiar);

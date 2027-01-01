@@ -49,12 +49,14 @@ Future<void> _abrir(
   WidgetTester tester,
   Size tamano, {
   Cotizacion? borrador,
+  String? texto,
   double letra = 1,
   Future<Widget> Function(Cotizacion)? generar,
   Widget? usuario,
 }) async {
   SharedPreferences.setMockInitialValues({
-    if (borrador != null) 'cotizacion-null': jsonEncode(borrador.borrador()),
+    'cotizacion-null':
+        ?(texto ?? (borrador == null ? null : jsonEncode(borrador.borrador()))),
   });
   SharedPreferences.resetStatic();
   tester.view
@@ -328,12 +330,33 @@ void main() {
   testWidgets('COT-10: si ya se generó, al vaciar toma otro folio', (
     tester,
   ) async {
-    final enviada = _llena()..folio = 'SIC806';
+    final enviada = _llena()
+      ..folio = 'SIC806'
+      ..enviada = true;
     _generadas.add(enviada.clave);
     await _abrir(tester, _escritorio, borrador: enviada);
     expect(find.text('SIC806'), findsOneWidget);
+    // Aunque no haya red al vaciar y ya se esté capturando la que sigue.
+    _sinRed = true;
     await _tocar(tester, find.text('Empezar de nuevo'));
+    await _escribir(tester, 'Contacto', 'ALGUIEN');
+    _sinRed = false;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
     expect(find.text('SIC901'), findsOneWidget);
+    expect(_texto(tester, 'Contacto'), 'ALGUIEN');
+  });
+
+  testWidgets('COT-10: un borrador que no se pudo leer no se borra solo', (
+    tester,
+  ) async {
+    await _abrir(tester, _celular, texto: 'ilegible');
+    expect(find.textContaining('No se pudo recuperar'), findsOneWidget);
+    expect(find.text('SIC901'), findsOneWidget);
+    expect(
+      (await SharedPreferences.getInstance()).getString('cotizacion-null'),
+      'ilegible',
+    );
   });
 
   testWidgets('COT-2: al salir se quita el aviso de deshacer', (tester) async {
