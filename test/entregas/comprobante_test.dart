@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/entregas/comprobante.dart';
@@ -15,6 +17,7 @@ Future<int> _hojas(
   int productos = 2,
   String comentarios = '',
   String descripcion = '',
+  List<Uint8List>? fotos,
 }) async {
   final folio = Folio({
     'id': 'f1',
@@ -41,8 +44,8 @@ Future<int> _hojas(
     ..comentarios = comentarios
     ..fecha = DateTime(2027, 1, 8, 9, 5)
     ..firma.add([const Offset(10, 10), const Offset(200, 100)])
-    ..fotos[0] = _foto
-    ..fotos[1] = _foto;
+    ..fotos.setAll(0, [_foto, _foto]);
+  if (fotos != null) entrega.fotos.replaceRange(0, 3, fotos);
   final pdf = await tester.runAsync(() => crearComprobante(folio, entrega));
   return RegExp(r'/Type/Page\b(?!s)').allMatches(latin1.decode(pdf!)).length;
 }
@@ -59,5 +62,59 @@ void main() {
     );
     // Un renglón más alto que la hoja: se corta, no detiene la entrega.
     expect(await _hojas(tester, descripcion: 'LARGA ' * 2000), lessThan(5));
+  });
+
+  testWidgets(
+    'ENT-4: las fotos que no caben, y cuatro o cinco, van en su hoja',
+    (tester) async {
+      expect(
+        await _hojas(tester, productos: 30, fotos: List.filled(3, _foto)),
+        1,
+      );
+      expect(await _hojas(tester, productos: 50), 2);
+      for (final n in [4, 5]) {
+        expect(await _hojas(tester, fotos: List.filled(n, _foto)), 2);
+      }
+    },
+  );
+
+  test('ENT-4: toda combinación de dos a cinco fotos queda alineada', () {
+    const ancho = 540.0;
+    for (final alto in [270.0, 570.0]) {
+      for (var n = alto == 270 ? 2 : 4; n <= (alto == 270 ? 3 : 5); n++) {
+        for (var c = 0; c < pow(3, n); c++) {
+          final r = [
+            for (var i = 0; i < n; i++)
+              [3 / 4, 4 / 3, 9 / 16][c ~/ pow(3, i) % 3],
+          ];
+          final fotos = acomodarFotos(r, ancho, alto);
+          final todo = fotos.reduce((a, b) => a.expandToInclude(b));
+          final como = '$r en $alto: $fotos';
+          expect(todo.top, 0, reason: como);
+          expect(todo.bottom, lessThan(alto + .01), reason: como);
+          expect(todo.width, lessThan(ancho + .01), reason: como);
+          expect(todo.center.dx, closeTo(ancho / 2, .01), reason: como);
+          for (final (i, f) in fotos.indexed) {
+            expect(f.width / f.height, closeTo(r[i], .001), reason: como);
+            for (final otra in fotos.skip(i + 1)) {
+              expect(f.deflate(.01).overlaps(otra), isFalse, reason: como);
+            }
+          }
+          // Las cuatro esquinas del conjunto quedan llenas: nada sobresale ni se mete.
+          for (final esquina in [
+            todo.topLeft,
+            todo.topRight,
+            todo.bottomLeft,
+            todo.bottomRight,
+          ]) {
+            expect(
+              fotos.any((f) => f.inflate(.01).contains(esquina)),
+              isTrue,
+              reason: como,
+            );
+          }
+        }
+      }
+    }
   });
 }

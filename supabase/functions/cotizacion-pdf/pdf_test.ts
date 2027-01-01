@@ -21,9 +21,10 @@ const imagen = Uint8Array.from(atob(LOGO), (c) => c.charCodeAt(0));
 const entrega = { fecha: "30/12/2026", recibe: "Persona", firma: imagen };
 
 const casos: [string, Parameters<typeof crearPdf>[0], number][] = [
-  ["una hoja llena", cotizacion(34), 1],
-  ["una partida más pasa a la segunda", cotizacion(35), 2],
+  ["30 productos en una hoja", cotizacion(30), 1],
+  ["lo que no cabe pasa a la segunda", cotizacion(36), 2],
   ["tres hojas", cotizacion(80), 3],
+  ["30 productos y firma", { ...cotizacion(30), entrega }, 2],
   ["firmada", { ...cotizacion(5), entrega }, 1],
   ["final de una entrega sin firma", {
     ...cotizacion(5),
@@ -34,7 +35,7 @@ const casos: [string, Parameters<typeof crearPdf>[0], number][] = [
     obra: "Obra ".repeat(100),
     contacto: "Contacto ".repeat(55),
     entrega: { ...entrega, comentario: "Comentario ".repeat(45) },
-  }, 1],
+  }, 2],
   ["palabra más ancha que la celda", {
     ...cotizacion(0),
     partidas: [{ descripcion: "X".repeat(5000) }],
