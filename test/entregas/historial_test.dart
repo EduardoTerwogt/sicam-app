@@ -48,9 +48,13 @@ void main() {
         'folios': [
           _folio('SIC803', 'GRUPO DEMO', []),
           _folio('SIC802', 'CONSTRUCCIÓN MODELO', [
-            {'id': 'a', 'fecha': '2026-12-30T16:00:00Z', 'recibe': 'SR. X'},
             {
-              'id': 'b',
+              'id': 'entrega-a',
+              'fecha': '2026-12-30T16:00:00Z',
+              'recibe': 'SR. X',
+            },
+            {
+              'id': 'entrega2-b',
               'recibe': 'SR. Y',
               'telefono': '5500000009',
               'comentarios': 'SE DEJÓ EN BODEGA',
@@ -121,7 +125,7 @@ void main() {
     expect(find.text('Entregas'), findsNothing);
     await tester.tap(find.text('SIC802'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('SIC802 Comprobante 2.pdf'), findsOneWidget);
+    expect(find.byTooltip('Comprobante_SIC802_entrega2.pdf'), findsOneWidget);
     expect(find.text('PALA'), findsNothing);
     await tester.tap(find.textContaining('Productos entregados'));
     await tester.pumpAndSettle();

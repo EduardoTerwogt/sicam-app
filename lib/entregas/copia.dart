@@ -242,12 +242,14 @@ class Partida {
 /// Una entrega ya registrada, con la ruta de su comprobante si lo tiene.
 class EntregaHecha {
   EntregaHecha(Map<String, dynamic> datos)
-    : fecha = DateTime.tryParse(datos['fecha'] as String? ?? '')?.toLocal(),
+    : id = datos['id'] as String,
+      fecha = DateTime.tryParse(datos['fecha'] as String? ?? '')?.toLocal(),
       recibe = datos['recibe'] as String?,
       telefono = datos['telefono'] as String?,
       comentarios = datos['comentarios'] as String?,
       comprobante = datos['comprobante'] as String?;
 
+  final String id;
   final DateTime? fecha;
   final String? recibe;
   final String? telefono;

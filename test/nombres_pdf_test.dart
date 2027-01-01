@@ -1,0 +1,44 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sicam/nombres_pdf.dart';
+
+void main() {
+  test('COT-6: la cotización se llama como hoy', () {
+    expect(
+      nombreDeCotizacion('SIC801', 'GRUPO DEMO', 'TORRE A'),
+      'SIC801, GRUPO DEMO, TORRE A - cotización.pdf',
+    );
+    expect(
+      nombreDeCotizacion('SIC801', 'GRUPO DEMO', ''),
+      'SIC801, GRUPO DEMO - cotización.pdf',
+    );
+    expect(
+      nombreDeCotizacion('SIC801', 'GRUPO DEMO', null, anterior: 2),
+      'SIC801, GRUPO DEMO - cotización versión 2.pdf',
+    );
+  });
+
+  test('COT-6: un signo que un archivo no admite se vuelve espacio', () {
+    expect(
+      nombreDeCotizacion('SIC801', r'A/B\C: "D"', 'LOTE 3 | <2>?*'),
+      'SIC801, A B C D , LOTE 3 2 - cotización.pdf',
+    );
+    final largo = nombreDeCotizacion('SIC801', 'E' * 200, 'O');
+    expect(largo, hasLength(184));
+    expect(largo, endsWith('E.pdf'));
+  });
+
+  test('CIE-2: el final lleva el día y el mes de la cotización', () {
+    expect(
+      nombreDeFinal('SIC801', 'GRUPO DEMO', '05-dic-2026'),
+      'SIC801 - GRUPO DEMO - 5, Diciembre - (FINAL FIRMADO).pdf',
+    );
+    expect(nombreDeFinal('SIC801', 'X', '30-sep-2026'), contains('Septiembre'));
+  });
+
+  test('ENT-4: el comprobante lleva su folio y el código de la entrega', () {
+    expect(
+      nombreDeComprobante('SIC801', '0a1b2c3d-0000-4000-8000-000000000000'),
+      'Comprobante_SIC801_0a1b2c3d.pdf',
+    );
+  });
+}

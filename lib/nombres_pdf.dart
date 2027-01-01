@@ -1,0 +1,39 @@
+/// Cómo se llama cada PDF al descargarlo o compartirlo: igual que en el Cotizador y ENTREGAS.
+library;
+
+/// Sin los signos que un archivo no admite y sin pasar de 180 letras.
+String _archivo(String nombre) {
+  final limpio = nombre
+      .replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return '${limpio.length > 180 ? limpio.substring(0, 180).trim() : limpio}.pdf';
+}
+
+/// [anterior], el número de una versión que ya no está en uso.
+String nombreDeCotizacion(
+  String folio,
+  String empresa,
+  String? obra, {
+  int? anterior,
+}) => _archivo(
+  '${[folio, empresa.trim(), if (obra != null && obra.trim().isNotEmpty) obra.trim()].join(', ')}'
+  ' - cotización${anterior == null ? '' : ' versión $anterior'}',
+);
+
+const _meses = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', //
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+
+/// [fecha], la de la cotización como la manda la base: "05-dic-2026".
+String nombreDeFinal(String folio, String empresa, String fecha) {
+  final [dia, mes, _] = fecha.split('-');
+  final nombre = _meses.firstWhere((m) => m.toLowerCase().startsWith(mes));
+  return _archivo(
+    '$folio - ${empresa.trim()} - ${int.parse(dia)}, $nombre - (FINAL FIRMADO)',
+  );
+}
+
+String nombreDeComprobante(String folio, String entrega) =>
+    _archivo('Comprobante_${folio}_${entrega.substring(0, 8)}');

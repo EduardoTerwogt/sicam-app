@@ -63,7 +63,7 @@ Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
   ],
   'entregas': [
     {
-      'id': 'n',
+      'id': 'entrega-n',
       'fecha': '29-dic-2026',
       'hora': '10:00',
       'recibe': 'SR. X',
@@ -74,7 +74,7 @@ Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
   ],
   'archivos': [
     {'tipo': 'cotizacion', 'ruta': 'a', 'fecha': 'x', 'version': 1},
-    {'tipo': 'comprobante', 'ruta': 'b', 'fecha': 'x', 'entrega': 'n'},
+    {'tipo': 'comprobante', 'ruta': 'b', 'fecha': 'x', 'entrega': 'entrega-n'},
     {'tipo': 'final', 'ruta': 'c', 'fecha': '30-dic-2026', 'entrega': null},
   ],
 };
@@ -138,7 +138,7 @@ void main() {
       expect(find.text('TUBO 1'), findsNothing);
       expect(total.hitTestable(), findsOneWidget);
       expect(find.text('Documento final'), findsOneWidget);
-      expect(find.byTooltip('SIC900 Comprobante 1.pdf'), findsOneWidget);
+      expect(find.byTooltip('Comprobante_SIC900_entrega-.pdf'), findsOneWidget);
       expect(find.text('29-dic-2026 10:00'), findsOneWidget);
       final cerrado = tester.getTopLeft(total);
 

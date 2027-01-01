@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../cotizador/campos.dart';
 import '../estilo.dart' show rojo, textoSuave;
+import '../nombres_pdf.dart';
 import '../pdf.dart';
 import 'copia.dart';
 import 'entrega.dart';
@@ -61,7 +62,8 @@ class EntregaGuardada extends StatelessWidget {
         ),
     ],
     archivo: ArchivoPdf(
-      nombre: '${folio.folio} Comprobante ${folio.entregas.length + 1}.pdf',
+      nombre: nombreDeComprobante(folio.folio, entrega.clave),
+      titulo: '${folio.folio} Comprobante ${folio.entregas.length + 1}.pdf',
       detalle: 'Sin precios',
       pedir: () async =>
           entrega.comprobante ?? await crearComprobante(folio, entrega),

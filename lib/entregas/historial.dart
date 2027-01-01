@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../estilo.dart';
+import '../nombres_pdf.dart';
 import '../pdf.dart';
 import '../tabla.dart';
 import 'copia.dart';
@@ -75,7 +76,7 @@ class _Detalle extends StatelessWidget {
     final archivo = switch (entrega.comprobante) {
       final ruta? => ArchivoPdf(
         key: ValueKey(ruta),
-        nombre: '${folio.folio} Comprobante $numero.pdf',
+        nombre: nombreDeComprobante(folio.folio, entrega.id),
         titulo: 'Comprobante $numero.pdf',
         enlace: escritorio ? 'Comprobante' : null,
         detalle: detalle,
