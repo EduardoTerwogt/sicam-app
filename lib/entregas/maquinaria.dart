@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../campo.dart';
 import '../cotizador/campos.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
@@ -21,32 +22,47 @@ class Maquinaria extends StatefulWidget {
 
 class _MaquinariaState extends State<Maquinaria> {
   String? _elegida;
+  final _busca = TextEditingController();
+
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
+  }
 
   Copia get _copia => widget.copia;
 
-  Renta? _buscar(String? partida) =>
-      _copia.rentas.where((r) => r.partida == partida).firstOrNull;
+  static Renta? _buscar(List<Renta> rentas, String? partida) =>
+      rentas.where((r) => r.partida == partida).firstOrNull;
+
+  List<Renta> get _encontradas => [
+    for (final r in _copia.rentas)
+      if (coincide(_busca.text, [r.equipo, r.folio, r.empresa, ?r.obra])) r,
+  ];
+
+  Widget get _campo => CampoDeBusqueda(
+    _busca,
+    alCambiar: (_) => setState(() {
+      // Igual que en las demás listas: lo que la búsqueda quita se cierra.
+      if (_buscar(_encontradas, _elegida) == null) _elegida = null;
+    }),
+  );
+
+  Widget get _nada => _busca.text.trim().isEmpty ? _sinRentas : sinResultados;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _copia,
     builder: (context, _) {
       if (_copia.folios == null) return SinCopia(_copia);
-      final rentas = _copia.rentas;
-      final elegida = _buscar(_elegida);
+      final rentas = _encontradas;
+      final elegida = _buscar(rentas, _elegida);
       return ConDetalle(
         tabla: ConAvisos(
           _copia,
-          child: RefreshIndicator(
-            onRefresh: _copia.actualizar,
-            child: enEscritorio(context)
-                ? _tabla(rentas, elegida)
-                : ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    children: [rentas.isEmpty ? _sinRentas : _tarjetas(rentas)],
-                  ),
-          ),
+          child: enEscritorio(context)
+              ? _tabla(rentas, elegida)
+              : _enCelular(rentas),
         ),
         detalle: elegida == null
             ? null
@@ -59,34 +75,54 @@ class _MaquinariaState extends State<Maquinaria> {
   Widget _tabla(List<Renta> rentas, Renta? elegida) => Align(
     alignment: Alignment.topCenter,
     child: TarjetaConCabecera(
-      child: Tabla(
-        columnas: [
-          columna('Equipo', 4, alReducir: true),
-          columna('Empresa', 4),
-          columna('Obra', 4),
-          columna('Vence', 3, alReducir: true),
-          columna('Estatus', 3),
-        ],
-        deProductos: true,
-        vacio: _sinRentas,
-        elegida: elegida?.partida,
-        alTocar: (partida) => setState(
-          () => _elegida = partida == elegida?.partida ? null : partida,
+      cabecera: _campo,
+      child: RefreshIndicator(
+        onRefresh: _copia.actualizar,
+        child: Tabla(
+          columnas: [
+            columna('Equipo', 4, alReducir: true),
+            columna('Empresa', 4),
+            columna('Obra', 4),
+            columna('Vence', 3, alReducir: true),
+            columna('Estatus', 3),
+          ],
+          deProductos: true,
+          vacio: _nada,
+          elegida: elegida?.partida,
+          alTocar: (partida) => setState(
+            () => _elegida = partida == elegida?.partida ? null : partida,
+          ),
+          filas: [
+            for (final r in rentas)
+              (
+                clave: r.partida,
+                titulo: r.equipo,
+                fecha: null,
+                empresa: r.empresa,
+                obra: r.obra ?? 'Sin obra',
+                estatus: [_Restan(r)],
+                ultimo: Text(r.estatus),
+              ),
+          ],
         ),
-        filas: [
-          for (final r in rentas)
-            (
-              clave: r.partida,
-              titulo: r.equipo,
-              fecha: null,
-              empresa: r.empresa,
-              obra: r.obra ?? 'Sin obra',
-              estatus: [_Restan(r)],
-              ultimo: Text(r.estatus),
-            ),
-        ],
       ),
     ),
+  );
+
+  Widget _enCelular(List<Renta> rentas) => Column(
+    children: [
+      Padding(padding: margenDeBusqueda, child: _campo),
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: _copia.actualizar,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [rentas.isEmpty ? _nada : _tarjetas(rentas)],
+          ),
+        ),
+      ),
+    ],
   );
 
   Widget _tarjetas(List<Renta> rentas) => Renglones([
@@ -107,7 +143,7 @@ class _MaquinariaState extends State<Maquinaria> {
         appBar: AppBar(title: const Text('Maquinaria')),
         body: ListenableBuilder(
           listenable: _copia,
-          builder: (context, _) => switch (_buscar(partida)) {
+          builder: (context, _) => switch (_buscar(_copia.rentas, partida)) {
             final renta? => _Detalle(
               _copia,
               renta,

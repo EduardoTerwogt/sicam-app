@@ -104,3 +104,30 @@ class Campo extends StatelessWidget {
     ),
   );
 }
+
+/// El buscador de todas las listas.
+class CampoDeBusqueda extends StatelessWidget {
+  const CampoDeBusqueda(
+    this.texto, {
+    super.key,
+    this.sugerencia = 'Folio, empresa o producto',
+    required this.alCambiar,
+  });
+
+  final TextEditingController texto;
+
+  /// En el celular.
+  final String sugerencia;
+  final ValueChanged<String> alCambiar;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: texto,
+    autocorrect: false,
+    decoration: InputDecoration(
+      hintText: enEscritorio(context) ? 'Buscar' : sugerencia,
+      prefixIcon: const Icon(Icons.search, color: textoSuave),
+    ),
+    onChanged: alCambiar,
+  );
+}

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../cotizador/campos.dart' show escribirNumero;
+import '../campo.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../tabla.dart';
@@ -17,7 +18,8 @@ class ListaDeFolios extends StatefulWidget {
     required this.cuales,
     required this.detalle,
     required this.vacio,
-    this.conBusqueda = false,
+    this.productos,
+    this.tope,
     this.resumen,
     this.alTocar,
     this.tarjeta,
@@ -29,7 +31,12 @@ class ListaDeFolios extends StatefulWidget {
 
   /// Lo que se ve si no hay ninguno.
   final Widget vacio;
-  final bool conBusqueda;
+
+  /// Los que se buscan de cada folio. Si no se dice, los que se ven en su detalle.
+  final Iterable<Partida> Function(Folio)? productos;
+
+  /// Cuántos se ven a la vez. Los demás se buscan.
+  final int? tope;
 
   /// Lo que se dice de cada folio en lugar de su estatus: el nombre de la columna y el texto.
   final ({String columna, String Function(Folio) de})? resumen;
@@ -37,16 +44,15 @@ class ListaDeFolios extends StatefulWidget {
   /// En lugar de abrir su detalle.
   final void Function(BuildContext, Folio)? alTocar;
 
-  /// En el celular, en lugar de su renglón.
-  final Widget Function(BuildContext, Folio)? tarjeta;
+  /// En el celular, en lugar de su renglón. Recibe también lo que se busca.
+  final Widget Function(BuildContext, Folio, String)? tarjeta;
 
   @override
   State<ListaDeFolios> createState() => _ListaDeFoliosState();
 }
 
 class _ListaDeFoliosState extends State<ListaDeFolios> {
-  /// Solo donde se puede buscar lo demás.
-  int get _tope => widget.conBusqueda ? 100 : widget.copia.folios!.length;
+  int get _tope => widget.tope ?? _copia.folios!.length;
 
   String? _elegido;
   final _busca = TextEditingController();
@@ -62,23 +68,19 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   static Folio? _buscar(List<Folio> folios, String? folio) =>
       folios.where((f) => f.folio == folio).firstOrNull;
 
-  /// Los que tienen todas las palabras, en cualquier orden y con o sin acentos.
   Iterable<Folio>? _encontrados() {
     final folios = _copia.folios?.where(widget.cuales);
-    final texto = _busca.text.trim();
-    if (texto.isEmpty) return folios;
-    final palabras = _sinAcentos(texto).split(RegExp(r'\s+'));
-    return folios?.where((f) {
-      final donde = _sinAcentos('${f.folio} ${f.empresa} ${f.obra ?? ''}');
-      return palabras.every(donde.contains);
-    });
+    if (_busca.text.trim().isEmpty) return folios;
+    final productos =
+        widget.productos ??
+        (f) => f.partidas.where((p) => p.pendiente || p.conEntrega);
+    return folios?.where(
+      (f) => coincide(_busca.text, [
+        ...f.datos,
+        for (final p in productos(f)) p.descripcion,
+      ]),
+    );
   }
-
-  static String _sinAcentos(String texto) =>
-      texto.toUpperCase().replaceAllMapped(
-        RegExp('[ÁÉÍÓÚÜ]'),
-        (letra) => 'AEIOUU'['ÁÉÍÓÚÜ'.indexOf(letra[0]!)],
-      );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -86,7 +88,11 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     builder: (context, _) {
       final folios = _encontrados()?.toList();
       if (folios == null) return SinCopia(_copia);
-      final elegido = _buscar(folios, _elegido);
+      // Solo escribir otra búsqueda cierra lo abierto: un dato que llega no interrumpe una captura.
+      final elegido = _buscar(
+        _copia.folios!.where(widget.cuales).toList(),
+        _elegido,
+      );
       return ConDetalle(
         tabla: ConAvisos(
           _copia,
@@ -105,14 +111,9 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     },
   );
 
-  Widget _campo(String sugerencia) => TextField(
-    controller: _busca,
-    autocorrect: false,
-    decoration: InputDecoration(
-      hintText: sugerencia,
-      prefixIcon: const Icon(Icons.search, color: textoSuave),
-    ),
-    onChanged: (_) => setState(() {
+  Widget get _campo => CampoDeBusqueda(
+    _busca,
+    alCambiar: (_) => setState(() {
       // Lo que esta búsqueda quita se cierra, y no se abre solo al borrarla.
       if (_buscar(_encontrados()?.toList() ?? [], _elegido) == null) {
         _elegido = null;
@@ -120,8 +121,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     }),
   );
 
-  Widget get _nada =>
-      _busca.text.trim().isEmpty ? widget.vacio : const Vacio('Sin resultados');
+  Widget get _nada => _busca.text.trim().isEmpty ? widget.vacio : sinResultados;
 
   String? _pie(List<Folio> folios) => folios.length > _tope
       ? 'Solo se muestran $_tope. Busca para encontrar otro.'
@@ -132,7 +132,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     return Align(
       alignment: Alignment.topCenter,
       child: TarjetaConCabecera(
-        cabecera: widget.conBusqueda ? _campo('Buscar') : null,
+        cabecera: _campo,
         child: RefreshIndicator(
           onRefresh: _copia.actualizar,
           child: Tabla(
@@ -174,11 +174,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     final tarjeta = widget.tarjeta;
     return Column(
       children: [
-        if (widget.conBusqueda)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: _campo('Folio, empresa u obra'),
-          ),
+        Padding(padding: margenDeBusqueda, child: _campo),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _copia.actualizar,
@@ -191,7 +187,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                   ? _nada
                   : tarjeta == null
                   ? _renglones(folios)
-                  : tarjeta(context, folios[i]),
+                  : tarjeta(context, folios[i], _busca.text),
             ),
           ),
         ),
@@ -243,6 +239,23 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     ),
   );
 }
+
+const sinResultados = Vacio('Sin resultados');
+const margenDeBusqueda = EdgeInsets.fromLTRB(16, 16, 16, 0);
+
+/// Si entre [donde] están todas las palabras de [busqueda], en cualquier orden y con o sin acentos.
+bool coincide(String busqueda, Iterable<String> donde) {
+  final todo = _sinAcentos(donde.join(' '));
+  return _sinAcentos(busqueda)
+      .trim()
+      .split(RegExp(r'\s+'))
+      .every(todo.contains);
+}
+
+String _sinAcentos(String texto) => texto.toUpperCase().replaceAllMapped(
+  RegExp('[ÁÉÍÓÚÜÑ]'),
+  (letra) => 'AEIOUUN'['ÁÉÍÓÚÜÑ'.indexOf(letra[0]!)],
+);
 
 /// Un folio con sus productos en una o dos listas, sin precios.
 class DetalleDeEntregas extends StatelessWidget {
@@ -372,6 +385,9 @@ FilaDeDatos datosDeEntrega({
 
 /// Lo entregado y lo que falta de un folio, para sus listas.
 extension ProductosDeEntrega on Folio {
+  /// Lo que se busca además de sus productos.
+  List<String> get datos => [folio, empresa, ?obra];
+
   List<(String, num?)> get porEntregar => [
     for (final p in pendientes) (p.descripcion, p.falta),
   ];
