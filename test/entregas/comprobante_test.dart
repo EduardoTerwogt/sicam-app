@@ -45,7 +45,7 @@ Future<int> _hojas(
     ..fecha = DateTime(2027, 1, 8, 9, 5)
     ..firma.add([const Offset(10, 10), const Offset(200, 100)])
     ..fotos.setAll(0, [_foto, _foto]);
-  if (fotos != null) entrega.fotos.replaceRange(0, 3, fotos);
+  if (fotos != null) entrega.fotos.setAll(0, fotos);
   final pdf = await tester.runAsync(() => crearComprobante(folio, entrega));
   return RegExp(r'/Type/Page\b(?!s)').allMatches(latin1.decode(pdf!)).length;
 }
