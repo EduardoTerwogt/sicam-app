@@ -222,6 +222,20 @@ String dosCifras(int n) => '$n'.padLeft(2, '0');
 String fecha(DateTime dia) =>
     '${dosCifras(dia.day)}-${_meses[dia.month - 1]}-${dosCifras(dia.year % 100)}';
 
+/// Lo contrario, también con el año completo o "18/1/2027". Nulo si no es un día.
+DateTime? leerFecha(String escrito) {
+  final partes = RegExp(
+    r'^(\d{1,2})[-/ ]([a-z]{3}|\d{1,2})[-/ ](\d{4}|\d{2})$',
+  ).firstMatch(escrito.trim().toLowerCase());
+  if (partes == null) return null;
+  final dia = int.parse(partes[1]!);
+  final mes = int.tryParse(partes[2]!) ?? _meses.indexOf(partes[2]!) + 1;
+  final ano = int.parse(partes[3]!);
+  final leida = DateTime(ano < 100 ? 2000 + ano : ano, mes, dia);
+  // 31-feb se recorre a marzo: no es un día.
+  return leida.day == dia && leida.month == mes ? leida : null;
+}
+
 /// 18-ene-27, 10:30.
 String fechaYHora(DateTime cuando) =>
     '${fecha(cuando)}, ${dosCifras(cuando.hour)}:${dosCifras(cuando.minute)}';

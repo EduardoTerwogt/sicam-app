@@ -354,26 +354,13 @@ class _CapturaState extends State<_Captura> {
               ),
             ],
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 4,
-            children: [
-              Text.rich(
-                const TextSpan(text: 'Unitario sin IVA', children: [asterisco]),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              CampoNumero(
-                'Unitario sin IVA',
-                valor: unitario,
-                alineado: TextAlign.left,
-                decoracion: InputDecoration(
-                  prefixText: r'$ ',
-                  errorText: faltaCosto ? 'Escribe el costo' : null,
-                ),
-                alCambiar: (valor) =>
-                    _cambiar((unitario: valor, proveedor: _costo.proveedor)),
-              ),
-            ],
+          CampoDeDinero(
+            'Unitario sin IVA',
+            valor: unitario,
+            obligatorio: true,
+            error: faltaCosto ? 'Escribe el costo' : null,
+            alCambiar: (valor) =>
+                _cambiar((unitario: valor, proveedor: _costo.proveedor)),
           ),
           CampoVivo(
             'Proveedor',

@@ -55,7 +55,6 @@ void main() {
                     : Ficha(key: ValueKey(elegida), titulo: 'DETALLE'),
                 tabla: TarjetaConCabecera(
                   child: Tabla(
-                    deProductos: true,
                     elegida: elegida,
                     alTocar: (clave) => cambiar(() => elegida = clave),
                     columnas: [
@@ -66,14 +65,11 @@ void main() {
                     ],
                     filas: [
                       for (var i = 0; i < 80; i++)
-                        (
+                        filaDeFolio(
                           clave: '$i',
                           titulo: 'ROTOMARTILLO INDUSTRIAL $i',
-                          fecha: null,
                           empresa: 'CONSTRUCTORA DE NOMBRE LARGO',
-                          obra: null,
                           estatus: const [Etiqueta('Vence hoy')],
-                          ultimo: null,
                         ),
                     ],
                   ),

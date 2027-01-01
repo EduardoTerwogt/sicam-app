@@ -6,6 +6,7 @@ import 'barra.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
+import 'cotizador/productos.dart';
 import 'entregas/comprobante.dart' show rutaDeEntrega;
 import 'entregas/copia.dart';
 import 'entregas/por_enviar.dart';
@@ -30,6 +31,17 @@ final Modulo folios = (
   color: const Color(0xFF7A5AF8),
   abrir: Folios.new,
 );
+
+final Modulo productos = (
+  nombre: 'Productos',
+  titulo: 'Productos',
+  icono: Icons.inventory_2_outlined,
+  color: const Color(0xFF3F6BD8),
+  abrir: Productos.new,
+);
+
+/// Solo con acceso total.
+final catalogos = [productos];
 
 final List<Modulo> modulosDeEntregas = [
   for (final s in secciones)
@@ -368,6 +380,7 @@ class Menu extends StatelessWidget {
             ..._grupo(context, 'Principal', [null, cotizacionNueva, folios]),
             ..._grupo(context, 'Entregas', modulosDeEntregas.take(2)),
             ..._grupo(context, 'Operación', modulosDeEntregas.skip(2)),
+            ..._grupo(context, 'Catálogos', catalogos),
           ],
         ),
       ),

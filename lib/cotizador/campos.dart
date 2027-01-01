@@ -262,7 +262,7 @@ class _CampoVivoState extends State<CampoVivo> {
     sugerencia: widget.sugerencia,
     teclado: widget.teclado,
     formatos: [
-      LengthLimitingTextInputFormatter(200),
+      largoDeNombre,
       if (widget.enMayusculas) mayusculas,
     ],
     alCambiar: widget.alCambiar,
@@ -367,6 +367,49 @@ String escribirNumero(double? valor) => switch (valor) {
   _ when valor == valor.roundToDouble() => valor.toStringAsFixed(0),
   _ => '$valor',
 };
+
+/// Un importe con su nombre arriba.
+class CampoDeDinero extends StatelessWidget {
+  const CampoDeDinero(
+    this.nombre, {
+    super.key,
+    required this.valor,
+    required this.alCambiar,
+    this.obligatorio = false,
+    this.sugerencia,
+    this.error,
+  });
+
+  final String nombre;
+  final double? valor;
+  final ValueChanged<double?> alCambiar;
+  final bool obligatorio;
+  final String? sugerencia;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 4,
+    children: [
+      Text.rich(
+        TextSpan(text: nombre, children: [if (obligatorio) asterisco]),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      CampoNumero(
+        nombre,
+        valor: valor,
+        alineado: TextAlign.left,
+        decoracion: InputDecoration(
+          prefixText: r'$ ',
+          hintText: sugerencia,
+          errorText: error,
+        ),
+        alCambiar: alCambiar,
+      ),
+    ],
+  );
+}
 
 /// Cantidades y dinero. Acepta "1,250.50" y no deja escribir otra cosa que un número.
 class CampoNumero extends StatefulWidget {
