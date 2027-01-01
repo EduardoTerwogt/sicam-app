@@ -21,7 +21,7 @@ void main() {
       await $.platform.android.waitUntilVisible(
         AndroidSelector(
           applicationPackage: 'com.android.intentresolver',
-          textContains: '$folio Comprobante 1',
+          textContains: 'Comprobante_${folio}_',
         ),
       );
       await $.platform.android.pressBack();
