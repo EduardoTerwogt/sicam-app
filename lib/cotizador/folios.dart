@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -79,14 +80,6 @@ Future<List<Fila>> _preciosPorCompletar(String folio) async =>
             )
             .timeout(const Duration(seconds: 10)))
         .cast();
-
-Future<List<Fila>> _porCancelar(String folio) => Supabase.instance.client
-    .from('partidas_estado')
-    .select('partida_id, descripcion, falta, folios!inner()')
-    .eq('folios.folio', folio)
-    .eq('pendiente', true)
-    .order('orden', ascending: true)
-    .timeout(const Duration(seconds: 10));
 
 Future<Cotizacion> _porModificar(String folio) async => Cotizacion.porModificar(
   await Supabase.instance.client
@@ -346,6 +339,9 @@ class _FoliosState extends State<Folios> {
   Filtro _filtro = .todos;
   late String? _elegido = widget.abierto;
 
+  /// Junto a la tabla se cancela ahí mismo.
+  bool _cancelando = false;
+
   @override
   void dispose() {
     _pausa?.cancel();
@@ -364,9 +360,14 @@ class _FoliosState extends State<Folios> {
   /// Con otra búsqueda, el que estaba abierto quizá ya no está en la lista.
   void _buscar(VoidCallback cambio) => setState(() {
     cambio();
-    _elegido = null;
+    _elegir(null);
     _lista = GlobalKey();
   });
+
+  void _elegir(String? folio) {
+    _elegido = folio;
+    _cancelando = false;
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -382,10 +383,16 @@ class _FoliosState extends State<Folios> {
     body: ConDetalle(
       tabla: enEscritorio(context) ? _tablaConFiltros() : _enCelular(),
       detalle: switch (_elegido) {
-        final folio? => DetalleFolio(folio, key: ValueKey(folio)),
+        final folio? => DetalleFolio(
+          folio,
+          key: ValueKey(folio),
+          cancelando: _cancelando,
+          alCancelar: (si) => setState(() => _cancelando = si),
+        ),
         null => null,
       },
-      alCerrar: () => setState(() => _elegido = null),
+      alCerrar: () =>
+          setState(() => _cancelando ? _cancelando = false : _elegir(null)),
     ),
   );
 
@@ -434,7 +441,7 @@ class _FoliosState extends State<Folios> {
             filas,
             elegido: _elegido,
             alAbrir: (folio) =>
-                setState(() => _elegido = folio == _elegido ? null : folio),
+                setState(() => _elegir(folio == _elegido ? null : folio)),
           ),
         ),
       ),
@@ -582,22 +589,39 @@ class PantallaFolio extends StatelessWidget {
 
 /// Estatus, productos, versiones, entregas y archivos de un folio.
 class DetalleFolio extends StatelessWidget {
-  const DetalleFolio(this.folio, {super.key});
+  const DetalleFolio(
+    this.folio, {
+    super.key,
+    this.cancelando = false,
+    this.alCancelar,
+  });
 
   final String folio;
+  final bool cancelando;
+
+  /// Empieza o deja de cancelar piezas ahí mismo. Sin él, se abre otra pantalla.
+  final ValueChanged<bool>? alCancelar;
 
   @override
   Widget build(BuildContext context) => Traer(
     clave: folio,
     pedir: () => _traerFolio(folio),
-    mostrar: Detalle.new,
+    mostrar: (datos) =>
+        Detalle(datos, cancelando: cancelando, alCancelar: alCancelar),
   );
 }
 
 class Detalle extends StatelessWidget {
-  const Detalle(this.datos, {super.key});
+  const Detalle(
+    this.datos, {
+    super.key,
+    this.cancelando = false,
+    this.alCancelar,
+  });
 
   final Fila datos;
+  final bool cancelando;
+  final ValueChanged<bool>? alCancelar;
 
   List<Fila> _lista(String nombre) => (datos[nombre] as List).cast();
 
@@ -607,7 +631,7 @@ class Detalle extends StatelessWidget {
     final versiones = _lista('versiones');
     final entregas = _lista('entregas');
     final vigente = versiones.singleWhere((v) => v['vigente'] as bool);
-    final cotizacion = Cotizacion.deBorrador(vigente);
+    final (cotizacion, productos) = _enUso(datos);
     void abrir(String titulo, Widget contenido) => Navigator.push(
       context,
       MaterialPageRoute<void>(builder: (_) => _Consulta(titulo, contenido)),
@@ -624,7 +648,6 @@ class Detalle extends StatelessWidget {
     );
 
     final estatus = datos['estatus'] as String;
-    final productos = _productos(cotizacion);
     final cuantos = productos.where((p) => p.bajo != 'Nota').length;
     final faltaPrecio = _lista('productos').any((p) => p['falta_precio']);
     final sePuedeCancelar = _lista('productos')
@@ -640,8 +663,18 @@ class Detalle extends StatelessWidget {
       _preciosPorCompletar,
       (faltan) => _Precios(folio, faltan),
     );
-    void alCancelar() =>
-        cambiar('Cancelar', _porCancelar, (faltan) => _Cancelar(folio, faltan));
+    // Junto a la tabla, ahí mismo; si no, en otra pantalla.
+    void cancelar() => switch (alCancelar) {
+      final aqui? when enEscritorio(context) => aqui(true),
+      _ => abrir(
+        'Cancelar piezas de $folio',
+        Traer(
+          clave: folio,
+          pedir: () => _traerFolio(folio),
+          mostrar: _Cancelar.new,
+        ),
+      ),
+    };
     final modificar = _Boton(
       'Modificar',
       sinSenal: 'Modificar necesita señal',
@@ -657,6 +690,9 @@ class Detalle extends StatelessWidget {
         }
       },
     );
+    final boton = estatus == 'Cancelado'
+        ? _reactivar('Reactivar folio', _lista('cancelaciones'))
+        : modificar;
     final ultima = entregas.lastOrNull;
     final recibio = datosDeEntrega(
       recibe: ultima?['recibe'] as String?,
@@ -665,6 +701,27 @@ class Detalle extends StatelessWidget {
       comentarios: ultima?['comentarios'] as String?,
     );
 
+    final arriba = [
+      [
+        for (final (nombre, valor) in [
+          ('Empresa', cotizacion.empresa),
+          ('Obra', cotizacion.obra),
+          ('Contacto', cotizacion.contacto),
+          ('Teléfono', cotizacion.telefono),
+          ('Correo', cotizacion.correo),
+        ])
+          if (valor.isNotEmpty) (nombre, valor),
+      ],
+      recibio,
+    ];
+
+    if (enEscritorio(context) && cancelando) {
+      return ListaDeDetalle([
+        CabezaDeDetalle(folio, estatus: [Etiqueta(estatus)]),
+        FranjaDeDatos(arriba),
+        _Cancelar(datos, alTerminar: () => alCancelar!(false)),
+      ]);
+    }
     if (enEscritorio(context)) {
       return DetalleEnHoja(
         titulo: folio,
@@ -675,27 +732,15 @@ class Detalle extends StatelessWidget {
               onPressed: completar,
               child: const Text('Completar precios'),
             ),
-          if (estatus != 'Cancelado') modificar,
+          boton,
           if (sePuedeCancelar)
             TextButton(
               style: botonDeCancelar,
-              onPressed: alCancelar,
-              child: const Text('Cancelar folio'),
+              onPressed: cancelar,
+              child: const Text('Cancelar'),
             ),
         ],
-        datos: [
-          [
-            for (final (nombre, valor) in [
-              ('Empresa', cotizacion.empresa),
-              ('Obra', cotizacion.obra),
-              ('Contacto', cotizacion.contacto),
-              ('Teléfono', cotizacion.telefono),
-              ('Correo', cotizacion.correo),
-            ])
-              if (valor.isNotEmpty) (nombre, valor),
-          ],
-          recibio,
-        ],
+        datos: arriba,
         abiertas: false,
         secciones: [
           (
@@ -799,39 +844,77 @@ class Detalle extends StatelessWidget {
           child: const Text('Completar precios'),
         ),
       if (deVersiones.isNotEmpty) SeccionDeDetalle('Versiones', deVersiones),
+      if (_cancelado case final cancelado when cancelado.isNotEmpty)
+        SeccionDeDetalle('Cancelado', [
+          for (final (titulo, detalle, boton) in cancelado)
+            ListTile(
+              title: Text(titulo, style: negrita),
+              subtitle: Text(detalle),
+              trailing: boton,
+            ),
+        ]),
       if (deEntregas.isNotEmpty) SeccionDeDetalle('Entregas', deEntregas),
       SeccionDeDetalle(
         'Archivos',
         _archivos(context, folio, vigente, entregas),
       ),
-      if (estatus != 'Cancelado') modificar,
+      boton,
       if (sePuedeCancelar)
         TextButton(
           style: botonDeCancelar,
-          onPressed: alCancelar,
-          child: const Text('Cancelar folio'),
+          onPressed: cancelar,
+          child: const Text('Cancelar'),
         ),
     ]);
   }
 
-  /// Lo cotizado, en su orden y con lo entregado de cada producto. Al final, lo que se entregó y
-  /// después se quitó de la cotización.
-  List<_Producto> _productos(Cotizacion cotizacion) {
-    final porUnir = _lista('productos').toList();
-    final productos = <_Producto>[];
-    for (final renglon in cotizacion.renglones) {
-      final iguales = porUnir.where(
-        (p) => !renglon.esNota && p['nombre'] == renglon.nombre,
-      );
-      // El mismo producto puede estar dos veces: primero el de la misma cantidad.
-      final suyo =
-          iguales.where((p) => p['pedido'] == renglon.cantidad).firstOrNull ??
-          iguales.firstOrNull;
-      porUnir.remove(suyo);
-      productos.add(_Producto(renglon, suyo));
-    }
-    return [...productos, for (final p in porUnir) _Producto(null, p)];
+  /// Las regresa a pendientes.
+  Widget _reactivar(
+    String texto,
+    List<Fila> cancelaciones, {
+    ButtonStyle? estilo,
+  }) {
+    final folio = datos['folio'] as String;
+    final claves = [for (final c in cancelaciones) c['clave'] as String];
+    final piezas = [
+      for (final c in cancelaciones)
+        for (final Map p in c['productos'] as List)
+          (partida: p['partida'] as String, cantidad: p['cantidad'] as num?),
+    ];
+    return _Boton(
+      key: ValueKey(claves.join()),
+      texto,
+      estilo: estilo,
+      sinSenal: 'Reactivar necesita señal',
+      hacer: (_, avisos) async {
+        await reactivar(folio, claves);
+        avisarConDeshacer(
+          avisos,
+          datos['estatus'] == 'Cancelado' &&
+                  claves.length == _lista('cancelaciones').length
+              ? 'Folio reactivado'
+              : _enPiezas(piezas.map((p) => p.cantidad), 'reactivada'),
+          _deshacerReactivar(folio, piezas),
+        );
+      },
+    );
   }
+
+  /// Cada vez que se canceló: qué, cuántas piezas, quién y cuándo.
+  List<(String, String, Widget)> get _cancelado => [
+    for (final c in _lista('cancelaciones'))
+      (
+        [for (final Map p in c['productos'] as List) p['nombre']].join(', '),
+        [
+          _enPiezas([
+            for (final Map p in c['productos'] as List) p['cantidad'] as num?,
+          ]),
+          ?c['quien'],
+          c['fecha'],
+        ].join(' · '),
+        _reactivar('Reactivar', [c], estilo: botonSinFondo),
+      ),
+  ];
 
   /// Nulo si el folio está cancelado: primero se reactiva.
   Widget? _usarEsta(Fila version, Fila vigente) {
@@ -1046,6 +1129,14 @@ class Detalle extends StatelessWidget {
                 ),
           ],
         ),
+      if (_cancelado case final cancelado when cancelado.isNotEmpty)
+        (
+          titulo: 'Cancelado',
+          renglones: [
+            for (final (titulo, detalle, boton) in cancelado)
+              RenglonDeArchivo(titulo, detalle, derecha: [boton]),
+          ],
+        ),
       if (_final case final guardado?)
         (
           titulo: 'Documento final',
@@ -1118,6 +1209,37 @@ class Detalle extends StatelessWidget {
       detalle: detalle,
     );
   }
+}
+
+/// La versión en uso, ya sin lo cancelado, y lo que va de cada producto: lo cotizado, en su orden, y al
+/// final lo que se entregó y después se quitó de la cotización.
+(Cotizacion, List<_Producto>) _enUso(Fila datos) {
+  final cotizacion = Cotizacion.deBorrador(
+    (datos['versiones'] as List).cast<Fila>().singleWhere(
+      (v) => v['vigente'] as bool,
+    ),
+  );
+  final porUnir = [...(datos['productos'] as List).cast<Fila>()];
+  final productos = <_Producto>[];
+  for (final renglon in cotizacion.renglones) {
+    final iguales = porUnir.where(
+      (p) => !renglon.esNota && p['nombre'] == renglon.nombre,
+    );
+    // El mismo producto puede estar dos veces: primero el de la misma cantidad.
+    final suyo =
+        iguales.where((p) => p['pedido'] == renglon.cantidad).firstOrNull ??
+        iguales.firstOrNull;
+    porUnir.remove(suyo);
+    renglon.cancelado = min(
+      (suyo?['cancelado'] as num? ?? 0).toDouble(),
+      renglon.cantidad ?? 0,
+    );
+    productos.add(_Producto(renglon, suyo));
+  }
+  return (
+    cotizacion,
+    [...productos, for (final p in porUnir) _Producto(null, p)],
+  );
 }
 
 /// Un producto o una nota de la cotización ([renglon]) y lo que va de su entrega ([entrega]).
@@ -1197,14 +1319,17 @@ mixin _Guarda<T extends StatefulWidget> on State<T> {
   bool _guardando = false;
   String? _error;
 
-  Future<void> _guardar(Future<void> Function() enviar) async {
+  Future<void> _guardar(
+    Future<void> Function() enviar, {
+    VoidCallback? seguir,
+  }) async {
     setState(() {
       _guardando = true;
       _error = null;
     });
     try {
       await enviar();
-      if (mounted) Navigator.pop(context);
+      if (mounted) seguir == null ? Navigator.pop(context) : seguir();
     } on NoGuardado catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1322,134 +1447,280 @@ class _PreciosState extends State<_Precios> with _Guarda {
   );
 }
 
-/// Lo que falta entregar de un folio, para cancelar algunos productos o todos.
-class _Cancelar extends StatefulWidget {
-  const _Cancelar(this.folio, this.faltan);
+/// Cuántas piezas; lo que se pidió sin cantidad cuenta como una.
+String _enPiezas(Iterable<num?> cantidades, [String? que]) {
+  final cuantas = cantidades.fold(0.0, (suma, n) => suma + (n ?? 1));
+  final una = cuantas == 1;
+  return [
+    escribirNumero(cuantas),
+    una ? 'pieza' : 'piezas',
+    if (que != null) una ? que : '${que}s',
+  ].join(' ');
+}
 
-  final String folio;
-  final List<Fila> faltan;
+Paso _deshacerCancelar(String folio, List<PiezasDe> piezas, String clave) =>
+    Paso(nombre: 'Cancelación de $folio', () async {
+      await reactivar(folio, [clave]);
+      return _deshacerReactivar(folio, piezas);
+    });
+
+Paso _deshacerReactivar(String folio, List<PiezasDe> piezas) {
+  final clave = nuevaClave(); // Una sola: repetirlo no cancela de más.
+  return Paso(nombre: 'Cancelación de $folio', () async {
+    await cancelar(folio, piezas, clave);
+    return _deshacerCancelar(folio, piezas, clave);
+  });
+}
+
+/// Lo que falta entregar de un folio, para cancelar unas piezas o todas.
+class _Cancelar extends StatefulWidget {
+  const _Cancelar(this.datos, {this.alTerminar});
+
+  final Fila datos;
+
+  /// Sin él, es una pantalla aparte y se cierra.
+  final VoidCallback? alTerminar;
 
   @override
   State<_Cancelar> createState() => _CancelarState();
 }
 
 class _CancelarState extends State<_Cancelar> with _Guarda {
-  Set<Fila> _elegidos = {};
+  /// Lo elegido, por partida. Nulo si está vacío o si se pidió sin cantidad.
+  Map<String, double?> _elegidas = {};
 
   /// Una por cada grupo que se intenta: repetirlo no cancela de más.
   final Map<String, String> _claves = {};
 
-  void _elegir(Fila partida, bool si) {
+  List<Fila> get _pendientes => (widget.datos['pendientes'] as List).cast();
+  static double? _falta(Fila p) => (p['falta'] as num?)?.toDouble();
+
+  /// Si mientras tanto se entregó algo, no más de lo que queda.
+  List<(Fila, double?)> get _porCancelar => [
+    for (final p in _pendientes)
+      if (_elegidas.containsKey(p['partida']))
+        if (_falta(p) case final falta?)
+          if (_elegidas[p['partida']] case final piezas? when piezas > 0)
+            (p, min(piezas, falta))
+          else
+            ...const <(Fila, double?)>[]
+        else
+          (p, null),
+  ];
+
+  void _poner(Map<String, double?> elegidas, [String? campo]) {
     cambios.anotarValor(
       this,
-      _elegidos,
-      leer: () => _elegidos,
-      poner: (elegidos) => setState(() => _elegidos = elegidos),
+      _elegidas,
+      leer: () => _elegidas,
+      poner: (antes) => setState(() => _elegidas = antes),
+      campo: campo,
     );
-    setState(
-      () => _elegidos = si
-          ? {..._elegidos, partida}
-          : _elegidos.difference({partida}),
-    );
+    setState(() => _elegidas = elegidas);
   }
 
-  static Paso _reactivar(String folio, List<String> ids, String clave) =>
-      Paso(nombre: 'Cancelación de $folio', () async {
-        await reactivar(folio, clave);
-        final otra = nuevaClave();
-        return Paso(nombre: 'Cancelación de $folio', () async {
-          await cancelar(folio, ids, otra);
-          return _reactivar(folio, ids, otra);
-        });
-      });
+  void _marcar(Fila p, bool si) => _poner({
+    for (final MapEntry(:key, :value) in _elegidas.entries)
+      if (key != p['partida']) key: value,
+    if (si) p['partida'] as String: _falta(p),
+  });
 
-  Future<void> _confirmar(String pregunta, Iterable<Fila> partidas) async {
-    final si = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(pregunta),
-        content: const Text('Ya no se entregará. Lo ya entregado no cambia.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('No'),
-          ),
-          TextButton(
-            style: botonDeCancelar,
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sí, cancelar'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || si != true) return;
-    final ids = [
-      for (final partida in partidas) partida['partida_id'] as String,
+  void _cambiar(Fila p, double? piezas) {
+    final id = p['partida'] as String;
+    _poner({..._elegidas, id: piezas}, id);
+  }
+
+  void _todo() =>
+      _poner({for (final p in _pendientes) p['partida'] as String: _falta(p)});
+
+  Future<void> _enviar() async {
+    final elegidas = _porCancelar;
+    final folio = widget.datos['folio'] as String;
+    final piezas = [
+      for (final (p, cantidad) in elegidas)
+        (partida: p['partida'] as String, cantidad: cantidad),
     ];
-    final clave = _claves.putIfAbsent(ids.join(), nuevaClave);
-    await _guardar(() async {
-      await cancelar(widget.folio, ids, clave);
-      cambios.anotar(_reactivar(widget.folio, ids, clave));
+    final clave = _claves.putIfAbsent('$piezas', nuevaClave);
+    final avisos = ScaffoldMessenger.of(context);
+    await _guardar(seguir: widget.alTerminar, () async {
+      await cancelar(folio, piezas, clave);
+      avisarConDeshacer(
+        avisos,
+        [
+          if (elegidas case [(final una, _)]) una['nombre'],
+          _enPiezas(piezas.map((p) => p.cantidad), 'cancelada'),
+        ].join(': '),
+        _deshacerCancelar(folio, piezas, clave),
+      );
     });
   }
 
   @override
   Widget _contenido(BuildContext context) {
-    final faltan = widget.faltan;
-    if (faltan.isEmpty) return const Text('Ya no falta entregar nada');
-    final cuantos = _elegidos.length;
-    final elegidos = cuantos == 1 ? '1 producto' : '$cuantos productos';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: ListTile.divideTiles(
-              color: linea,
-              tiles: [
-                for (final partida in faltan)
-                  CheckboxListTile(
-                    title: Text(partida['descripcion'] as String),
-                    subtitle: switch (partida['falta']) {
-                      final num falta => Text(
-                        'Pendientes: ${escribirNumero(falta.toDouble())}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      _ => null,
-                    },
-                    value: _elegidos.contains(partida),
-                    onChanged: _guardando
-                        ? null
-                        : (elegido) => _elegir(partida, elegido!),
+    if (_pendientes.isEmpty) return const Text('Ya no falta entregar nada');
+    final elegidas = _porCancelar;
+    final (cotizacion, _) = _enUso(widget.datos);
+    final antes = pesos(cotizacion.totales.total);
+    final nuevo = pesos(
+      cotizacion.totalesSin([
+        for (final (p, cantidad) in elegidas)
+          if ((cantidad, p['unitario']) case (
+            final cantidad?,
+            final num unitario,
+          ))
+            (cantidad: cantidad, precio: unitario.toDouble()),
+      ]).total,
+    );
+    final boton = TextButton(
+      style: botonDeCancelar,
+      onPressed: _guardando || elegidas.isEmpty ? null : _enviar,
+      child: Text(
+        _guardando
+            ? 'Cancelando…'
+            : elegidas.isEmpty
+            ? 'Elige qué cancelar'
+            : 'Cancelar ${_enPiezas(elegidas.map((e) => e.$2))}',
+      ),
+    );
+    return AbsorbPointer(
+      absorbing: _guardando,
+      child: enEscritorio(context)
+          ? _enHoja(context, antes, nuevo, boton)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 16,
+              children: [
+                Titulo('Pendientes', accion: 'Marcar todo', alTocar: _todo),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final p in _pendientes)
+                        ElegirPiezas(
+                          key: ValueKey(p['partida']),
+                          p['nombre'] as String,
+                          falta: _falta(p),
+                          marcado: _elegidas.containsKey(p['partida']),
+                          piezas: _elegidas[p['partida']],
+                          alMarcar: (si) => _marcar(p, si),
+                          alCambiar: (piezas) => _cambiar(p, piezas),
+                        ),
+                    ],
                   ),
-              ],
-            ).toList(),
-          ),
-        ),
-        ..._aviso,
-        TextButton(
-          style: botonDeCancelar,
-          onPressed: _guardando || cuantos == 0
-              ? null
-              : () => _confirmar('¿Cancelar $elegidos?', _elegidos),
-          child: Text(switch (cuantos) {
-            _ when _guardando => 'Cancelando…',
-            0 => 'Elige qué cancelar',
-            _ => 'Cancelar $elegidos',
-          }),
-        ),
-        TextButton(
-          onPressed: _guardando
-              ? null
-              : () => _confirmar(
-                  '¿Cancelar todo lo que falta de ${widget.folio}?',
-                  faltan,
                 ),
-          child: const Text('Cancelar todo lo que falta'),
-        ),
+                Tarjeta([
+                  Dato('Total actual', antes),
+                  const Divider(),
+                  Total(nuevo, nombre: 'Total nuevo'),
+                ]),
+                ..._aviso,
+                boton,
+              ],
+            ),
+    );
+  }
+
+  Widget _enHoja(
+    BuildContext context,
+    String antes,
+    String nuevo,
+    Widget boton,
+  ) {
+    const columnas = <ColumnaDeHoja>[
+      (nombre: 'Pendiente', ancho: 104, dinero: false),
+      (nombre: 'Cancelar', ancho: 110, dinero: false),
+    ];
+    final chica = letraDeCelda(context);
+    Widget total(String nombre, String cuanto, TextStyle estilo) => Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(nombre, style: chica),
+        Text(cuanto, style: estilo),
       ],
+    );
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Cancelar piezas',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _todo,
+                  child: const Text('Todo lo pendiente'),
+                ),
+              ],
+            ),
+          ),
+          FilaDeHoja.encabezado(columnas, const Text('Producto')),
+          ConColumnas(
+            child: CamposBajos(
+              enHoja: true,
+              child: Column(
+                children: [
+                  for (final (i, p) in _pendientes.indexed)
+                    FilaDeHoja(
+                      key: ValueKey(p['partida']),
+                      numero: i + 1,
+                      columnas: columnas,
+                      producto: Text(p['nombre'] as String),
+                      celdas: [
+                        Text(escribirNumero(_falta(p)), style: numeros),
+                        if (_falta(p) case final falta?)
+                          CampoNumero(
+                            'Piezas a cancelar',
+                            valor: _elegidas[p['partida']],
+                            maximo: falta,
+                            alineado: TextAlign.center,
+                            decoracion: const InputDecoration(
+                              hintText: '0',
+                              filled: true,
+                              fillColor: grisClaro,
+                            ),
+                            alCambiar: (piezas) => _cambiar(p, piezas),
+                          )
+                        else
+                          Checkbox(
+                            value: _elegidas.containsKey(p['partida']),
+                            onChanged: (si) => _marcar(p, si!),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+            color: const Color(0xFFEFF6F8),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 26,
+              runSpacing: 8,
+              children: [
+                ..._aviso,
+                total('Total actual', antes, numeros),
+                total(
+                  'Total nuevo',
+                  nuevo,
+                  estiloTotal(context).copyWith(fontSize: 18, height: 22 / 18),
+                ),
+                boton,
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

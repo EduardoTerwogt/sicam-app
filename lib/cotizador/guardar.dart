@@ -64,17 +64,21 @@ Future<void> completarPrecios(String folio, Map<String, double> precios) =>
       ],
     });
 
-/// Cancela lo que falta entregar de esas partidas, por su id: todas o ninguna. Con la misma
-/// [clave] se reactivan.
-Future<void> cancelar(String folio, List<String> partidas, String clave) =>
+/// Piezas de una partida, por su id. Sin cantidad, si se pidió sin ella.
+typedef PiezasDe = ({String partida, num? cantidad});
+
+/// Cancela esas piezas, que faltan entregar: todas o ninguna. Con la misma [clave] se reactivan.
+Future<void> cancelar(String folio, List<PiezasDe> piezas, String clave) =>
     _enviar<void>('cancelar', {
       'folio_pedido': folio,
-      'productos': partidas,
+      'piezas': [
+        for (final p in piezas) {'partida': p.partida, 'cantidad': p.cantidad},
+      ],
       'clave': clave,
     });
 
-Future<void> reactivar(String folio, String clave) =>
-    _enviar<void>('reactivar', {'folio_pedido': folio, 'clave_pedida': clave});
+Future<void> reactivar(String folio, List<String> claves) =>
+    _enviar<void>('reactivar', {'folio_pedido': folio, 'claves': claves});
 
 typedef DatosDeProducto = ({String nombre, double? unitario});
 

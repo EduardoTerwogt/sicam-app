@@ -127,11 +127,11 @@ void main() {
     await tocar(tester, find.text('3 productos'));
     expect(find.text('7 de 10'), findsOneWidget);
     expect(find.byIcon(Icons.check), findsNothing);
-    await bajarA(tester, find.text('Cancelar folio'));
-    await tocar(tester, find.text('Cancelar folio'));
-    await esperar(tester, find.text('Cancelar todo lo que falta'));
-    await tocar(tester, find.text('Cancelar todo lo que falta'));
-    await tester.tap(find.text('Sí, cancelar'));
+    await bajarA(tester, find.text('Cancelar'));
+    await tocar(tester, find.text('Cancelar'));
+    await esperar(tester, find.text('Marcar todo'));
+    await tocar(tester, find.text('Marcar todo'));
+    await tester.tap(find.textContaining(RegExp(r'^Cancelar \d+ pieza')));
     await esperar(tester, find.text('7 · 3 canceladas'));
     await esperar(tester, find.text('Falta precio'));
     await tocar(tester, find.text('Completar precios'));
@@ -141,7 +141,7 @@ void main() {
     await tocar(tester, find.text('Guardar precios'));
     await esperarQueSeVaya(tester, find.text('Guardar precios'));
     await esperarQueSeVaya(tester, find.text('Falta precio'));
-    expect(find.text(r'$3,000.00'), findsNWidgets(2)); // Subtotal y total.
+    expect(find.text(r'$2,460.00'), findsNWidgets(2)); // Subtotal y total.
     await esperarFinal(tester);
     await verHoja(tester, find.text('Final.pdf'));
     await volver(tester);

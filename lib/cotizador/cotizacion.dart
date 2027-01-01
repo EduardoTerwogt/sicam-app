@@ -92,6 +92,9 @@ class Renglon {
   /// No falta entregar nada, o se quitó lo que faltaba.
   bool soloEntregado;
 
+  /// Piezas canceladas de un folio ya guardado: no se cobran.
+  double cancelado = 0;
+
   double? get total => !conEntrega
       ? cantidad
       : entregado == null
@@ -103,8 +106,12 @@ class Renglon {
   final double? costo;
 
   bool get faltaPrecio => !esNota && precio == null;
-  Partida get partida =>
-      Partida(cantidad: total, precio: precio, costoSinIva: costo);
+  Partida get partida => Partida(
+    cantidad: total,
+    cancelado: cancelado,
+    precio: precio,
+    costoSinIva: costo,
+  );
 
   double? get importePorEntregar =>
       Partida(cantidad: cantidad, precio: precio).importe;
@@ -467,11 +474,19 @@ class Cotizacion extends ChangeNotifier {
 
   int get sinPrecio => renglones.where((r) => r.faltaPrecio).length;
 
-  Totales get totales => calcularTotales(
-    renglones.map((r) => r.partida),
-    conIva: conIva,
-    descuento: _descuento,
-  );
+  Totales get totales => totalesSin(const []);
+
+  /// Cómo quedarían al cancelar además esas piezas.
+  Totales totalesSin(Iterable<({double cantidad, double precio})> piezas) =>
+      calcularTotales(
+        [
+          for (final r in renglones) r.partida,
+          for (final p in piezas)
+            Partida(cantidad: p.cantidad, precio: -p.precio),
+        ],
+        conIva: conIva,
+        descuento: _descuento,
+      );
 
   /// Vacía si falta algún costo.
   double? get utilidad =>
