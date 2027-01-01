@@ -88,7 +88,11 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
     builder: (context, _) {
       final folios = _encontrados()?.toList();
       if (folios == null) return SinCopia(_copia);
-      final elegido = _buscar(folios, _elegido);
+      // Solo escribir otra búsqueda cierra lo abierto: un dato que llega no interrumpe una captura.
+      final elegido = _buscar(
+        _copia.folios!.where(widget.cuales).toList(),
+        _elegido,
+      );
       return ConDetalle(
         tabla: ConAvisos(
           _copia,

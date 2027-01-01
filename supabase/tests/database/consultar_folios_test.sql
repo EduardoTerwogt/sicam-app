@@ -84,5 +84,19 @@ begin
 end $f$;
 select pg_temp.sin_permiso(quien) from unnest(array['operador', 'desactivado']) quien;
 
+-- Una versión nueva quita el cemento, ya entregado en parte, y la varilla, sin entregar.
+insert into versiones (id, folio_id, numero, empresa_id, contacto_id)
+  select md5('v801-3')::uuid, folio_id, 3, empresa_id, contacto_id from versiones
+  where id = (select version_vigente_id from folios where folio = 'SIC801');
+insert into version_precios (version_id, con_iva) values (md5('v801-3')::uuid, true);
+insert into version_partidas (folio_id, version_id, partida_id, orden, producto_id)
+  select r.folio_id, md5('v801-3')::uuid, r.partida_id, 1, r.producto_id
+  from version_partidas r join folios f on f.version_vigente_id = r.version_id join productos p on p.id = r.producto_id
+  where f.folio = 'SIC801' and p.descripcion = 'FLETE';
+update folios set version_vigente_id = md5('v801-3')::uuid where folio = 'SIC801';
+select pg_temp.entrar('vendedor');
+select is(pg_temp.folios('cemento'), '801', 'VEN-1: lo entregado se encuentra aunque ya no esté en la versión en uso');
+select is(pg_temp.folios('varilla'), null, 'VEN-1: lo que se quitó sin entregar, no');
+
 select * from finish();
 rollback;

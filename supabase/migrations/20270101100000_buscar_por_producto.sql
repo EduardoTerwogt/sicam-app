@@ -12,8 +12,8 @@ begin
     raise exception 'No tienes permiso para ver folios' using errcode = '42501';
   end if;
   if buscadas = '{}' and btrim(texto) <> '' then return; end if; -- Un signo suelto no trae todo.
-  -- ponytail: compara con las palabras de todos los folios y productos: 0.5 s con 30,000 y 2,500. Si llega a pesar,
-  -- guardar aparte cada palabra una sola vez, con índice.
+  -- ponytail: compara con las palabras de todos los folios y productos: 0.7 s con 30,000 y 2,500. Si llega
+  -- a pesar, guardar aparte cada palabra una sola vez, con índice.
   -- Primero cuáles y después sus datos: junto, la base a veces calcula mal cuántos serán y tarda segundos.
   if buscadas <> '{}' then
     with parecidas as materialized (
@@ -26,14 +26,16 @@ begin
           select i.folio_id, p.lugar, p.valor
           from public.folios_indice i cross join lateral unnest(i.palabras) w (palabra) join parecidas p using (palabra)
           union all
-          -- Los productos de la versión en uso.
-          select f.id, s.lugar, s.valor from (
+          -- Los de la versión en uso, y lo ya entregado aunque una versión nueva lo quitara.
+          select r.folio_id, s.lugar, s.valor from (
             select p.id, s.lugar, min(s.valor) as valor
             from public.productos p cross join lateral unnest(p.palabras) w (palabra) join parecidas s using (palabra)
             group by p.id, s.lugar
           ) s
           join public.version_partidas r on r.producto_id = s.id
-          join public.folios f on f.version_vigente_id = r.version_id
+          join public.folios f on f.id = r.folio_id
+          where r.version_id = f.version_vigente_id
+            or r.partida_id in (select partida_id from public.entrega_partidas where cantidad is distinct from 0)
         ) z group by z.folio_id, z.lugar
       ) y group by y.folio_id having count(*) = cardinality(buscadas)
     ) x;

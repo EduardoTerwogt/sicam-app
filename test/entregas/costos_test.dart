@@ -85,6 +85,9 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
       await tester.pumpAndSettle();
       expect(find.byType(CampoNumero), findsNothing); // Nada abierto al entrar.
+      // Tampoco si se encontró por el producto que otra persona registra.
+      await tester.enterText(find.byType(CampoDeBusqueda), 'pala');
+      await tester.pumpAndSettle();
       await tester.tap(find.text('SIC001'));
       await tester.pumpAndSettle();
       await _costo(tester, '10');
@@ -96,7 +99,6 @@ void main() {
       ];
       await copia.actualizar();
       await tester.pumpAndSettle();
-      expect(find.textContaining('SIC002'), findsOneWidget);
       expect(find.text('SIC001 · 2 piezas'), findsOneWidget);
       expect(find.text(r'$23.20'), findsOneWidget);
 
