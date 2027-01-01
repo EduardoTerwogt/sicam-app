@@ -90,7 +90,6 @@ class _MaquinariaState extends State<Maquinaria> {
             columna('Vence', 3, alReducir: true),
             columna('Estatus', 3),
           ],
-          deProductos: true,
           vacio: _nada,
           elegida: elegida?.partida,
           alTocar: (partida) => setState(
@@ -98,10 +97,10 @@ class _MaquinariaState extends State<Maquinaria> {
           ),
           filas: [
             for (final r in rentas)
-              (
+              filaDeFolio(
+                deProducto: true,
                 clave: r.partida,
                 titulo: r.equipo,
-                fecha: null,
                 empresa: r.empresa,
                 obra: r.obra ?? 'Sin obra',
                 estatus: [_Restan(r)],

@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show ValueKey;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -27,12 +26,9 @@ void main() {
     await tocar(tester, cancelar);
     await tester.tap(find.text('Sí, cancelar'));
     await esperarQueSeVaya(tester, find.text('Cancelar todo lo que falta'));
-    await esperar(tester, find.textContaining('Productos'));
-    await tocar(tester, find.textContaining('Productos'));
-    final cancelado = find.descendant(
-      of: find.byKey(const ValueKey('detalle')),
-      matching: find.textContaining(RegExp('[Cc]ancelad')),
-    );
+    await esperar(tester, enDetalle('Productos'));
+    await tocar(tester, enDetalle('Productos'));
+    final cancelado = enDetalle(RegExp('[Cc]ancelad'));
     await esperar(tester, cancelado);
 
     await deshacer(tester);

@@ -8,6 +8,12 @@ final mayusculas = TextInputFormatter.withFunction(
   (_, nuevo) => nuevo.copyWith(text: nuevo.text.toUpperCase()),
 );
 
+final largoDeNombre = LengthLimitingTextInputFormatter(200);
+
+/// Como lo guarda la base: en mayúsculas y sin espacios de más.
+String nombreLimpio(String escrito) =>
+    escrito.trim().replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
+
 /// Marca lo obligatorio.
 const asterisco = TextSpan(
   text: ' *',

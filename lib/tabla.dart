@@ -173,18 +173,61 @@ class ListaDeDetalle extends StatelessWidget {
 /// [dinero] mide siempre lo mismo.
 typedef Columna = ({String nombre, int ancho, bool alReducir, bool dinero});
 
-/// Un renglón de [Tabla]. Reducida, solo quedan título, empresa y estatus.
+/// Un renglón de [Tabla], con lo que va en cada columna; [reducida], solo en las que quedan.
 typedef FilaDeTabla = ({
   String clave,
-  String titulo,
+  List<Widget> celdas,
+  List<Widget> reducida,
+});
+
+/// El renglón de un folio o de algo suyo. Reducida, solo quedan título, empresa y estatus.
+FilaDeTabla filaDeFolio({
+  required String clave,
+  required String titulo,
   String? fecha,
-  String empresa,
+  required String empresa,
   String? obra,
-  List<Widget> estatus,
+  required List<Widget> estatus,
 
   /// La última columna: un total o un texto.
   Widget? ultimo,
-});
+
+  /// El título es un producto: va sin negritas.
+  bool deProducto = false,
+}) {
+  final nombre = Text(titulo, style: deProducto ? null : negrita);
+  Widget etiquetas(WrapAlignment lado) =>
+      Wrap(alignment: lado, spacing: 4, runSpacing: 4, children: estatus);
+  return (
+    clave: clave,
+    celdas: [
+      nombre,
+      if (fecha != null) Text(fecha, style: const TextStyle(color: textoSuave)),
+      Text(empresa),
+      Text(obra ?? '', style: const TextStyle(color: textoSuave)),
+      etiquetas(WrapAlignment.start),
+      ?ultimo,
+    ],
+    reducida: [
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          nombre,
+          Builder(
+            builder: (context) => Text(
+              empresa,
+              style: Theme.of(context).textTheme.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+      etiquetas(WrapAlignment.end),
+    ],
+  );
+}
 
 /// Lo que rodea el contenido de un módulo.
 const margenDeEscritorio = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
@@ -204,12 +247,10 @@ class Tabla extends StatefulWidget {
     required this.alTocar,
     this.elegida,
     this.recorrer = true,
-    this.deProductos = false,
     this.vacio,
     this.pie,
   });
 
-  /// En el orden de [FilaDeTabla].
   final List<Columna> columnas;
   final List<FilaDeTabla> filas;
   final ValueChanged<String> alTocar;
@@ -219,9 +260,6 @@ class Tabla extends StatefulWidget {
 
   /// Falso si tocar una fila lleva a otra pantalla: con las flechas no se abre.
   final bool recorrer;
-
-  /// El título es un producto: va sin negritas.
-  final bool deProductos;
 
   /// En lugar de la tabla, si no hay filas.
   final Widget? vacio;
@@ -315,18 +353,7 @@ class _TablaState extends State<Tabla> {
         );
 
   Widget _fila(BuildContext context, FilaDeTabla fila, {required bool par}) {
-    final chica = Theme.of(context).textTheme.bodySmall;
     final abierta = fila.clave == widget.elegida;
-    final titulo = Text(
-      fila.titulo,
-      style: widget.deProductos ? null : negrita,
-    );
-    Widget estatus(WrapAlignment lado) => Wrap(
-      alignment: lado,
-      spacing: 4,
-      runSpacing: 4,
-      children: fila.estatus,
-    );
     return Semantics(
       key: fila.clave == _vista ? _renglonVisto : null,
       button: true,
@@ -343,35 +370,7 @@ class _TablaState extends State<Tabla> {
           onTap: () => widget.alTocar(fila.clave),
           child: _renglon(
             alto: 36,
-            celdas: _reducida
-                ? [
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        titulo,
-                        Text(
-                          fila.empresa,
-                          style: chica,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                    estatus(WrapAlignment.end),
-                  ]
-                : [
-                    titulo,
-                    if (fila.fecha case final fecha?)
-                      Text(fecha, style: const TextStyle(color: textoSuave)),
-                    Text(fila.empresa),
-                    Text(
-                      fila.obra ?? '',
-                      style: const TextStyle(color: textoSuave),
-                    ),
-                    estatus(WrapAlignment.start),
-                    ?fila.ultimo,
-                  ],
+            celdas: _reducida ? fila.reducida : fila.celdas,
           ),
         ),
       ),

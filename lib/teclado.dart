@@ -261,7 +261,7 @@ void avisarConDeshacer(ScaffoldMessengerState avisos, String texto, Paso paso) {
     SnackBarAction(
       label: 'Deshacer',
       onPressed: () async {
-        final aviso = await cambios.deshacer(este: paso);
+        final aviso = await cambios.deshacer(solo: paso);
         if (avisos.mounted) avisar(avisos, aviso!);
       },
     ),

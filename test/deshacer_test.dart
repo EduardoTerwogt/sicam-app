@@ -32,9 +32,9 @@ void main() {
     final suyo = Paso(nombre: 'Versión', () => Paso(() => throw ''));
     cambios.anotar(suyo);
     escribir('a');
-    expect(await cambios.deshacer(este: suyo), 'Cambio deshecho · Versión');
+    expect(await cambios.deshacer(solo: suyo), 'Cambio deshecho · Versión');
     expect(valor, 'a');
-    expect(await cambios.deshacer(este: suyo), 'Ya no se puede deshacer');
+    expect(await cambios.deshacer(solo: suyo), 'Nada por deshacer');
     await cambios.deshacer();
     expect(valor, '');
   });

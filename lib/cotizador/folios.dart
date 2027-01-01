@@ -155,8 +155,8 @@ class _BotonState extends State<_Boton> {
 /// Pide algo a la base y lo muestra. Si falla, lo dice y deja reintentar. Con [clave], mientras
 /// llega se ve lo que se tenía, y se pide otra vez cuando algo cambia. Sin ella se está capturando:
 /// lo que llegue no lo mueve.
-class _Traer<T extends Object> extends StatefulWidget {
-  const _Traer({
+class Traer<T extends Object> extends StatefulWidget {
+  const Traer({
     super.key,
     this.clave,
     required this.pedir,
@@ -168,10 +168,10 @@ class _Traer<T extends Object> extends StatefulWidget {
   final Widget Function(T) mostrar;
 
   @override
-  State<_Traer<T>> createState() => _TraerState<T>();
+  State<Traer<T>> createState() => _TraerState<T>();
 }
 
-class _TraerState<T extends Object> extends State<_Traer<T>> {
+class _TraerState<T extends Object> extends State<Traer<T>> {
   late Future<T> _pedido = _pedir();
 
   /// Tapado por otra pantalla no gasta datos: se pide al volver a verse.
@@ -298,7 +298,7 @@ class UltimosFolios extends StatelessWidget {
   final ValueChanged<String> alAbrir;
 
   @override
-  Widget build(BuildContext context) => _Traer(
+  Widget build(BuildContext context) => Traer(
     clave: ultimosFolios,
     // Los mismos que muestra Folios: al entrar ahí ya están, igual que el detalle de estos.
     pedir: () async {
@@ -402,7 +402,7 @@ class _FoliosState extends State<Folios> {
     alElegir: (filtro) => _buscar(() => _filtro = filtro),
   );
 
-  Widget _traer(Widget Function(List<Fila>) mostrar) => _Traer(
+  Widget _traer(Widget Function(List<Fila>) mostrar) => Traer(
     key: _lista,
     clave: _claveDe(_texto, _filtro),
     pedir: () => _claveDe(_texto, _filtro) == ultimosFolios
@@ -509,7 +509,7 @@ Widget _tabla(
   pie: filas.length == _tope ? _soloCien : null,
   filas: [
     for (final fila in filas)
-      (
+      filaDeFolio(
         clave: fila['folio'] as String,
         titulo: fila['folio'] as String,
         fecha: fila['fecha'] as String,
@@ -587,7 +587,7 @@ class DetalleFolio extends StatelessWidget {
   final String folio;
 
   @override
-  Widget build(BuildContext context) => _Traer(
+  Widget build(BuildContext context) => Traer(
     clave: folio,
     pedir: () => _traerFolio(folio),
     mostrar: Detalle.new,
@@ -620,7 +620,7 @@ class Detalle extends StatelessWidget {
       Widget Function(List<Fila>) mostrar,
     ) => abrir(
       '$folio · $titulo',
-      _Traer(pedir: () => pedir(folio), mostrar: mostrar),
+      Traer(pedir: () => pedir(folio), mostrar: mostrar),
     );
 
     final estatus = datos['estatus'] as String;

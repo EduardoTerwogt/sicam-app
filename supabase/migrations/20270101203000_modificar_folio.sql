@@ -152,7 +152,6 @@ language plpgsql set search_path = '' as $$
 declare
   partida uuid;
   producto uuid;
-  precio numeric;
   renglon record;
 begin
   if not jsonb_path_exists(datos, '$.partidas[*] ? (@.producto_id != null || @.nombre != null)') then
@@ -190,20 +189,9 @@ begin
       values (de_folio, version, partida, renglon.orden, producto, renglon.nota, renglon.cantidad);
     continue when renglon.unitario is null;
     if producto is null then raise exception 'Una nota no lleva precio'; end if;
+    -- El catálogo se actualiza solo (precio_al_catalogo).
     insert into public.partida_precios (version_id, partida_id, unitario)
       values (version, partida, renglon.unitario);
-
-    -- Un precio distinto actualiza el catálogo; cero es un regalo, no el precio nuevo. El que ya tenía en
-    -- otra versión tampoco es nuevo.
-    continue when exists (select from public.partida_precios o
-      where o.partida_id = partida and o.version_id <> version and o.unitario = renglon.unitario);
-    select unitario into precio from public.precios_producto
-      where producto_id = producto order by creado_en desc limit 1;
-    if renglon.unitario > 0 and precio is distinct from renglon.unitario then
-      -- La hora real, no la de la operación: el mismo producto puede venir dos veces.
-      insert into public.precios_producto (producto_id, unitario, creado_en)
-        values (producto, renglon.unitario, clock_timestamp());
-    end if;
   end loop;
 end $$;
 

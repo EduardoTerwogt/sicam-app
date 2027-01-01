@@ -76,6 +76,39 @@ Future<void> cancelar(String folio, List<String> partidas, String clave) =>
 Future<void> reactivar(String folio, String clave) =>
     _enviar<void>('reactivar', {'folio_pedido': folio, 'clave_pedida': clave});
 
+typedef DatosDeProducto = ({String nombre, double? unitario});
+
+/// [antes] es lo que se veía al editar: si otra persona ya lo cambió, no se pisa.
+Future<void> editarProducto(
+  String id, {
+  required DatosDeProducto antes,
+  required DatosDeProducto ahora,
+}) {
+  Map<String, dynamic> datos(DatosDeProducto p) => {
+    'nombre': p.nombre,
+    'unitario': p.unitario,
+  };
+  return _enviar<void>('editar_producto', {
+    'cual': id,
+    'antes': datos(antes),
+    'datos': datos(ahora),
+  });
+}
+
+typedef DatosDeCosto = ({double unitario, String proveedor, DateTime fecha});
+
+/// Agrega otro costo, con esa [clave], en lugar de [anterior], que se conserva.
+Future<void> corregirCosto(String clave, String anterior, DatosDeCosto datos) =>
+    _enviar<void>('corregir_costo', {
+      'clave': clave,
+      'anterior': anterior,
+      'datos': {
+        'unitario': datos.unitario,
+        'proveedor': datos.proveedor,
+        'fecha': datos.fecha.toIso8601String().substring(0, 10),
+      },
+    });
+
 Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   try {
     return await Supabase.instance.client
