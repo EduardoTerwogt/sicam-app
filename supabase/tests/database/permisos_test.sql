@@ -11,6 +11,7 @@ update version_precios set descuento_tipo = 'monto', descuento = 987654
   where version_id = md5('SIC802-v1')::uuid;
 update partida_precios set unitario = 987654
   where version_id = md5('SIC801-v2')::uuid and partida_id = md5('SIC801cemento')::uuid;
+insert into folios_apartados (clave, numero) values (md5('apartado')::uuid, 987654);
 insert into cobros values (md5('SIC801')::uuid, '987654', null);
 insert into bitacora (operacion, datos, error) values ('prueba', '{"unitario": 987654}', 'prueba');
 insert into finales (folio_id, servidor) values (md5('SIC803')::uuid, '987654');
