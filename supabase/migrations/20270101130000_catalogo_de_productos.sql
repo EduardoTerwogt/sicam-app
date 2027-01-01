@@ -117,6 +117,7 @@ begin
         -- Corregir agrega otro: vale el último.
         cross join lateral (select * from public.costos where partida_id = r.partida_id
           order by registrado_en desc nulls last limit 1) u
+        where u.unitario_sin_iva is not null -- Un costo deshecho.
         order by compra desc nulls last limit 100
       ) c
       join public.partidas_estado pe on pe.partida_id = c.partida_id
