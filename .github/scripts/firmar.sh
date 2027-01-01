@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Firma como lo pide Sparkle, con la clave privada que llega por la entrada.
 #   firmar.sh publica          imprime la clave pública
-#   firmar.sh appcast <zip> <número> <enlace del zip>    imprime la lista que lee la app
+#   firmar.sh appcast <archivo> <número> <su enlace> [opciones del instalador]   imprime la lista que lee la app
 set -euo pipefail
 abrir=openssl
 [[ $(uname) != Darwin ]] || abrir=$(brew --prefix openssl@3)/bin/openssl # El de Mac no firma así.
@@ -15,6 +15,7 @@ if [[ $1 == publica ]]; then
   exit
 fi
 "$abrir" pkeyutl -sign -rawin -keyform DER -inkey "$t/clave" -in "$2" -out "$t/firma"
+opciones=${5:+" sparkle:installerArguments=\"$5\""}
 cat <<X
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -24,7 +25,7 @@ cat <<X
       <title>0.1.$3</title>
       <sparkle:version>$3</sparkle:version>
       <sparkle:shortVersionString>0.1.$3</sparkle:shortVersionString>
-      <enclosure url="$4" length="$(wc -c < "$2" | tr -d ' ')" type="application/octet-stream" sparkle:edSignature="$(base64 < "$t/firma" | tr -d '\n')"/>
+      <enclosure url="$4" length="$(wc -c < "$2" | tr -d ' ')" type="application/octet-stream" sparkle:edSignature="$(base64 < "$t/firma" | tr -d '\n')"$opciones/>
     </item>
   </channel>
 </rss>
