@@ -191,13 +191,28 @@ Future<Uint8List> _dibujar(_Partes partes) {
   // Con tope: lo que no cabe en una hoja y no se puede partir detendría el PDF.
   pw.Widget escrito(String texto, pw.TextStyle estilo, {pw.TextAlign? lado}) =>
       pw.Text(conLetra(texto), style: estilo, maxLines: 40, textAlign: lado);
-  pw.Widget dato(String nombre, String valor) => pw.Column(
-    crossAxisAlignment: pw.CrossAxisAlignment.start,
-    children: [
-      pw.Text(nombre, style: tenue),
-      pw.SizedBox(height: 1),
-      escrito(valor.trim().isEmpty ? '—' : valor, fuerte),
-    ],
+  pw.Widget dato(String nombre, String valor, {bool derecha = false}) =>
+      pw.Column(
+        crossAxisAlignment: derecha
+            ? pw.CrossAxisAlignment.end
+            : pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(nombre, style: tenue),
+          pw.SizedBox(height: 1),
+          escrito(valor.trim().isEmpty ? '—' : valor, fuerte),
+        ],
+      );
+
+  pw.Widget enLinea(String nombre, String valor) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 1),
+    child: pw.Row(
+      mainAxisSize: pw.MainAxisSize.min,
+      children: [
+        pw.Text(nombre, style: tenue),
+        pw.SizedBox(width: 6),
+        pw.Text(valor, style: fuerte),
+      ],
+    ),
   );
 
   final cuando = entrega.fecha!.toLocal();
@@ -221,21 +236,13 @@ Future<Uint8List> _dibujar(_Partes partes) {
           crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
             pw.Text(
-              'Comprobante de entrega',
-              style: titulo.copyWith(fontSize: 21),
+              'COMPROBANTE DE ENTREGA',
+              style: titulo.copyWith(fontSize: 17.5),
             ),
-            pw.SizedBox(height: 6),
-            pw.Row(
-              children: [
-                dato('Folio', folio.folio),
-                pw.SizedBox(width: 18),
-                dato('Entregado', fecha),
-                if (hoja.pagesCount > 1) ...[
-                  pw.SizedBox(width: 18),
-                  dato('Hoja', '${hoja.pageNumber} de ${hoja.pagesCount}'),
-                ],
-              ],
-            ),
+            pw.SizedBox(height: 1.5),
+            enLinea('Folio', folio.folio),
+            if (hoja.pagesCount > 1)
+              enLinea('Hoja', '${hoja.pageNumber} de ${hoja.pagesCount}'),
           ],
         ),
       ],
@@ -452,6 +459,8 @@ Future<Uint8List> _dibujar(_Partes partes) {
               pw.SizedBox(width: 168, child: dato('Empresa', folio.empresa)),
               pw.SizedBox(width: 18),
               pw.Expanded(child: dato('Obra', folio.obra ?? '')),
+              pw.SizedBox(width: 18),
+              dato('Entregado', fecha, derecha: true),
             ],
           ),
           if (entrega.comentarios.trim().isNotEmpty) ...[

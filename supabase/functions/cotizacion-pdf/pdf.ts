@@ -205,8 +205,8 @@ export async function crearPdf(
     ],
     [
       dato("Contacto", c.contacto, IZQ, TERCIO - 24),
-      dato("Correo", c.correo, IZQ + TERCIO, TERCIO - 24),
-      dato("Teléfono", c.telefono, IZQ + 2 * TERCIO, TERCIO - 24),
+      dato("Teléfono", c.telefono, IZQ + TERCIO, TERCIO - 24),
+      dato("Correo", c.correo, IZQ + 2 * TERCIO, TERCIO - 24),
     ],
   ];
 
@@ -281,13 +281,6 @@ export async function crearPdf(
       y: ALTO - bajo,
       width: m.logo,
       height: bajo - m.margen,
-    });
-    texto("Cotización", [IZQ + m.logo, DER], bajo - 76, {
-      fuente: negrita,
-      size: 28,
-      alto: 34,
-      color: MARCA,
-      lado: "derecha",
     });
     linea(bajo + m.bajoLogo, 3, MARCA);
     linea(1002, 1, LINEA);
@@ -427,8 +420,8 @@ export async function crearPdf(
   const hojas = doc.getPages();
   hojas.forEach((una, n) => {
     hoja = una;
-    let x = DER;
-    const bajoTitulo = finLogo(m) - 34;
+    // De abajo hacia arriba, desde donde termina el logo.
+    let yDato = finLogo(m);
     for (
       const [nombre, valor] of [
         ...hojas.length > 1 ? [["Hoja", `${n + 1} de ${hojas.length}`]] : [],
@@ -436,13 +429,21 @@ export async function crearPdf(
         ["Folio", limpiar(c.folio)],
       ]
     ) {
-      const ancho = Math.max(
-        normal.widthOfTextAtSize(nombre, 12),
-        negrita.widthOfTextAtSize(valor, 13),
-      ) + 0.01; // Por el redondeo: que no reduzca la letra.
-      texto(nombre, [x - ancho, x], bajoTitulo, tenue);
-      texto(valor, [x - ancho, x], bajoTitulo + 16, fuerte);
-      x -= ancho + 24;
+      yDato -= 17;
+      const ancho = negrita.widthOfTextAtSize(valor, 13);
+      const derecha: Estilo = { alto: 17, lado: "derecha" };
+      texto(valor, [IZQ, DER], yDato, { ...fuerte, ...derecha });
+      texto(nombre, [IZQ, DER - ancho - 8], yDato, { ...tenue, ...derecha });
+    }
+    // El final ya es una venta: no lleva título.
+    if (!c.entrega) {
+      texto("COTIZACIÓN", [IZQ, DER], yDato - 30, {
+        ...fuerte,
+        size: 23.3,
+        alto: 28,
+        color: MARCA,
+        lado: "derecha",
+      });
     }
     hoja.scale(612 / ANCHO, 612 / ANCHO);
   });
