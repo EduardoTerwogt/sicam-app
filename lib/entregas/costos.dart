@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../barra.dart';
-import '../campo.dart';
 import '../cotizador/calculos.dart' show pesos, tasaIva;
 import '../cotizador/campos.dart';
 import '../cotizador/cotizacion.dart' show nuevaClave;
@@ -459,29 +458,16 @@ class _CapturaState extends State<_Captura> {
               ),
             ],
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 4,
-            children: [
-              Text.rich(
-                const TextSpan(text: 'Unitario sin IVA', children: [asterisco]),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              CampoNumero(
-                'Unitario sin IVA',
-                valor: unitario,
-                foco: widget.foco,
-                alineado: TextAlign.left,
-                decoracion: InputDecoration(
-                  prefixText: r'$ ',
-                  errorText: faltaCosto ? 'Escribe el costo' : null,
-                ),
-                alCambiar: (valor) => _escribir((
-                  unitario: valor,
-                  proveedor: _costo.proveedor,
-                ), 'costo'),
-              ),
-            ],
+          CampoDeDinero(
+            'Unitario sin IVA',
+            valor: unitario,
+            foco: widget.foco,
+            obligatorio: true,
+            error: faltaCosto ? 'Escribe el costo' : null,
+            alCambiar: (valor) => _escribir((
+              unitario: valor,
+              proveedor: _costo.proveedor,
+            ), 'costo'),
           ),
           CampoVivo(
             'Proveedor',
