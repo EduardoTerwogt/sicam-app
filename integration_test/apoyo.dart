@@ -17,7 +17,8 @@ import 'package:material_ui/material_ui.dart'
         Scrollable,
         ScrollableState,
         SizedBox,
-        Tooltip;
+        Tooltip,
+        ValueKey;
 import 'package:printing/printing.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
@@ -208,6 +209,12 @@ Future<void> rehacer(WidgetTester tester) => teclear(
 Finder enMenu(String modulo) => find.descendant(
   of: find.byType(Menu),
   matching: find.widgetWithText(ListTile, modulo),
+);
+
+/// Un texto del detalle de escritorio; los módulos del menú pueden decir lo mismo.
+Finder enDetalle(Pattern texto) => find.descendant(
+  of: find.byKey(const ValueKey('detalle')),
+  matching: find.textContaining(texto),
 );
 
 /// Un renglón de la tabla de escritorio. Otras pruebas dejan folios: desde arriba, baja hasta él.

@@ -111,7 +111,7 @@ void main() {
       expect(find.byKey(const ValueKey('detalle')), findsNothing);
       final completa = ancho();
       await tocarFila(tester, 'SIC801');
-      final productos = find.textContaining('Productos');
+      final productos = enDetalle('Productos');
       await esperar(tester, productos);
       expect(find.text('FLETE'), findsNothing);
       await tocar(tester, productos);
