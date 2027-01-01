@@ -360,7 +360,7 @@ Future<void> verHoja(WidgetTester tester, Finder archivo) async {
     of: find.byType(PdfPreview),
     matching: find.byType(Image),
   );
-  await esperar(tester, hoja.first);
+  await esperar(tester, hoja, hay: findsWidgets);
   // Todos los PDF son tamaño carta.
   expect(tester.getSize(hoja.first).aspectRatio, closeTo(8.5 / 11, .005));
   await volver(tester);
@@ -399,12 +399,16 @@ Future<void> esperarQueSeEnvie(WidgetTester tester) async {
 }
 
 /// Espera a que aparezca, como lo haría una persona mientras la base contesta.
-Future<void> esperar(WidgetTester tester, Finder buscado) async {
+Future<void> esperar(
+  WidgetTester tester,
+  Finder buscado, {
+  Matcher hay = findsOneWidget,
+}) async {
   final limite = DateTime.now().add(const Duration(seconds: 15));
   while (buscado.evaluate().isEmpty && DateTime.now().isBefore(limite)) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(buscado, findsOneWidget);
+  expect(buscado, hay);
 }
 
 /// Espera a que ya no esté.
