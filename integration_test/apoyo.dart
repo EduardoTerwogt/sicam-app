@@ -152,6 +152,10 @@ Future<void> buscar(WidgetTester tester, String texto) async {
 Future<void> tocar(WidgetTester tester, Finder donde) async {
   await tester.ensureVisible(donde);
   await tester.pump();
+  // Mientras se cierra la pantalla anterior, todavía no se puede tocar.
+  for (var i = 0; i < 30 && donde.hitTestable().evaluate().isEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   await tester.tap(donde);
   await tester.pumpAndSettle();
 }
