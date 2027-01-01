@@ -516,25 +516,8 @@ typedef Guardado = ({String aviso, Paso? paso});
 
 /// Dice lo que se guardó y ofrece deshacerlo.
 void avisarGuardado(ScaffoldMessengerState avisos, Guardado guardado) {
-  final paso = guardado.paso;
-  if (paso != null) cambios.anotar(paso);
-  avisos
-    ..clearSnackBars()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(guardado.aviso),
-        persist: false,
-        action: paso == null
-            ? null
-            : SnackBarAction(
-                label: 'Deshacer',
-                onPressed: () async {
-                  final aviso = await cambios.deshacer(solo: paso);
-                  avisos.showSnackBar(SnackBar(content: Text(aviso!)));
-                },
-              ),
-      ),
-    );
+  final (:aviso, :paso) = guardado;
+  paso == null ? avisar(avisos, aviso) : avisarConDeshacer(avisos, aviso, paso);
 }
 
 /// Regresa de [ahora] a [antes], ya guardado. [guardar] recibe lo que hay y lo que debe quedar.

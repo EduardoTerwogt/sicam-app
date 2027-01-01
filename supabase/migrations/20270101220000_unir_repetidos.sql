@@ -100,49 +100,22 @@ begin
   end if;
 end $$;
 
--- Igual que antes, pero guarda siempre en el que quedó, y el precio lo pasa al catálogo "precio_al_catalogo".
-create or replace function guardar_cotizacion(clave uuid, datos jsonb) returns text
-language plpgsql security definer set search_path = '' as $$
+-- Igual que antes, pero guardan siempre en el que quedó.
+create or replace function resolver_cliente(datos jsonb, out empresa uuid, out obra uuid, out contacto uuid)
+language plpgsql set search_path = '' as $$
 declare
-  -- Sin los id del cliente: al reabrir la app pueden faltar, y es la misma cotización.
-  huella_nueva text := md5((datos #- '{empresa,id}' #- '{obra,id}' #- '{contacto,id}')::text);
-  huella_anterior text;
-  folio_guardado text;
-  empresa uuid := public.vigente('empresas', (datos #>> '{empresa,id}')::uuid);
-  obra uuid := public.vigente('obras', (datos #>> '{obra,id}')::uuid);
-  contacto uuid := public.vigente('contactos', (datos #>> '{contacto,id}')::uuid);
   nombre_empresa text := public.nombre_limpio(datos #>> '{empresa,nombre}');
   nombre_obra text := public.nombre_limpio(datos #>> '{obra,nombre}');
   nombre_contacto text := public.nombre_limpio(datos #>> '{contacto,nombre}');
   correo_nuevo text := nullif(btrim(datos #>> '{contacto,correo}'), '');
   telefono_nuevo text := nullif(btrim(datos #>> '{contacto,telefono}'), '');
-  version uuid := gen_random_uuid();
-  partida uuid;
-  producto uuid;
-  renglon record;
 begin
-  if public.permiso() is distinct from 'total' then
-    raise exception 'No tienes permiso para cotizar' using errcode = '42501';
-  end if;
+  empresa := public.vigente('empresas', (datos #>> '{empresa,id}')::uuid);
+  obra := public.vigente('obras', (datos #>> '{obra,id}')::uuid);
+  contacto := public.vigente('contactos', (datos #>> '{contacto,id}')::uuid);
   if empresa is null and nombre_empresa is null then raise exception 'Falta la empresa'; end if;
   if contacto is null and nombre_contacto is null then raise exception 'Falta el contacto'; end if;
   if telefono_nuevo is null then raise exception 'Falta el teléfono'; end if;
-  if not jsonb_path_exists(datos, '$.partidas[*] ? (@.producto_id != null || @.nombre != null)') then
-    raise exception 'Falta un producto';
-  end if;
-
-  perform pg_advisory_xact_lock(hashtext('guardar_cotizacion')); -- Una a la vez: ni folios ni nombres se repiten.
-
-  select f.folio, vp.huella into folio_guardado, huella_anterior
-    from public.folios f
-    join public.versiones v on v.folio_id = f.id and v.numero = 1
-    join public.version_precios vp on vp.version_id = v.id
-    where f.id = clave;
-  if huella_anterior = huella_nueva then return folio_guardado; end if;
-  if folio_guardado is not null then
-    raise exception 'Ya se había generado como %, sin tus últimos cambios', folio_guardado
-      using errcode = 'SIC01';
-  end if;
 
   -- Primero el nombre idéntico: PEÑA y PENA pueden ser dos.
   if empresa is null then
@@ -192,24 +165,35 @@ begin
     insert into public.obra_contactos (obra_id, contacto_id) values (obra, contacto)
       on conflict (obra_id, contacto_id) do update set quitado_en = null;
   end if;
+end $$;
 
-  insert into public.folios (id, numero, version_vigente_id)
-    values (clave, coalesce((select a.numero from public.folios_apartados a where a.clave = guardar_cotizacion.clave),
-      public.siguiente_numero()), version)
-    returning folio into folio_guardado;
-  insert into public.versiones (id, folio_id, numero, empresa_id, obra_id, contacto_id)
-    values (version, clave, 1, empresa, obra, contacto);
+create or replace function guardar_renglones(de_folio uuid, version uuid, datos jsonb, huella_nueva text) returns void
+language plpgsql set search_path = '' as $$
+declare
+  partida uuid;
+  producto uuid;
+  renglon record;
+begin
+  if not jsonb_path_exists(datos, '$.partidas[*] ? (@.producto_id != null || @.nombre != null)') then
+    raise exception 'Falta un producto';
+  end if;
+
   insert into public.version_precios (version_id, con_iva, descuento_tipo, descuento, huella)
     values (version, (datos ->> 'con_iva')::boolean, datos ->> 'descuento_tipo',
       (datos ->> 'descuento')::numeric, huella_nueva);
 
   for renglon in
-    select orden, (p ->> 'producto_id')::uuid as producto_id, public.nombre_limpio(p ->> 'nombre') as nombre,
-      p ->> 'nota' as nota, (p ->> 'cantidad')::numeric as cantidad, (p ->> 'unitario')::numeric as unitario
+    select orden, (p ->> 'partida')::uuid as partida, (p ->> 'producto_id')::uuid as producto_id,
+      public.nombre_limpio(p ->> 'nombre') as nombre, p ->> 'nota' as nota, (p ->> 'cantidad')::numeric as cantidad, (p ->> 'unitario')::numeric as unitario
     from jsonb_array_elements(datos -> 'partidas') with ordinality x (p, orden)
   loop
+    partida := renglon.partida;
     producto := public.vigente('productos', renglon.producto_id);
-    if producto is null and renglon.nombre is not null then
+    if partida is not null then -- La misma de otra versión: sigue siendo el mismo producto o la misma nota.
+      select r.producto_id, r.nota into producto, renglon.nota from public.version_partidas r
+        where r.partida_id = partida and r.folio_id = de_folio limit 1;
+      if not found then raise exception 'Un producto no es de este folio'; end if;
+    elsif producto is null and renglon.nombre is not null then
       select public.vigente('productos', id) into producto from public.productos
         where public.nombre_simple(descripcion) = public.nombre_simple(renglon.nombre)
         order by upper(btrim(descripcion)) <> renglon.nombre, unida_a is not null limit 1;
@@ -218,15 +202,65 @@ begin
       end if;
     end if;
 
-    insert into public.partidas (folio_id) values (clave) returning id into partida;
+    if partida is null then
+      insert into public.partidas (folio_id) values (de_folio) returning id into partida;
+    end if;
     insert into public.version_partidas (folio_id, version_id, partida_id, orden, producto_id, nota, cantidad)
-      values (clave, version, partida, renglon.orden, producto, renglon.nota, renglon.cantidad);
+      values (de_folio, version, partida, renglon.orden, producto, renglon.nota, renglon.cantidad);
     continue when renglon.unitario is null;
     if producto is null then raise exception 'Una nota no lleva precio'; end if;
+    -- El catálogo se actualiza solo (precio_al_catalogo).
     insert into public.partida_precios (version_id, partida_id, unitario)
       values (version, partida, renglon.unitario);
   end loop;
-  return folio_guardado;
+end $$;
+
+create or replace function guardar_version(folio_pedido text, clave uuid, marca text, datos jsonb) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  huella_nueva text := md5((datos #- '{empresa,id}' #- '{obra,id}' #- '{contacto,id}')::text);
+  anterior record;
+  de_folio uuid;
+  cliente record;
+  nuevo integer;
+  mal text;
+begin
+  if public.permiso() is distinct from 'total' then
+    raise exception 'No tienes permiso para modificar folios' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('guardar_cotizacion')); -- Aquí también nacen nombres.
+  select id into de_folio from public.folios where folio = folio_pedido for update; -- Uno a la vez por folio.
+  if de_folio is null then raise exception 'No existe el folio'; end if;
+
+  select v.numero, v.folio_id, vp.huella into anterior
+    from public.versiones v join public.version_precios vp on vp.version_id = v.id where v.id = clave;
+  if found then
+    if anterior.folio_id = de_folio and anterior.huella = huella_nueva then return anterior.numero; end if;
+    raise exception 'Ya se había guardado como versión %, sin tus últimos cambios. Vuelve a abrir el folio.', anterior.numero;
+  end if;
+  perform public.sin_cancelar(folio_pedido);
+  if public.marca_de_folio(de_folio) is distinct from marca then
+    raise exception 'El folio cambió mientras lo modificabas. Vuelve a abrirlo.';
+  end if;
+
+  select * into cliente from public.resolver_cliente(datos);
+  if exists (select from public.entregado_fijo(de_folio)) and public.vigente('empresas', cliente.empresa) <> (
+      select public.vigente('empresas', v.empresa_id) from public.folios f
+      join public.versiones v on v.id = f.version_vigente_id where f.id = de_folio) then
+    raise exception 'Con entregas, la empresa no cambia';
+  end if;
+  insert into public.versiones (id, folio_id, numero, empresa_id, obra_id, contacto_id)
+    select clave, de_folio, max(numero) + 1, cliente.empresa, cliente.obra, cliente.contacto
+    from public.versiones where folio_id = de_folio returning numero into nuevo;
+  perform public.guardar_renglones(de_folio, clave, datos, huella_nueva);
+
+  mal := public.cambia_lo_entregado(de_folio, clave);
+  if mal is not null then
+    raise exception 'Ya se entregó y no puede cambiar: %', mal;
+  end if;
+  update public.folios set version_vigente_id = clave where id = de_folio;
+  perform public.revisar_final(de_folio);
+  return nuevo;
 end $$;
 
 -- Igual que antes; el precio lo pasa al catálogo "precio_al_catalogo".
