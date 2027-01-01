@@ -31,7 +31,10 @@ from (values
   ('constructora', '804 801'), ('ejemplo construtora', '804 801'), ('muestra', '801'),
   ('ejemplo oficinas', '804'), ('bodega 1', '805 802'),
   ('5 mar', '802'), ('05/03/2026', '802'), ('5/3/2026', '802'), ('marzo 2026', '802'), ('05-mar-2026', '802'),
-  ('31 dic', '805'), ('nada de esto', null), ('?', null)) x (texto, esperado);
+  ('31 dic', '805'), ('nada de esto', null),
+  -- Por producto, también con la empresa. Con errores, como siempre.
+  ('pala', '804 802'), ('grupo demo pala', '802'), ('disco corte', '803 802'), ('semento', '801'),
+  ('constructora disco', null), ('?', null)) x (texto, esperado);
 select is(pg_temp.folios('', solo), esperado, format('VEN-1: solo %s', solo))
 from (values (array['Pendiente', 'En parte'], '802 801'), (array['Entregado'], '805 803'),
   (array['Cancelado'], '804')) x (solo, esperado);

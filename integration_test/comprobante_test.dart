@@ -127,6 +127,9 @@ void main() {
     await entrar(tester, 'vendedor');
     await esperar(tester, enMenu('Historial'));
     await tocar(tester, enMenu('Historial'));
+    await filaDe(tester, 'SIC801');
+    await buscar(tester, 'varilla constructora');
+    expect(find.textContaining('SIC805'), findsNothing);
     await tocarFila(tester, 'SIC801');
     await tocar(tester, find.textContaining('Productos entregados'));
     await tocar(tester, find.textContaining('Pendientes de entregar'));

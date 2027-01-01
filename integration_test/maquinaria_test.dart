@@ -21,6 +21,12 @@ void main() {
     expect(find.text('Quedan 21 días'), findsOneWidget);
 
     sinSenal = true;
+    for (final texto in ['sic805', 'grupo demo', 'bodega revolvedora']) {
+      await buscar(tester, texto);
+      expect(find.textContaining('REVOLVEDORA'), findsOneWidget);
+    }
+    expect(roto, findsNothing);
+    await buscar(tester, '');
     await tocar(tester, roto);
     expect(find.text('BODEGA 1'), findsOneWidget);
     expect(find.text('7 DIAS'), findsOneWidget);
@@ -46,6 +52,7 @@ void main() {
     await esperar(tester, enMenu('Maquinaria'));
     await tocar(tester, enMenu('Maquinaria'));
     await esperar(tester, find.text('Sin pendientes'));
+    await buscar(tester, 'rotomartillo');
     await tocar(tester, find.text('ROTOMARTILLO'));
     await tocar(tester, find.text('En obra').last);
     // Hacer chica la ventana y volverla a abrir no quita lo elegido.

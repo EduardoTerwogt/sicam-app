@@ -143,6 +143,11 @@ Finder campo(String nombre) => find.byWidgetPredicate(
   description: 'el campo $nombre',
 );
 
+Future<void> buscar(WidgetTester tester, String texto) async {
+  await tester.enterText(find.byType(CampoDeBusqueda), texto);
+  await tester.pumpAndSettle();
+}
+
 /// Toca, moviendo la pantalla si hace falta, y espera a que se quede quieta.
 Future<void> tocar(WidgetTester tester, Finder donde) async {
   await tester.ensureVisible(donde);

@@ -27,6 +27,7 @@ class Costos extends StatelessWidget {
   Widget build(BuildContext context) => ListaDeFolios(
     copia,
     cuales: (f) => f.sinCosto.isNotEmpty,
+    productos: (f) => f.sinCosto,
     resumen: (
       columna: 'Sin costo',
       de: (f) => switch (f.sinCosto.length) {
@@ -35,16 +36,25 @@ class Costos extends StatelessWidget {
       },
     ),
     detalle: (f) => _Detalle(copia, f),
-    tarjeta: (context, f) => ListaCompacta('${f.folio} · ${f.empresa}', [
-      for (final p in f.sinCosto)
-        RenglonCompacto(
-          p.descripcion,
-          cantidad: escribirNumero(_entregadas(p)?.toDouble()),
-          alTocar: () => _abrirCaptura(Navigator.of(context), copia, f, p),
-        ),
-    ]),
+    tarjeta: (context, f, busqueda) =>
+        ListaCompacta('${f.folio} · ${f.empresa}', [
+          for (final p in _buscados(f, busqueda))
+            RenglonCompacto(
+              p.descripcion,
+              cantidad: escribirNumero(_entregadas(p)?.toDouble()),
+              alTocar: () => _abrirCaptura(Navigator.of(context), copia, f, p),
+            ),
+        ]),
     vacio: const Vacio('Sin pendientes'),
   );
+}
+
+/// Si se busca un producto, solo ese. Todos si lo buscado es del folio o está en varios.
+List<Partida> _buscados(Folio f, String busqueda) {
+  final suyos = f.sinCosto
+      .where((p) => coincide(busqueda, [...f.datos, p.descripcion]))
+      .toList();
+  return suyos.isEmpty ? f.sinCosto : suyos;
 }
 
 /// Lo que se entregó. Nulo si se pidió sin cantidad.

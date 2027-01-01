@@ -8,6 +8,7 @@ import '../administracion/acceso.dart';
 import '../archivos.dart';
 import '../avance.dart';
 import '../barra.dart';
+import '../campo.dart';
 import '../estilo.dart';
 import '../entregas/copia.dart' show Copia;
 import '../entregas/lista.dart' show datosDeEntrega;
@@ -231,7 +232,7 @@ class UltimosFolios extends StatelessWidget {
   }
 }
 
-/// Busca un folio por número, empresa, obra, fecha o estatus.
+/// Busca un folio por número, empresa, obra, producto, fecha o estatus.
 class Folios extends StatefulWidget {
   const Folios(this.copia, {super.key, this.abierto});
 
@@ -298,14 +299,10 @@ class _FoliosState extends State<Folios> {
     ),
   );
 
-  Widget _campo(String sugerencia) => TextField(
-    controller: _busca,
-    autocorrect: false,
-    decoration: InputDecoration(
-      hintText: sugerencia,
-      prefixIcon: const Icon(Icons.search, color: textoSuave),
-    ),
-    onChanged: _alEscribir,
+  Widget get _campo => CampoDeBusqueda(
+    _busca,
+    sugerencia: 'Folio, empresa, producto o fecha',
+    alCambiar: _alEscribir,
   );
 
   Widget _filtros({bool chica = false}) => Segmentos(
@@ -339,10 +336,7 @@ class _FoliosState extends State<Folios> {
               width: reducida ? double.infinity : 400,
               child: _filtros(chica: reducida),
             ),
-            SizedBox(
-              width: reducida ? double.infinity : 260,
-              child: _campo('Buscar'),
-            ),
+            SizedBox(width: reducida ? double.infinity : 260, child: _campo),
           ],
         ),
         child: _traer(
@@ -364,7 +358,7 @@ class _FoliosState extends State<Folios> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        _campo('Folio, empresa, obra o fecha'),
+        _campo,
         _filtros(),
         Expanded(
           child: _traer(

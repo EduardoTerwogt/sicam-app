@@ -40,7 +40,10 @@ void main() {
       params: {'ruta_guardada': anterior},
     );
 
-    // Con errores y en otro orden.
+    // Por producto, y con errores y en otro orden.
+    await tester.enterText(find.byType(TextField), 'varilla');
+    await esperar(tester, find.textContaining('SIC801'));
+    await esperarQueSeVaya(tester, find.textContaining('SIC805'));
     await tester.enterText(find.byType(TextField), 'muestra ejenplo');
     final folio = find.text('SIC801 · CONSTRUCTORA EJEMPLO');
     await esperar(tester, folio);

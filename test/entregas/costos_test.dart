@@ -2,8 +2,12 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/campo.dart';
+import 'package:sicam/cotizador/campos.dart' show CampoNumero;
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/costos.dart';
+
+Future<void> _costo(WidgetTester tester, String cuanto) =>
+    tester.enterText(find.byType(CampoNumero), cuanto);
 
 void main() {
   testWidgets('CIE-3: lo escrito sigue ahí al salir y si no se pudo guardar', (
@@ -34,7 +38,7 @@ void main() {
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(find.text('Escribe el costo'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, '10');
+    await _costo(tester, '10');
     await tester.enterText(find.byType(Campo), 'FERRE');
     await tester.pumpAndSettle();
     await tester.pageBack();
@@ -80,10 +84,10 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: Costos(copia))));
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing); // Nada abierto al entrar.
+      expect(find.byType(CampoNumero), findsNothing); // Nada abierto al entrar.
       await tester.tap(find.text('SIC001'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '10');
+      await _costo(tester, '10');
       await tester.pumpAndSettle();
 
       folios = [
@@ -139,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('pico'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '10');
+    await _costo(tester, '10');
     await tester.pumpAndSettle();
 
     // Angosta, solo queda el folio abierto; ancha, vuelve la tabla.
@@ -182,14 +186,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('pala'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '10');
+    await _costo(tester, '10');
     await tester.enterText(find.byType(Campo), 'FERRE');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Corregir'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '20');
+    await _costo(tester, '20');
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();

@@ -54,6 +54,11 @@ void main() {
     expect(find.textContaining('SIC803'), findsNothing);
     expect(find.textContaining('SIC804'), findsNothing);
 
+    for (final texto in ['sic801', 'constructora', 'varilla']) {
+      await buscar(tester, texto);
+      expect(find.text('SIC801 · CONSTRUCTORA EJEMPLO'), findsOneWidget);
+      expect(find.textContaining('SIC802'), findsNothing);
+    }
     await tocar(tester, find.text('SIC801 · CONSTRUCTORA EJEMPLO'));
     // Se registra ahí mismo.
     expect(find.text('Selecciona los productos a entregar'), findsOneWidget);

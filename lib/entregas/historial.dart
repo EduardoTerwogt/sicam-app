@@ -20,7 +20,7 @@ class Historial extends StatelessWidget {
     cuales: (f) => f.entregas.isNotEmpty,
     detalle: (f) => _Detalle(copia, f),
     vacio: const Vacio('Sin entregas'),
-    conBusqueda: true,
+    tope: 100,
   );
 }
 

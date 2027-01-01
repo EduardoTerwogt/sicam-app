@@ -52,6 +52,9 @@ void main() {
     expect(find.textContaining('SIC803'), findsNothing);
     expect(find.textContaining('SIC802'), findsNothing);
     expect(find.textContaining('ROTOMARTILLO'), findsOneWidget);
+    // Solo se ve el producto que se busca.
+    await buscar(tester, 'revolvedora');
+    expect(find.textContaining('ROTOMARTILLO'), findsNothing);
     await tocar(tester, find.textContaining('REVOLVEDORA'));
     expect(find.text('SIC805 · 2 piezas'), findsOneWidget);
 
@@ -63,6 +66,7 @@ void main() {
     // Lo escrito sigue ahí al salir y volver.
     await _escribir(tester, '1000.5', 'ferre');
     await volver(tester);
+    await buscar(tester, '');
     await tocar(tester, find.textContaining('REVOLVEDORA'));
     expect(find.text(r'$160.08'), findsOneWidget); // IVA por pieza
     expect(find.text(r'$1,160.58'), findsOneWidget); // Con IVA
