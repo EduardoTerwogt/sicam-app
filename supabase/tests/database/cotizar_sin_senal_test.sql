@@ -67,7 +67,9 @@ select is((select creado_en from versiones where folio_id = md5('sin cambio')::u
 -- El teléfono que alguien corrigió mientras tanto no regresa al anterior; uno escrito a mano sí se guarda.
 create function pg_temp.telefono() returns text language sql as
   $$select telefono from contactos where nombre = 'X' and empresa_id = (select id from empresas where nombre = 'GRUPO DEMO')$$;
+set local session_replication_role = replica; -- La base no deja reescribir el historial.
 update cambios set creado_en = now() - interval '3 days'; -- Lo de arriba ya estaba en la copia.
+set local session_replication_role = origin;
 update contactos set telefono = '2' where nombre = 'X';
 select pg_temp.generar('copia', 130, (select datos from tarde));
 select is(pg_temp.telefono(), '2', 'COT-9: el teléfono de la copia no pisa al corregido');
@@ -82,6 +84,18 @@ select pg_temp.como('vendedor', format('select public.reportar_envio(%L, %L)', m
 select is((select count(*) from bitacora where clave = md5('falla')::uuid and resuelto_en is null), 1::bigint, 'ADM-1: se ve');
 select pg_temp.generar('falla', 130);
 select is((select count(*) from bitacora where clave = md5('falla')::uuid and resuelto_en is null), 0::bigint, 'ADM-1: al llegar se quita');
+
+-- Lo unido sale una vez, con todo lo de la otra, y se encuentra con cualquiera de sus nombres.
+select pg_temp.como('vendedor', format('select public.unir(%L, %L, array[%L::uuid])', 'empresas',
+  (select id from empresas where nombre = 'GRUPO DEMO'), (select id from empresas where nombre = 'TALLER MODELO')));
+update copia set datos = pg_temp.como('vendedor', 'select public.catalogo_sin_senal()')::jsonb;
+create temp table unida as select e from copia, jsonb_array_elements(datos -> 'empresas') e
+  where e ->> 'nombre' in ('GRUPO DEMO', 'TALLER MODELO');
+select is((select e #>> '{otros,0,nombre}' from unida), 'TALLER MODELO', 'VEN-6: una sola, con el nombre de la otra');
+select is((select (e -> 'obras', e -> 'contactos', e -> 'ultima')::text from unida), (
+  select (c -> 'obras', (select jsonb_agg(k - 'obras') from jsonb_array_elements(c -> 'contactos') k), c -> 'ultima')::text
+  from (select pg_temp.como('vendedor', format('select public.consultar_cliente(%L)', (select e ->> 'id' from unida)))::jsonb) x (c)),
+  'VEN-6: con las mismas obras, contactos y última cotización que en el catálogo');
 
 select * from finish();
 rollback;

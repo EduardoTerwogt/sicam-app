@@ -11,32 +11,64 @@ begin
   if public.permiso() is distinct from 'total' then
     raise exception 'No tienes permiso para cotizar' using errcode = '42501';
   end if;
+  with de_producto as materialized (
+    select id, descripcion, unida_a, case when unida_a is null then id else public.vigente('productos', id) end as queda
+    from public.productos
+  ), de_empresa as materialized (
+    select id, nombre, unida_a, case when unida_a is null then id else public.vigente('empresas', id) end as queda
+    from public.empresas
+  ), de_obra as materialized (
+    select o.id, o.nombre, o.unida_a, e.queda as empresa,
+      case when o.unida_a is null then o.id else public.vigente('obras', o.id) end as queda
+    from public.obras o join de_empresa e on e.id = o.empresa_id
+  ), de_contacto as materialized (
+    select c.id, c.nombre, c.correo, c.telefono, c.unida_a, e.queda as empresa,
+      case when c.unida_a is null then c.id else public.vigente('contactos', c.id) end as queda
+    from public.contactos c join de_empresa e on e.id = c.empresa_id
+  ), juntos as (
+    select obra, jsonb_agg(contacto order by contacto) as contactos from (
+      select distinct o.queda as obra, c.queda as contacto from public.obra_contactos oc
+      join de_obra o on o.id = oc.obra_id join de_contacto c on c.id = oc.contacto_id where oc.quitado_en is null
+    ) x group by obra
+  ), suyas as (
+    select o.empresa, jsonb_agg(jsonb_build_object('id', o.id, 'nombre', o.nombre,
+      'contactos', coalesce(j.contactos, '[]')) order by o.nombre, o.id) as obras
+    from de_obra o left join juntos j on j.obra = o.id where o.unida_a is null group by o.empresa
+  ), suyos as (
+    select empresa, jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre, 'correo', correo, 'telefono', telefono)
+      order by nombre, id) as contactos
+    from de_contacto where unida_a is null group by empresa
+  ), ultimas as (
+    select distinct on (e.queda) e.queda as empresa, v.creado_en, o.queda as obra, c.queda as contacto
+    from public.versiones v join de_empresa e on e.id = v.empresa_id
+    left join de_obra o on o.id = v.obra_id left join de_contacto c on c.id = v.contacto_id
+    order by e.queda, v.creado_en desc
+  ), cotizados as (
+    select p.queda, sum(x.folios) as veces from (
+      select producto_id, count(distinct folio_id) as folios from public.version_partidas group by producto_id
+    ) x join de_producto p on p.id = x.producto_id group by p.queda
+  ), repetidos as ( -- Con el nombre de uno ya unido también se encuentra el que quedó.
+    select queda, jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre) order by id) as otros from (
+      select id, descripcion as nombre, queda from de_producto where unida_a is not null
+      union all select id, nombre, queda from de_empresa where unida_a is not null
+    ) x group by queda
+  )
   select jsonb_build_object(
     'productos', (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'id', p.id, 'nombre', p.descripcion, 'veces', coalesce(c.veces, 0), 'unitario', (
-          select unitario from public.precios_producto where producto_id = p.id order by creado_en desc limit 1)
+        'id', p.id, 'nombre', p.descripcion, 'otros', coalesce(r.otros, '[]'), 'veces', coalesce(c.veces, 0),
+        'unitario', (select unitario from public.precios_producto where producto_id = p.id order by creado_en desc limit 1)
       ) order by p.id), '[]')
-      from public.productos p left join (
-        select producto_id, count(distinct folio_id) as veces from public.version_partidas group by producto_id
-      ) c on c.producto_id = p.id
+      from de_producto p left join cotizados c on c.queda = p.id left join repetidos r on r.queda = p.id
       where p.unida_a is null),
     'empresas', (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'id', e.id, 'nombre', e.nombre, 'iva_usual', e.iva_usual, 'usada_en', ultima.creado_en,
-        'ultima', jsonb_build_object('obra', ultima.obra_id, 'contacto', ultima.contacto_id),
-        'obras', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'nombre', o.nombre, 'contactos',
-            (select coalesce(jsonb_agg(oc.contacto_id order by oc.contacto_id), '[]') from public.obra_contactos oc
-              where oc.obra_id = o.id and oc.quitado_en is null)) order by o.nombre, o.id), '[]')
-          from public.obras o where o.empresa_id = e.id and o.unida_a is null),
-        'contactos', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'nombre', c.nombre,
-            'correo', c.correo, 'telefono', c.telefono) order by c.nombre, c.id), '[]')
-          from public.contactos c where c.empresa_id = e.id and c.unida_a is null)
+        'id', e.id, 'nombre', e.nombre, 'otros', coalesce(r.otros, '[]'), 'iva_usual', e.iva_usual,
+        'usada_en', u.creado_en, 'ultima', jsonb_build_object('obra', u.obra, 'contacto', u.contacto),
+        'obras', coalesce(o.obras, '[]'), 'contactos', coalesce(c.contactos, '[]')
       ) order by e.id), '[]')
-      from public.empresas e left join lateral (
-        select v.creado_en, v.obra_id, v.contacto_id from public.versiones v
-        where v.empresa_id = e.id order by v.creado_en desc limit 1
-      ) ultima on true
+      from public.empresas e left join ultimas u on u.empresa = e.id left join suyas o on o.empresa = e.id
+      left join suyos c on c.empresa = e.id left join repetidos r on r.queda = e.id
       where e.unida_a is null)
   ) into datos;
   huella := md5(datos::text);
@@ -58,13 +90,13 @@ declare
   conocidos timestamptz := coalesce(nullif(current_setting('sicam.precios_al', true), '')::timestamptz, 'infinity');
 begin
   insert into public.precios_producto (producto_id, unitario, creado_en, folio_id)
-    select r.producto_id, new.unitario, hora, r.folio_id
-    from public.version_partidas r
+    select q.id, new.unitario, hora, r.folio_id
+    from public.version_partidas r cross join lateral public.vigente('productos', r.producto_id) q (id)
     where r.version_id = new.version_id and r.partida_id = new.partida_id and new.unitario > 0
       and new.unitario is distinct from (select unitario from public.precios_producto
-        where producto_id = r.producto_id and creado_en <= hora order by creado_en desc limit 1)
+        where producto_id = q.id and creado_en <= hora order by creado_en desc limit 1)
       and new.unitario is distinct from (select unitario from public.precios_producto
-        where producto_id = r.producto_id and creado_en <= conocidos order by creado_en desc limit 1)
+        where producto_id = q.id and creado_en <= conocidos order by creado_en desc limit 1)
       and not exists (select from public.partida_precios o
         where o.partida_id = new.partida_id and o.version_id <> new.version_id and o.unitario = new.unitario);
   return null;
@@ -93,16 +125,16 @@ declare
   correo_nuevo text := nullif(btrim(datos #>> '{contacto,correo}'), '');
   telefono_nuevo text := nullif(btrim(datos #>> '{contacto,telefono}'), '');
 begin
-  empresa := datos #>> '{empresa,id}';
-  obra := datos #>> '{obra,id}';
-  contacto := datos #>> '{contacto,id}';
+  empresa := public.vigente('empresas', (datos #>> '{empresa,id}')::uuid);
+  obra := public.vigente('obras', (datos #>> '{obra,id}')::uuid);
+  contacto := public.vigente('contactos', (datos #>> '{contacto,id}')::uuid);
   if empresa is null and nombre_empresa is null then raise exception 'Falta la empresa'; end if;
   if contacto is null and nombre_contacto is null then raise exception 'Falta el contacto'; end if;
   if telefono_nuevo is null then raise exception 'Falta el teléfono'; end if;
 
   -- Primero el nombre idéntico: PEÑA y PENA pueden ser dos.
   if empresa is null then
-    select public.empresa_vigente(id) into empresa from public.empresas
+    select public.vigente('empresas', id) into empresa from public.empresas
       where public.nombre_simple(nombre) = public.nombre_simple(nombre_empresa)
       order by upper(btrim(nombre)) <> nombre_empresa, unida_a is not null limit 1;
   end if;
@@ -112,9 +144,20 @@ begin
   update public.empresas set iva_usual = (datos ->> 'con_iva')::boolean
     where id = empresa and not public.de_la_copia('empresas', empresa, 'iva_usual', datos ->> 'con_iva');
 
+  -- Si los separaron mientras se cotizaba, la obra y el contacto ya son de otra empresa: se buscan por nombre.
+  if nombre_obra is not null and not exists (select from public.obras
+    where id = obra and empresa_id = any (array(select public.unidos('empresas', empresa)))) then
+    obra := null;
+  end if;
+  if nombre_contacto is not null and not exists (select from public.contactos
+    where id = contacto and empresa_id = any (array(select public.unidos('empresas', empresa)))) then
+    contacto := null;
+  end if;
+
   if obra is null and nombre_obra is not null then
-    select id into obra from public.obras
-      where empresa_id = empresa and public.nombre_simple(nombre) = public.nombre_simple(nombre_obra)
+    select public.vigente('obras', id) into obra from public.obras
+      where empresa_id = any (array(select public.unidos('empresas', empresa)))
+        and public.nombre_simple(nombre) = public.nombre_simple(nombre_obra)
       order by upper(btrim(nombre)) <> nombre_obra, unida_a is not null limit 1;
     if obra is null then
       insert into public.obras (empresa_id, nombre) values (empresa, nombre_obra) returning id into obra;
@@ -122,8 +165,9 @@ begin
   end if;
 
   if contacto is null then
-    select id into contacto from public.contactos
-      where empresa_id = empresa and public.nombre_simple(nombre) = public.nombre_simple(nombre_contacto)
+    select public.vigente('contactos', id) into contacto from public.contactos
+      where empresa_id = any (array(select public.unidos('empresas', empresa)))
+        and public.nombre_simple(nombre) = public.nombre_simple(nombre_contacto)
       order by upper(btrim(nombre)) <> nombre_contacto, unida_a is not null limit 1;
   end if;
   if contacto is null then

@@ -34,34 +34,7 @@ Future<Cliente> _traerCliente(String empresaId) async {
         params: {'cual': empresaId},
       )
       .timeout(const Duration(seconds: 10));
-  final ultima = fila['ultima'] as Map?;
-  final obras = [
-    for (final Map o in fila['obras'] as List)
-      (
-        id: o['id'] as String,
-        nombre: o['nombre'] as String,
-        contactos: {...(o['contactos'] as List).cast<String>()},
-      ),
-  ];
-  final contactos = [
-    for (final Map c in fila['contactos'] as List)
-      (
-        id: c['id'] as String,
-        nombre: c['nombre'] as String,
-        correo: c['correo'] as String?,
-        telefono: c['telefono'] as String?,
-      ),
-  ];
-  return (
-    ivaUsual: fila['iva_usual'] as bool?,
-    obras: obras,
-    contactos: contactos,
-    ultimaObra: obras.where((o) => o.id == ultima?['obra']).firstOrNull?.nombre,
-    ultimoContacto: contactos
-        .where((c) => c.id == ultima?['contacto'])
-        .firstOrNull
-        ?.nombre,
-  );
+  return clienteDe(fila);
 }
 
 /// Marca la captura de un folio ya guardado.

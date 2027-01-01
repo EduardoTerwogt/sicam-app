@@ -15,6 +15,7 @@ Map<String, dynamic> _producto(String nombre, [int veces = 0]) => {
   'nombre': nombre,
   'unitario': 10,
   'veces': veces,
+  'otros': <Map<String, dynamic>>[],
 };
 
 final _catalogo = CatalogoLocal({
@@ -31,6 +32,9 @@ final _catalogo = CatalogoLocal({
     {
       'id': 'e1',
       'nombre': 'PEÑA SA',
+      'otros': [
+        {'id': 'e0', 'nombre': 'PENIA Y SOCIOS'},
+      ],
       'iva_usual': false,
       'usada_en': '2026-12-01',
       'ultima': {'obra': 'o1', 'contacto': 'c1'},
@@ -48,6 +52,7 @@ final _catalogo = CatalogoLocal({
     {
       'id': 'e2',
       'nombre': 'SIN USAR',
+      'otros': <Map<String, dynamic>>[],
       'iva_usual': null,
       'usada_en': null,
       'ultima': {'obra': null, 'contacto': null},
@@ -94,6 +99,8 @@ void main() {
     expect((pena['obra'], pena['contacto']), ('BODEGA', 'ANA'));
     expect(sinUsar['obra'], isNull);
     expect(_nombres('pena', .empresas), ['PEÑA SA']);
+    expect(_nombres('penia socios', .empresas), ['PEÑA SA']);
+    expect(_catalogo.cliente('e0')!.ultimaObra, 'BODEGA');
     final cliente = _catalogo.cliente('e1')!;
     expect(cliente.ivaUsual, isFalse);
     expect((cliente.ultimaObra, cliente.ultimoContacto), ('BODEGA', 'ANA'));

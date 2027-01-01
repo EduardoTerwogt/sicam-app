@@ -33,11 +33,14 @@ class CatalogoLocal {
 
   static List<_Fila> _preparar(List filas) => [
     for (final Map<String, dynamic> f in filas)
-      (
-        datos: f,
-        palabras: palabras(f['nombre'] as String),
-        simple: nombreSimple(f['nombre'] as String),
-      ),
+      // También con el nombre de los que se unieron a él.
+      for (final Map uno in [f, ...f['otros'] as List])
+        (
+          id: uno['id'] as String,
+          datos: f,
+          palabras: palabras(uno['nombre'] as String),
+          simple: nombreSimple(uno['nombre'] as String),
+        ),
   ];
 
   /// Como lo que regresa la base: los 20 más parecidos.
@@ -72,15 +75,16 @@ class CatalogoLocal {
               .firstOrNull?['nombre']
           as String?;
 
-  /// Nulo si no está.
+  /// Nulo si no está. De una ya unida a otra, la que quedó.
   Cliente? cliente(String empresaId) =>
-      switch (_empresas.where((e) => e.datos['id'] == empresaId).firstOrNull) {
+      switch (_empresas.where((e) => e.id == empresaId).firstOrNull) {
         final fila? => clienteDe(fila.datos),
         null => null,
       };
 }
 
 typedef _Fila = ({
+  String id,
   Map<String, dynamic> datos,
   List<String> palabras,
   String simple,
@@ -233,8 +237,12 @@ List<Map<String, dynamic>> _parecidos(
     final otro = antes(a.fila.datos, b.fila.datos);
     return otro != 0 ? otro : a.fila.simple.compareTo(b.fila.simple);
   });
+  // De los unidos queda el más parecido.
+  final vistos = <Object?>{};
   return [
-    for (final h in hallados.take(20)) {...h.fila.datos, 'igual': h.igual},
+    for (final h
+        in hallados.where((h) => vistos.add(h.fila.datos['id'])).take(20))
+      {...h.fila.datos, 'igual': h.igual},
   ];
 }
 
