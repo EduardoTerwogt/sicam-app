@@ -98,6 +98,35 @@ Future<void> _abrirProductos(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'CIE-2: el final lleva la fecha de la primera versión, y una anterior su número',
+    (tester) async {
+      final datos = _folio();
+      final [primera as Map<String, dynamic>] = datos['versiones'] as List;
+      datos['versiones'] = [
+        {...primera, 'numero': 2, 'fecha': '02-ene-2027'},
+        {...primera, 'vigente': false},
+      ];
+      tester.view
+        ..physicalSize = const Size(1280, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: estiloDeEscritorio,
+          home: Scaffold(body: Detalle(datos)),
+        ),
+      );
+      for (final nombre in const [
+        'SIC900, DEMO - cotización.pdf',
+        'SIC900, DEMO - cotización versión 1.pdf',
+        'SIC900 - DEMO - 28, Diciembre - (FINAL FIRMADO).pdf',
+      ]) {
+        expect(find.byTooltip(nombre), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('VEN-1: cada archivo aparece una vez, con lo que lo distingue', (
     tester,
   ) async {

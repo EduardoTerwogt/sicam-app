@@ -16,10 +16,16 @@ String nombreDeCotizacion(
   String empresa,
   String? obra, {
   int? anterior,
-}) => _archivo(
-  '${[folio, empresa.trim(), if (obra != null && obra.trim().isNotEmpty) obra.trim()].join(', ')}'
-  ' - cotización${anterior == null ? '' : ' versión $anterior'}',
-);
+}) {
+  final datos = [
+    folio,
+    empresa.trim(),
+    obra?.trim() ?? '',
+  ].where((d) => d.isNotEmpty).join(', ');
+  return _archivo(
+    '$datos - cotización${anterior == null ? '' : ' versión $anterior'}',
+  );
+}
 
 const _meses = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', //

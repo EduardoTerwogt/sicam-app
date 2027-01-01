@@ -22,7 +22,7 @@ void main() {
     await verHoja(tester, archivo);
     expect(
       tester.widget<ArchivoPdf>(find.byType(ArchivoPdf)).nombre,
-      matches('^$folio, GRUPO DEMO(, .+)? - cotización\\.pdf\$'),
+      matches('^$folio, GRUPO DEMO, BODEGA 1 - cotización\\.pdf\$'),
     );
     expect(find.byTooltip('Descargar'), findsOneWidget);
 
