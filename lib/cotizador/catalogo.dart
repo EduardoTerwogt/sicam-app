@@ -63,8 +63,12 @@ class _CatalogoState extends State<Catalogo> {
     _formulario = null;
   });
 
-  void _corregir(Formulario? formulario) =>
+  void _corregir(Formulario? formulario) {
+    // Tocar otra vez el mismo no borra lo escrito.
+    if (formulario?.de != _formulario?.de) {
       setState(() => _formulario = formulario);
+    }
+  }
 
   @override
   void dispose() {
@@ -239,11 +243,9 @@ class DetalleDeCatalogo extends StatelessWidget {
   void _abrir(BuildContext context, Formulario formulario) {
     // El aviso de lo anterior taparía "Guardar".
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
-    if (enEscritorio(context)) {
-      return context.findAncestorStateOfType<_CatalogoState>()!._corregir(
-        formulario,
-      );
-    }
+    // Sin él, este detalle se abrió en otra pantalla: ventana angosta o celular.
+    final catalogo = context.findAncestorStateOfType<_CatalogoState>();
+    if (catalogo != null) return catalogo._corregir(formulario);
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -271,6 +273,23 @@ class DetalleDeCatalogo extends StatelessWidget {
       onPressed: () => _abrir(context, editar),
       child: const Text('Editar'),
     );
+    final catalogo = context.findAncestorStateOfType<_CatalogoState>();
+    final abierto = catalogo?._formulario;
+    final formulario = abierto == null
+        ? null
+        : KeyedSubtree(
+            // Al cambiar el ancho de la ventana, lo escrito sigue ahí.
+            key: GlobalObjectKey(abierto.campos),
+            child: abierto.campos(() {
+              // Si ya se abrió otro, no lo cierra.
+              if (catalogo!.mounted && catalogo._formulario?.de == abierto.de) {
+                catalogo._corregir(null);
+              }
+            }),
+          );
+    if (!enEscritorio(context) && formulario != null) {
+      return ListaDeDetalle([formulario]);
+    }
     if (!enEscritorio(context)) {
       return ListaDeDetalle([
         FichaCompacta(titulo: titulo, datos: datos),
@@ -292,8 +311,6 @@ class DetalleDeCatalogo extends StatelessWidget {
         boton,
       ]);
     }
-    final catalogo = context.findAncestorStateOfType<_CatalogoState>();
-    final abierto = catalogo?._formulario;
     final corregibles = [
       for (final tabla in tablas)
         for (final r in tabla.renglones) ?r.corregir,
@@ -335,18 +352,7 @@ class DetalleDeCatalogo extends StatelessWidget {
               if (abierto != null)
                 SizedBox(
                   width: 250,
-                  child: SingleChildScrollView(
-                    child: KeyedSubtree(
-                      key: ValueKey(abierto.de),
-                      child: abierto.campos(() {
-                        // Si ya se abrió otro, no lo cierra.
-                        if (catalogo!.mounted &&
-                            catalogo._formulario?.de == abierto.de) {
-                          catalogo._corregir(null);
-                        }
-                      }),
-                    ),
-                  ),
+                  child: SingleChildScrollView(child: formulario),
                 ),
             ],
           ),

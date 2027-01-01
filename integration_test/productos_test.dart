@@ -102,6 +102,13 @@ void main() {
     await teclear(tester, LogicalKeyboardKey.arrowDown);
     await _escribir(tester, '100');
     expect(find.text(r'$16.00'), findsOneWidget); // La utilidad, al escribir.
+    // Al angostar la ventana y volver a ensancharla, lo escrito sigue ahí.
+    await tester.binding.setSurfaceSize(const Size(900, 800));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$16.00'), findsOneWidget);
+    await tester.binding.setSurfaceSize(escritorio);
+    await tester.pumpAndSettle();
+    expect(find.text(r'$16.00'), findsOneWidget);
     await tester.enterText(campo('Fecha de compra'), '31-feb-2026');
     await tocar(tester, find.text('Guardar'));
     expect(find.text('Así: 28-dic-2026'), findsOneWidget);

@@ -158,7 +158,7 @@ begin
       or precio_actual is distinct from (antes ->> 'unitario')::numeric then
     raise exception 'Otra persona ya cambió este producto';
   end if;
-  if exists (select from public.productos where id <> cual
+  if nombre_nuevo <> nombre_actual and exists (select from public.productos where id <> cual
       and public.nombre_simple(descripcion) = public.nombre_simple(nombre_nuevo)) then
     raise exception 'Ya existe ese producto. Usa “Unir repetido”';
   end if;

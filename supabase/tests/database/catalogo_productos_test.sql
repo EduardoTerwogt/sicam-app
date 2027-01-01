@@ -77,6 +77,13 @@ select throws_ok(format('select pg_temp.editar(pg_temp.producto(%L, 210), %L)', 
     (pg_temp.producto('pala  cuadráda', 210), 'Ya existe ese producto. Usa “Unir repetido”')) x (datos, mensaje);
 select throws_ok($$select pg_temp.editar(pg_temp.producto('CEMENTO GRIS 50 KG', 200), pg_temp.producto('CEMENTO', 220))$$,
   'P0001', 'Otra persona ya cambió este producto', 'VEN-5: no pisa lo que otra persona cambió');
+set local role postgres;
+insert into productos (descripcion) values ('CEMÉNTO GRIS 50 KG');
+select pg_temp.ser('vendedor');
+select lives_ok($$select pg_temp.editar(pg_temp.producto('CEMENTO GRIS 50 KG', 210), pg_temp.producto('CEMENTO GRIS 50 KG', 211))$$,
+  'VEN-5: con otro casi igual, el precio sí se corrige');
+select lives_ok($$select pg_temp.editar(pg_temp.producto('CEMENTO GRIS 50 KG', 211), pg_temp.producto('CEMENTO GRIS 50 KG', 210))$$,
+  'VEN-5: y se regresa');
 create temp table antes as select numero from cambios_de_venta;
 select lives_ok($$select pg_temp.editar(pg_temp.producto('CEMENTO GRIS 50 KG', 210), pg_temp.producto(' cemento gris  50 kilos', 220))$$,
   'VEN-5: edita nombre y precio');
@@ -85,12 +92,12 @@ select lives_ok($$select pg_temp.editar(pg_temp.producto('CEMENTO GRIS 50 KG', 2
 select is(consultar_folio('SIC801') #>> '{versiones,0,partidas,0,nombre}', 'CEMENTO GRIS 50 KILOS', 'VEN-5: el nombre se ve en los folios');
 select is(consultar_folio('SIC801') #>> '{versiones,0,partidas,0,unitario}', '200', 'VEN-5: el precio de los folios no cambia');
 select is(pg_temp.cemento() #> '{precios,0}' ->> 'quien', 'VENDEDOR DEMO', 'VEN-5: dice quién lo cambió');
-select is(jsonb_array_length(pg_temp.cemento() -> 'precios'), 4, 'VEN-5: y conserva los anteriores');
+select is(jsonb_array_length(pg_temp.cemento() -> 'precios'), 6, 'VEN-5: y conserva los anteriores');
 select is((select antes ->> 'descripcion' from cambios where tabla = 'productos'), 'CEMENTO GRIS 50 KG', 'VEN-5: el nombre anterior queda en el historial');
 select ok((select numero from cambios_de_venta) > (select numero from antes), 'VEN-5: los demás equipos se enteran');
 select lives_ok($$select pg_temp.editar(pg_temp.producto('CEMENTO GRIS 50 KILOS', 220), pg_temp.producto('CEMENTO GRIS 50 KILOS', null))$$,
   'VEN-5: se puede dejar sin precio');
-select is((select unitario from buscar_productos('cemento gris')), null, 'VEN-5: y al cotizar sale vacío');
+select is((select unitario from buscar_productos('cemento gris') where nombre = 'CEMENTO GRIS 50 KILOS'), null, 'VEN-5: y al cotizar sale vacío');
 
 -- Costos.
 select results_eq($$select c ->> 'folio', c ->> 'unitario', c ->> 'proveedor', c ->> 'cantidad', c ->> 'precio'

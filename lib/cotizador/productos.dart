@@ -351,8 +351,8 @@ class _CorregirState extends State<_Corregir> with Escrito<_Compra, _Corregir> {
   late final _costo = widget.costo;
   bool _revisado = false;
 
-  /// Una por intento de cambio: reintentar sin conexión no lo duplica.
-  late final _clave = nuevaClave();
+  /// Una por cada cambio que se intenta: reintentar sin conexión no lo duplica.
+  final Map<DatosDeCosto, String> _claves = {};
 
   @override
   _Compra get inicial => (
@@ -387,9 +387,9 @@ class _CorregirState extends State<_Corregir> with Escrito<_Compra, _Corregir> {
       return null;
     }
     // Cada cambio agrega otro costo: el que sigue corrige a ese.
-    var vigente = _clave;
+    var vigente = _claves.putIfAbsent(queda, nuevaClave);
     final claves = <String, String>{}; // Reintentar sin conexión no lo duplica.
-    await corregirCosto(_clave, _costo.id, queda);
+    await corregirCosto(vigente, _costo.id, queda);
     return (
       aviso: 'Costo corregido',
       paso: pasoDeCambio('Costo de ${widget.producto}', previo, queda, (
