@@ -72,7 +72,9 @@ probar() { # <botón>
   esperar 120 pulsar "$1" || falla "No avisó de la versión nueva"
   if [[ $1 == 'Al cerrar' ]]; then
     sleep 3; [[ $(version "$app") == 1 ]] || falla 'Instaló antes de cerrar'
-    osascript -e 'quit app "sicam"'
+    # Flutter responde "cancelado" al sistema, le pregunta a la app y entonces se cierra.
+    osascript -e 'quit app "sicam"' 2>/dev/null || true
+    esperar 20 cerrada || falla 'No se cerró'
   fi
   esperar 90 es_nueva || falla 'No se instaló la versión nueva'
   [[ $(cat "$datos/Documents/prueba.txt") == guardado ]] || falla 'Se perdió lo guardado'

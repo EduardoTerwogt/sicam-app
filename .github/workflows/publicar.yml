@@ -27,13 +27,17 @@ jobs:
       NUMERO: ${{ github.run_number }}
       SPARKLE: 2.11.2 # La misma que en macos/Runner.xcodeproj.
       SPARKLE_SHA: 5bf1bedbee125ed4de7fa2499969976ba5bd8e2a5bd0c2e3a6ad8757178ac528
-      URL: ${{ vars.API_URL }}
-      CLAVE: ${{ vars.PUBLISHABLE_KEY }}
     steps:
-      # Una clave secreta quedaría dentro de la app.
-      - name: Aceptar solo la clave publicable
+      # El secreto trae tres líneas: API_URL, PUBLISHABLE_KEY y SPARKLE_CLAVE. Al compilar solo
+      # llegan las dos primeras. Una clave secreta de la base quedaría dentro de la app.
+      - name: Leer la base
         if: github.event_name == 'push'
-        run: '[[ $URL == https://* && $CLAVE == sb_publishable_* ]]'
+        env:
+          PUBLICAR: ${{ secrets.PUBLICAR }}
+        run: |
+          base=$(grep -E '^(API_URL=https://|PUBLISHABLE_KEY=sb_publishable_)' <<< "$PUBLICAR")
+          [[ $(wc -l <<< "$base") -eq 2 ]]
+          echo "$base" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
@@ -44,7 +48,7 @@ jobs:
         run: |
           n=$((NUMERO + 1)); echo "N=$n" >> "$GITHUB_ENV"
           /usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://github.com/$GITHUB_REPOSITORY/releases/latest/download/appcast.xml" macos/Runner/Info.plist
-          flutter build macos --release --build-name="0.1.$n" --build-number="$n" --dart-define=API_URL="$URL" --dart-define=PUBLISHABLE_KEY="$CLAVE"
+          flutter build macos --release --build-name="0.1.$n" --build-number="$n" --dart-define=API_URL="${API_URL:-}" --dart-define=PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-}"
           codesign --verify --deep --strict --verbose=2 build/macos/Build/Products/Release/sicam.app
       - name: Traer los programas de Sparkle
         run: |
@@ -56,9 +60,10 @@ jobs:
       - name: Publicar
         if: github.event_name == 'push'
         env:
-          FIRMA: ${{ secrets.SPARKLE_CLAVE }}
+          PUBLICAR: ${{ secrets.PUBLICAR }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          FIRMA=$(sed -n 's/^SPARKLE_CLAVE=//p' <<< "$PUBLICAR")
           ditto -c -k --keepParent build/macos/Build/Products/Release/sicam.app sicam-mac.zip
           firma=$(printf %s "$FIRMA" | sparkle/bin/sign_update --ed-key-file - sicam-mac.zip)
           # Con otra clave, las apps instaladas la rechazarían.
