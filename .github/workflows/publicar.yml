@@ -16,27 +16,22 @@ permissions:
 concurrency:
   group: publicar-${{ github.ref }}
 
+# El secreto PUBLICAR trae tres líneas: API_URL, PUBLISHABLE_KEY y SPARKLE_CLAVE.
 jobs:
   mac:
     name: Mac
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: macos-latest
     timeout-minutes: 45
-    permissions:
-      contents: write # Para dejarla en Releases.
-    env:
-      NUMERO: ${{ github.run_number }}
-      SPARKLE: 2.11.2 # La misma que en macos/Runner.xcodeproj.
-      SPARKLE_SHA: 5bf1bedbee125ed4de7fa2499969976ba5bd8e2a5bd0c2e3a6ad8757178ac528
     steps:
-      # El secreto trae tres líneas: API_URL, PUBLISHABLE_KEY y SPARKLE_CLAVE. Al compilar solo
-      # llegan las dos primeras. Una clave secreta de la base quedaría dentro de la app.
+      # Solo las dos primeras. Una clave secreta de la base quedaría dentro de la app.
       - name: Leer la base
         if: github.event_name == 'push'
         env:
           PUBLICAR: ${{ secrets.PUBLICAR }}
         run: |
-          base=$(grep -E '^(API_URL=https://|PUBLISHABLE_KEY=sb_publishable_)' <<< "$PUBLICAR")
-          [[ $(wc -l <<< "$base") -eq 2 ]]
+          base=$(grep -E '^(API_URL=https://|PUBLISHABLE_KEY=sb_publishable_)' <<< "$PUBLICAR" || true)
+          [[ $(cut -d= -f1 <<< "$base" | sort | xargs) == 'API_URL PUBLISHABLE_KEY' ]] || { echo '::error::Faltan datos en PUBLICAR'; exit 1; }
           echo "$base" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
@@ -46,28 +41,46 @@ jobs:
       # El número empieza en 2: la 1 es la última que se instaló a mano.
       - name: Compilar
         run: |
-          n=$((NUMERO + 1)); echo "N=$n" >> "$GITHUB_ENV"
+          n=$((GITHUB_RUN_NUMBER + 1))
           /usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://github.com/$GITHUB_REPOSITORY/releases/latest/download/appcast.xml" macos/Runner/Info.plist
           flutter build macos --release --build-name="0.1.$n" --build-number="$n" --dart-define=API_URL="${API_URL:-}" --dart-define=PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-}"
           codesign --verify --deep --strict --verbose=2 build/macos/Build/Products/Release/sicam.app
-      - name: Traer los programas de Sparkle
-        run: |
-          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE/Sparkle-$SPARKLE.tar.xz" -o sparkle.tar.xz
-          echo "$SPARKLE_SHA  sparkle.tar.xz" | shasum -a 256 -c
-          mkdir sparkle && tar xf sparkle.tar.xz -C sparkle
       - name: Probar que la versión anterior pasa a esta
-        run: .github/scripts/probar-actualizacion.sh build/macos/Build/Products/Release/sicam.app sparkle/bin
-      - name: Publicar
-        if: github.event_name == 'push'
+        run: .github/scripts/probar-actualizacion.sh build/macos/Build/Products/Release/sicam.app
+      - run: ditto -c -k --keepParent build/macos/Build/Products/Release/sicam.app sicam-mac.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sicam-mac
+          path: sicam-mac.zip
+          retention-days: 7
+
+  # Aparte, para que la clave que firma y el permiso de publicar no estén donde se compila.
+  publicar:
+    name: Publicar
+    if: github.event_name == 'push'
+    needs: mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Para dejarla en Releases.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sicam-mac
+      - name: Firmar y publicar
         env:
           PUBLICAR: ${{ secrets.PUBLICAR }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          FIRMA=$(sed -n 's/^SPARKLE_CLAVE=//p' <<< "$PUBLICAR")
-          ditto -c -k --keepParent build/macos/Build/Products/Release/sicam.app sicam-mac.zip
-          firma=$(printf %s "$FIRMA" | sparkle/bin/sign_update --ed-key-file - sicam-mac.zip)
+          falla() { echo "::error::$1"; exit 1; }
+          n=$((GITHUB_RUN_NUMBER + 1))
+          # Repetir una corrida vieja no debe regresar a nadie a una versión anterior.
+          ultima=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[].tagName | select(startswith("v0.1.")) | ltrimstr("v0.1.") | tonumber] | max // 0')
+          ((n > ultima)) || falla "Ya se publicó la $ultima"
+          clave=$(sed -n 's/^SPARKLE_CLAVE=//p' <<< "$PUBLICAR")
+          publica=$(.github/scripts/firmar.sh publica <<< "$clave")
           # Con otra clave, las apps instaladas la rechazarían.
-          publica=$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' macos/Runner/Info.plist)
-          [[ $publica == "$(printf %s "$FIRMA" | .github/scripts/clave-publica.swift)" ]]
-          .github/scripts/appcast.sh "$N" "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.$N/sicam-mac.zip" "$firma" > appcast.xml
-          gh release create "v0.1.$N" sicam-mac.zip appcast.xml --target "$GITHUB_SHA" --latest --title "SICAM 0.1.$N" --notes 'Versión de prueba, con datos inventados. Las apps instaladas la reciben solas.'
+          grep -qF "<string>$publica</string>" macos/Runner/Info.plist || falla 'La clave no es la de la app'
+          .github/scripts/firmar.sh appcast sicam-mac.zip "$n" "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.$n/sicam-mac.zip" <<< "$clave" > appcast.xml
+          gh release create "v0.1.$n" sicam-mac.zip appcast.xml --target "$GITHUB_SHA" --latest --title "SICAM 0.1.$n" --notes 'Versión de prueba, con datos inventados. Las apps instaladas la reciben solas.'

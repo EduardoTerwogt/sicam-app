@@ -1,28 +1,19 @@
 #!/usr/bin/env bash
 # Comprueba en una Mac que la versión anterior pasa sola a la nueva.
-#   probar-actualizacion.sh <app nueva> <carpeta de programas de Sparkle>
+#   probar-actualizacion.sh <app nueva>
 # La "anterior" es la misma app con número 1, una clave de un solo uso y un servidor local.
 set -euo pipefail
-nueva=$1 sparkle=$2
+nueva=$1
+firmar=$(dirname "$0")/firmar.sh
 app=/Applications/sicam.app
 datos=~/Library/Containers/mx.sicam.app/Data
 t=$(mktemp -d)
 trap 'kill %1 2>/dev/null || true' EXIT
 
 version() { /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$1/Contents/Info.plist"; }
-clave() { # <archivo>: guarda la privada e imprime la pública
-  swift - "$1" <<'S'
-import CryptoKit
-import Foundation
-let k = Curve25519.Signing.PrivateKey()
-try k.rawRepresentation.base64EncodedString()
-  .write(toFile: CommandLine.arguments[1], atomically: true, encoding: .utf8)
-print(k.publicKey.rawRepresentation.base64EncodedString())
-S
-}
 publicar() { # <clave privada>
-  "$(dirname "$0")/appcast.sh" "$(version "$nueva")" http://localhost:8123/app.zip \
-    "$("$sparkle/sign_update" --ed-key-file "$1" "$t/web/app.zip")" > "$t/web/appcast.xml"
+  "$firmar" appcast "$t/web/app.zip" "$(version "$nueva")" http://localhost:8123/app.zip \
+    < "$1" > "$t/web/appcast.xml"
 }
 instalar_anterior() {
   rm -rf "$app" && ditto "$nueva" "$app"
@@ -54,14 +45,14 @@ falla() {
 mkdir "$t/web"
 ditto -c -k --keepParent "$nueva" "$t/web/app.zip"
 python3 -m http.server 8123 --bind localhost --directory "$t/web" > "$t/web.log" 2>&1 &
-publica=$(clave "$t/buena")
-clave "$t/ajena" >/dev/null
+head -c 32 /dev/urandom | base64 > "$t/buena"
+head -c 32 /dev/urandom | base64 > "$t/ajena"
+publica=$("$firmar" publica < "$t/buena")
 
-echo 'Con una firma ajena, no se instala'
+echo 'Con una firma ajena, no se instala y la app lo dice'
 publicar "$t/ajena"
 instalar_anterior
-esperar 90 grep -q 'GET /app.zip' "$t/web.log" || falla 'No descargó la versión nueva'
-! esperar 30 pulsar 'Actualizar ahora' || falla 'Ofreció una versión con firma ajena'
+esperar 90 pulsar Entendido || falla 'No avisó de la versión con firma ajena'
 pkill -x sicam; esperar 20 cerrada; sleep 5
 [[ $(version "$app") == 1 ]] || falla 'Instaló una versión con firma ajena'
 
