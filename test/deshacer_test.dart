@@ -28,6 +28,17 @@ void main() {
     valor = nuevo;
   }
 
+  test('COT-8: un aviso deshace lo suyo, aunque ya no sea lo último', () async {
+    final suyo = Paso(nombre: 'Versión', () => Paso(() => throw ''));
+    cambios.anotar(suyo);
+    escribir('a');
+    expect(await cambios.deshacer(este: suyo), 'Cambio deshecho · Versión');
+    expect(valor, 'a');
+    expect(await cambios.deshacer(este: suyo), 'Ya no se puede deshacer');
+    await cambios.deshacer();
+    expect(valor, '');
+  });
+
   test(
     'COT-2: deshace y rehace en orden, y un cambio nuevo quita lo rehecho',
     () async {

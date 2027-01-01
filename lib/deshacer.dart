@@ -81,8 +81,9 @@ class Cambios {
   }
 
   /// Uno a la vez: si se pide mientras hace otro, espera su turno. Contesta lo que hay que avisar.
-  /// Con la tecla sostenida no pasa a lo ya guardado: contesta nulo.
+  /// Con la tecla sostenida no pasa a lo ya guardado: contesta nulo. [este], aunque no sea el último.
   Future<String?> deshacer({
+    Paso? este,
     bool rehacer = false,
     bool sostenida = false,
   }) async {
@@ -90,17 +91,18 @@ class Cambios {
       await _enCurso;
     }
     try {
-      return await (_enCurso = _hacer(rehacer, sostenida));
+      return await (_enCurso = _hacer(rehacer, sostenida, este));
     } finally {
       _enCurso = null;
     }
   }
 
-  Future<String?> _hacer(bool rehacer, bool sostenida) async {
+  Future<String?> _hacer(bool rehacer, bool sostenida, Paso? este) async {
     final (de, a) = rehacer ? (_futuro, _pasado) : (_pasado, _futuro);
     if (sostenida && de.lastOrNull?.dueno == null) return null;
     if (de.isEmpty) return rehacer ? 'Nada por rehacer' : 'Nada por deshacer';
-    final paso = de.last;
+    if (este != null && !de.contains(este)) return 'Ya no se puede deshacer';
+    final paso = este ?? de.last;
     final anotados = _anotados;
     _campo = null;
     try {

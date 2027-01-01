@@ -207,17 +207,7 @@ class _TecladoState extends State<Teclado> {
       rehacer: rehacer,
       sostenida: sostenida,
     );
-    if (aviso == null) return;
-    avisos
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(aviso),
-          behavior: SnackBarBehavior.floating,
-          width: 420,
-          persist: false,
-        ),
-      );
+    if (aviso != null) avisar(avisos, aviso);
   }
 
   /// Nulo si no se está en una columna; falso si ya no hay más renglones.
@@ -243,4 +233,37 @@ class _TecladoState extends State<Teclado> {
     focos[otro].requestFocus();
     return true;
   }
+}
+
+/// Un aviso abajo, en cualquier pantalla.
+void avisar(
+  ScaffoldMessengerState avisos,
+  String texto, [
+  SnackBarAction? accion,
+]) => avisos
+  ..clearSnackBars()
+  ..showSnackBar(
+    SnackBar(
+      content: Text(texto),
+      behavior: SnackBarBehavior.floating,
+      width: MediaQuery.sizeOf(avisos.context).width >= 600 ? 420 : null,
+      persist: false,
+      action: accion,
+    ),
+  );
+
+/// Dice qué se guardó y ofrece "Deshacer", igual que Cmd+Z o Ctrl+Z.
+void avisarConDeshacer(ScaffoldMessengerState avisos, String texto, Paso paso) {
+  cambios.anotar(paso);
+  avisar(
+    avisos,
+    texto,
+    SnackBarAction(
+      label: 'Deshacer',
+      onPressed: () async {
+        final aviso = await cambios.deshacer(este: paso);
+        if (avisos.mounted) avisar(avisos, aviso!);
+      },
+    ),
+  );
 }
