@@ -38,3 +38,31 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+# La actualización sola, únicamente en lo que compila "Publicar", que pone SICAM_FEED. La
+# clave pública es la de Mac; la prueba pone la suya en SICAM_CLAVE.
+if(NOT "$ENV{SICAM_FEED}" STREQUAL "")
+  include(FetchContent)
+  FetchContent_Declare(winsparkle
+    URL https://github.com/vslavik/winsparkle/releases/download/v0.9.4/WinSparkle-0.9.4.zip
+    URL_HASH SHA256=6037df37fc263bd1650a1c4949681a9d40ffe991d01f35892a406cb5d103c976
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+  FetchContent_MakeAvailable(winsparkle)
+  set(WINSPARKLE "${winsparkle_SOURCE_DIR}/WinSparkle-0.9.4")
+  set(CLAVE "$ENV{SICAM_CLAVE}")
+  if(CLAVE STREQUAL "")
+    file(READ "${CMAKE_SOURCE_DIR}/../macos/Runner/Info.plist" INFO)
+    string(REGEX MATCH "SUPublicEDKey</key>[ \t\r\n]*<string>([^<]+)" _ "${INFO}")
+    set(CLAVE "${CMAKE_MATCH_1}")
+  endif()
+  if(CLAVE STREQUAL "")
+    message(FATAL_ERROR "Falta la clave pública: aceptaría versiones sin firma")
+  endif()
+  target_compile_definitions(${BINARY_NAME} PRIVATE
+    "SICAM_FEED=\"$ENV{SICAM_FEED}\"" "SICAM_CLAVE=\"${CLAVE}\"")
+  target_include_directories(${BINARY_NAME} PRIVATE "${WINSPARKLE}/include")
+  target_link_libraries(${BINARY_NAME} PRIVATE
+    "${WINSPARKLE}/x64/Release/WinSparkle.lib")
+  add_custom_command(TARGET ${BINARY_NAME} POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${WINSPARKLE}/x64/Release/WinSparkle.dll" "$<TARGET_FILE_DIR:${BINARY_NAME}>")
+endif()

@@ -94,7 +94,7 @@ void main() {
         await irA(tester, 'Folios');
         await esperar(tester, find.textContaining(folio));
         await tocar(tester, find.textContaining(folio));
-        await esperar(tester, find.text('Archivos'));
+        await esperar(tester, find.text('2 productos'));
       }
 
       // El operador entrega el cemento y, ya sin señal, 3 de 10 palas.
@@ -113,6 +113,7 @@ void main() {
 
       // El vendedor cancela lo que falta y se crea el final.
       await verFolio(folio);
+      await bajarA(tester, find.text('Cancelar'));
       await tocar(tester, find.text('Cancelar'));
       await esperar(tester, find.text('Marcar todo'));
       await tocar(tester, find.text('Marcar todo'));

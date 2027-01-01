@@ -16,6 +16,8 @@ publicar() { # <clave privada>
     < "$1" > "$t/web/appcast.xml"
 }
 instalar_anterior() {
+  # La actualización de antes sigue terminando después de abrir la app, y cerraría esta.
+  esperar 60 sin_actualizador || falla 'La actualización de antes no terminó'
   rm -rf "$app" && ditto "$nueva" "$app"
   codesign -d --entitlements "$t/permisos.plist" --xml "$app"
   local p="$app/Contents/Info.plist"
@@ -34,6 +36,7 @@ esperar() { # <segundos> <orden...>
   local fin=$((SECONDS + $1)); shift
   until "$@"; do ((SECONDS < fin)) || return 1; sleep 2; done
 }
+sin_actualizador() { ! pgrep -x 'Autoupdate|Updater' >/dev/null; }
 cerrada() { ! pgrep -x sicam >/dev/null; }
 es_nueva() { [[ $(version "$app" 2>/dev/null) == "$(version "$nueva")" ]]; }
 falla() {

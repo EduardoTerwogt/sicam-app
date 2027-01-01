@@ -156,18 +156,26 @@ Future<void> buscar(WidgetTester tester, String texto) async {
 
 /// Toca, moviendo la pantalla si hace falta, y espera a que se quede quieta.
 Future<void> tocar(WidgetTester tester, Finder donde) async {
+  await esperar(tester, donde);
   await tester.ensureVisible(donde);
   await tester.pump();
-  // Mientras se cierra la pantalla anterior, todavía no se puede tocar.
-  for (var i = 0; i < 30 && donde.hitTestable().evaluate().isEmpty; i++) {
+  // Mientras se cierra la pantalla anterior o lo tapa un aviso, todavía no se puede tocar.
+  for (var i = 0; i < 80 && donde.hitTestable().evaluate().isEmpty; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
   await tester.tap(donde);
   await tester.pumpAndSettle();
 }
 
-/// Baja por la lista hasta que se vea.
+/// Recorre la lista hasta que se vea: si no está a la mano, desde arriba.
 Future<void> bajarA(WidgetTester tester, Finder donde) async {
+  if (donde.evaluate().isEmpty) {
+    tester
+        .state<ScrollableState>(find.byType(Scrollable).last)
+        .position
+        .jumpTo(0);
+    await tester.pump();
+  }
   await tester.scrollUntilVisible(
     donde,
     200,
@@ -408,6 +416,7 @@ Future<void> verHoja(WidgetTester tester, Finder archivo) async {
 /// Desde el folio: el servidor crea el PDF final solo, en unos segundos.
 Future<void> esperarFinal(WidgetTester tester) async {
   await tester.pumpAndSettle();
+  await bajarA(tester, find.text('Archivos'));
   final actualizar = find.byTooltip('Actualizar');
   for (var i = 0; i < 30 && actualizar.evaluate().isNotEmpty; i++) {
     // Adelanta la revisión de cada 30 segundos: aparece solo, sin tocar nada.

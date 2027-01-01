@@ -102,8 +102,8 @@ void main() {
 
       // Al guardar pasa al siguiente. Deshacer lo regresa sin costo, con lo que se había escrito.
       await tocar(tester, find.text('Guardar'));
+      await esperar(tester, enRevolvedora);
       expect(enRoto, findsNothing);
-      expect(enRevolvedora, findsOneWidget);
       await esperarQueSeEnvie(tester);
       await deshacer(tester);
       expect(find.textContaining('Cambio deshecho · Costo de'), findsOneWidget);
