@@ -21,12 +21,12 @@ permissions:
   contents: write # Para dejarla en Releases.
 
 concurrency:
-  group: app-para-ver # De una en una: dos a la vez crearían dos borradores.
+  group: app-para-ver-${{ inputs.equipo }}
 
 jobs:
   compilar:
     name: ${{ inputs.equipo }}
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 30
     env:
       URL: ${{ inputs.url }}
