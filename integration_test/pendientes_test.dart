@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListTile;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sicam/entregas/copia.dart';
+import 'package:sicam/tabla.dart';
 
 import 'apoyo.dart';
 
@@ -95,8 +96,8 @@ void main() {
     await entrar(tester, 'vendedor');
     await esperar(tester, enMenu('Pendientes'));
     await tocar(tester, enMenu('Pendientes'));
-    await filaDe(tester, 'SIC801');
-    // Uno recién cotizado aparece solo, sin tocar Actualizar.
+    await esperar(tester, find.byType(Tabla));
+    // Uno recién cotizado aparece solo y hasta arriba, sin tocar Actualizar.
     await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
     await esperar(tester, find.text(await folioNuevo()));
     expect(find.text('ING. PRUEBA'), findsNothing);
