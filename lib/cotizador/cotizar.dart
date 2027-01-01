@@ -22,53 +22,39 @@ import 'guardar.dart';
 
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
 
+/// De una empresa ya unida a otra, trae la que quedó.
 Future<Cliente> _traerCliente(String empresaId) async {
   final fila = await Supabase.instance.client
-      .from('empresas')
-      .select(
-        'iva_usual, obras(id, nombre, unida_a, obra_contactos(contacto_id, quitado_en)), '
-        'contactos(id, nombre, correo, telefono, unida_a), versiones(obra_id, contacto_id)',
+      .rpc<Map<String, dynamic>>(
+        'consultar_cliente',
+        params: {'cual': empresaId},
       )
-      .eq('id', empresaId)
-      .order('nombre', referencedTable: 'obras', ascending: true)
-      .order('nombre', referencedTable: 'contactos', ascending: true)
-      .order('creado_en', referencedTable: 'versiones')
-      .limit(1, referencedTable: 'versiones')
-      .single()
       .timeout(const Duration(seconds: 10));
-  final ultima = (fila['versiones'] as List).firstOrNull as Map?;
+  final ultima = fila['ultima'] as Map?;
   final obras = [
     for (final Map o in fila['obras'] as List)
-      if (o['unida_a'] == null)
-        (
-          id: o['id'] as String,
-          nombre: o['nombre'] as String,
-          contactos: {
-            for (final Map c in o['obra_contactos'] as List)
-              if (c['quitado_en'] == null) c['contacto_id'] as String,
-          },
-        ),
+      (
+        id: o['id'] as String,
+        nombre: o['nombre'] as String,
+        contactos: {...(o['contactos'] as List).cast<String>()},
+      ),
   ];
   final contactos = [
     for (final Map c in fila['contactos'] as List)
-      if (c['unida_a'] == null)
-        (
-          id: c['id'] as String,
-          nombre: c['nombre'] as String,
-          correo: c['correo'] as String?,
-          telefono: c['telefono'] as String?,
-        ),
+      (
+        id: c['id'] as String,
+        nombre: c['nombre'] as String,
+        correo: c['correo'] as String?,
+        telefono: c['telefono'] as String?,
+      ),
   ];
   return (
     ivaUsual: fila['iva_usual'] as bool?,
     obras: obras,
     contactos: contactos,
-    ultimaObra: obras
-        .where((o) => o.id == ultima?['obra_id'])
-        .firstOrNull
-        ?.nombre,
+    ultimaObra: obras.where((o) => o.id == ultima?['obra']).firstOrNull?.nombre,
     ultimoContacto: contactos
-        .where((c) => c.id == ultima?['contacto_id'])
+        .where((c) => c.id == ultima?['contacto'])
         .firstOrNull
         ?.nombre,
   );
