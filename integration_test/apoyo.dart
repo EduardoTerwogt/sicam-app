@@ -360,7 +360,7 @@ Future<void> verHoja(WidgetTester tester, Finder archivo) async {
     of: find.byType(PdfPreview),
     matching: find.byType(Image),
   );
-  await esperar(tester, hoja);
+  await esperar(tester, hoja.first);
   // Todos los PDF son tamaño carta.
   expect(tester.getSize(hoja.first).aspectRatio, closeTo(8.5 / 11, .005));
   await volver(tester);

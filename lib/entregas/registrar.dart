@@ -492,10 +492,7 @@ class _RegistrarState extends State<Registrar> {
         children: [
           for (var i = desde; i < hasta; i++)
             Expanded(
-              child: SizedBox(
-                height: alto,
-                child: _foto(i, obligatoria: obligatorias),
-              ),
+              child: SizedBox(height: alto, child: _foto(i)),
             ),
         ],
       ),
@@ -507,11 +504,12 @@ class _RegistrarState extends State<Registrar> {
     ]);
   }
 
-  Widget _foto(int i, {required bool obligatoria}) {
+  Widget _foto(int i) {
+    final obligatoria = i < Entrega.fotosObligatorias;
     final nombre = 'Foto ${i + 1}';
     final foto = _entrega.fotos[i];
     return Material(
-      color: obligatoria ? elegido : fondo,
+      color: obligatoria ? elegido : grisClaro,
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: foto != null
@@ -524,11 +522,11 @@ class _RegistrarState extends State<Registrar> {
                   child: IconButton(
                     tooltip: 'Quitar $nombre',
                     onPressed: () => _quitarFoto(i),
-                    icon: const CircleAvatar(
+                    icon: CircleAvatar(
                       radius: 13,
-                      backgroundColor: Color(0xB314212B),
+                      backgroundColor: texto.withValues(alpha: .7),
                       foregroundColor: Colors.white,
-                      child: Icon(Icons.close, size: 16),
+                      child: const Icon(Icons.close, size: 16),
                     ),
                   ),
                 ),
