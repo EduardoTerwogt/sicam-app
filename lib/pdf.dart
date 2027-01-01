@@ -91,11 +91,8 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
     MaterialPageRoute<void>(
       // Sigue siendo parte de donde se abrió: así no aparece la barra al entregar.
       settings: ModalRoute.settingsOf(context),
-      builder: (_) => Scaffold(
-        appBar: AppBar(
-          title: Text(widget.nombre),
-          actions: [..._acciones(), const SizedBox(width: 4)],
-        ),
+      builder: (context) => Scaffold(
+        appBar: barra(context, widget.nombre, acciones: _acciones()),
         body: PdfPreview(
           build: (_) => _pdf!,
           useActions: false,

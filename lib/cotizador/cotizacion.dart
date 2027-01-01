@@ -71,6 +71,10 @@ class Cotizacion extends ChangeNotifier {
   /// Un [borrador] de regreso, o una versión de consultar_folio.
   Cotizacion.deBorrador(Map<String, dynamic> json) {
     clave = json['clave'] as String;
+    _leer(json);
+  }
+
+  void _leer(Map<String, dynamic> json) {
     final {'empresa': Map empresa, 'contacto': Map contacto} = json;
     _empresa = empresa['nombre'] as String;
     _obra = _obraConfirmada =
@@ -84,26 +88,44 @@ class Cotizacion extends ChangeNotifier {
       _ => null,
     };
     valorDescuento = (json['descuento'] as num?)?.toDouble();
+    // Al regresar a como estaba, un renglón que sigue es el mismo: no pierde el cursor.
+    final anteriores = [...renglones];
+    renglones.clear();
     for (final Map partida in json['partidas'] as List) {
+      final nuevo = Renglon(
+        productoId: partida['producto_id'] as String?,
+        nombre: (partida['nota'] ?? partida['nombre']) as String,
+        esNota: partida['nota'] != null,
+        cantidad: (partida['cantidad'] as num?)?.toDouble(),
+        precio: (partida['unitario'] as num?)?.toDouble(),
+        costo: (partida['costo'] as num?)?.toDouble(),
+      );
+      final suyo = anteriores
+          .where(
+            (r) =>
+                r.productoId == nuevo.productoId &&
+                r.nombre == nuevo.nombre &&
+                r.esNota == nuevo.esNota,
+          )
+          .firstOrNull;
+      anteriores.remove(suyo);
       renglones.add(
-        Renglon(
-          productoId: partida['producto_id'] as String?,
-          nombre: (partida['nota'] ?? partida['nombre']) as String,
-          esNota: partida['nota'] != null,
-          cantidad: (partida['cantidad'] as num?)?.toDouble(),
-          precio: (partida['unitario'] as num?)?.toDouble(),
-          costo: (partida['costo'] as num?)?.toDouble(),
-        ),
+        suyo == null
+            ? nuevo
+            : (suyo
+                ..cantidad = nuevo.cantidad
+                ..precio = nuevo.precio),
       );
     }
     // Lo que falta confirmar de una captura; un folio guardado no lo trae.
     if (json['local'] case final Map local) {
-      if (local['elegida'] case final Map elegida) {
-        _elegida = (
+      _elegida = switch (local['elegida']) {
+        final Map elegida => (
           id: elegida['id'] as String?,
           nombre: elegida['nombre'] as String,
-        );
-      }
+        ),
+        _ => null,
+      };
       _confirmado = local['confirmado'] as String;
       _conocido = local['conocido'] as bool;
       _porProponer = local['por_proponer'] as bool;
@@ -111,6 +133,27 @@ class Cotizacion extends ChangeNotifier {
       porAgregar = local['por_agregar'] as String;
     }
   }
+
+  /// Regresa a un [borrador] de esta misma captura.
+  void volverA(Map<String, dynamic> anterior) => _completar(() {
+    final de = idElegida;
+    _leer(anterior);
+    if (idElegida != de) _cliente = _sinDatos;
+  });
+
+  /// El cambio que se avisa no lo hizo quien captura: se completó solo.
+  bool get completando => _completando;
+  bool _completando = false;
+  void _completar(VoidCallback cambio) {
+    cambio();
+    _completando = true;
+    notifyListeners();
+    _completando = false;
+  }
+
+  /// No ha llegado lo que la base sabe de la empresa.
+  bool get faltaCliente =>
+      idElegida != null && (_porProponer || _cliente == _sinDatos);
 
   /// Identifica el envío: repetirlo con la misma clave no crea otro folio.
   String clave = nuevaClave();
@@ -200,7 +243,7 @@ class Cotizacion extends ChangeNotifier {
 
   /// Llegó lo que la base sabe de la empresa. La primera vez propone lo usual, sin tocar
   /// lo que ya se haya escrito.
-  void recibirCliente(Cliente cliente) {
+  void recibirCliente(Cliente cliente) => _completar(() {
     _cliente = cliente;
     if (_porProponer) {
       _porProponer = false;
@@ -213,8 +256,7 @@ class Cotizacion extends ChangeNotifier {
     }
     // Lo que se confirmó sin conocer al cliente, ahora sí se puede completar.
     if (_igual(_contacto, _confirmado)) _confirmarContacto();
-    notifyListeners();
-  }
+  });
 
   static bool _igual(String a, String b) =>
       a.trim().toUpperCase() == b.trim().toUpperCase();
@@ -245,7 +287,7 @@ class Cotizacion extends ChangeNotifier {
   void escribirContacto(String nombre) => cambiar(() => _contacto = nombre);
 
   /// Se terminó de escribir o se eligió de la lista: los demás datos se ponen al día.
-  void confirmar() {
+  void confirmar() => _completar(() {
     if (!_igual(_obra, _obraConfirmada)) {
       _obraConfirmada = _obra;
       // Un contacto de otra obra no se queda; si esta solo tiene uno, es ese.
@@ -258,8 +300,7 @@ class Cotizacion extends ChangeNotifier {
       }
     }
     _confirmarContacto();
-    notifyListeners();
-  }
+  });
 
   void _confirmarContacto() {
     final ahora = _contactoElegido;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
@@ -66,8 +67,9 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
 Future<void> abrirApp(WidgetTester tester) async {
   sinSenal = false;
   HttpOverrides.global = _Red();
-  // Lo que dejó sin enviar una corrida que falló era para otra base, ya borrada.
+  // Lo que dejó sin enviar o a medias una corrida que falló era para otra base, ya borrada.
   await baseLocal.customStatement('delete from envios');
+  await baseLocal.customStatement('delete from borradores');
   app.main();
   await tester.pump();
   await esperar(tester, _entradaOSalida);
@@ -173,6 +175,34 @@ Future<void> bajarA(WidgetTester tester, Finder donde) async {
 
 const celular = Size(390, 844);
 const escritorio = Size(1280, 800);
+
+/// Una tecla, con [con] apretada.
+Future<void> teclear(
+  WidgetTester tester,
+  LogicalKeyboardKey tecla, {
+  List<LogicalKeyboardKey> con = const [],
+}) async {
+  for (final otra in con) {
+    await tester.sendKeyDownEvent(otra);
+  }
+  await tester.sendKeyEvent(tecla);
+  for (final otra in con) {
+    await tester.sendKeyUpEvent(otra);
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> deshacer(WidgetTester tester) => teclear(
+  tester,
+  LogicalKeyboardKey.keyZ,
+  con: [LogicalKeyboardKey.controlLeft],
+);
+
+Future<void> rehacer(WidgetTester tester) => teclear(
+  tester,
+  LogicalKeyboardKey.keyZ,
+  con: [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft],
+);
 
 /// En el menú de escritorio.
 Finder enMenu(String modulo) => find.descendant(
@@ -379,7 +409,7 @@ Future<void> esperarFinal(WidgetTester tester) async {
 /// A la pantalla anterior, sin que se vean las dos a la vez.
 Future<void> volver(WidgetTester tester) async {
   await tester.pumpAndSettle();
-  await tester.pageBack();
+  await tester.tap(find.byTooltip('Regresar'));
   await tester.pumpAndSettle();
 }
 

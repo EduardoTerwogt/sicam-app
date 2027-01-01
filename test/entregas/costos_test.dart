@@ -1,10 +1,12 @@
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/campos.dart' show CampoNumero;
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/costos.dart';
+import 'package:sicam/teclado.dart';
 
 Future<void> _costo(WidgetTester tester, String cuanto) =>
     tester.enterText(find.byType(CampoNumero), cuanto);
@@ -41,7 +43,7 @@ void main() {
     await _costo(tester, '10');
     await tester.enterText(find.byType(Campo), 'FERRE');
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Regresar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('PALA'));
     await tester.pumpAndSettle();
@@ -156,7 +158,7 @@ void main() {
       expect(find.text(r'$23.20'), findsOneWidget);
       expect(find.text('SIC002'), tabla);
     }
-    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.binding.handlePopRoute(); // Regresar cierra el detalle.
     await tester.pumpAndSettle();
     expect(find.text('Total costo'), findsNothing);
     expect(find.text('2 productos'), findsOneWidget);
@@ -197,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
     await _costo(tester, '20');
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Regresar'));
     await tester.pumpAndSettle();
     expect(find.text('El costo no se corrigió'), findsOneWidget);
     await tester.tap(find.text('Corregir'));
@@ -207,6 +209,83 @@ void main() {
     copia.dispose();
     await base.close();
   });
+
+  testWidgets(
+    'CIE-3: las flechas conservan lo escrito, y se deshace y rehace',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(1280, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final base = BaseLocal(NativeDatabase.memory());
+      final copia = Copia(
+        usuario: 'yo',
+        base: base,
+        pedir: (_) async => {
+          'huella': 'x',
+          'proveedores': <Object>[],
+          'folios': [
+            _folio('SIC001', {'pala': false, 'pico': false}),
+          ],
+        },
+      );
+      final navegador = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Teclado(
+              navegador: () => navegador.currentState,
+              child: Navigator(
+                key: navegador,
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(body: Costos(copia)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tecla(
+        LogicalKeyboardKey una, [
+        LogicalKeyboardKey? con,
+      ]) async {
+        if (con != null) await tester.sendKeyDownEvent(con);
+        await tester.sendKeyEvent(una);
+        if (con != null) await tester.sendKeyUpEvent(con);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('SIC001'));
+      await tester.pumpAndSettle();
+      await tecla(LogicalKeyboardKey.arrowRight);
+      await _costo(tester, '10');
+      await tester.enterText(find.byType(Campo), 'UNO');
+      await tester.pumpAndSettle();
+      await tecla(LogicalKeyboardKey.arrowDown);
+      await _costo(tester, '20');
+      await tester.enterText(find.byType(Campo), 'DOS');
+      await tester.pumpAndSettle();
+      await tecla(LogicalKeyboardKey.keyZ, LogicalKeyboardKey.controlLeft);
+      expect(find.text('DOS'), findsNothing);
+      await tecla(LogicalKeyboardKey.keyY, LogicalKeyboardKey.controlLeft);
+      expect(find.text('DOS'), findsOneWidget);
+      await tecla(LogicalKeyboardKey.arrowUp);
+      expect(find.text('UNO'), findsOneWidget);
+      expect(find.text(r'$23.20'), findsOneWidget);
+
+      // Deshacer regresa al producto donde se escribió.
+      await tecla(LogicalKeyboardKey.keyZ, LogicalKeyboardKey.controlLeft);
+      expect(find.text('UNO'), findsNothing);
+      expect(find.text('DOS'), findsNothing);
+      expect(find.text(r'$46.40'), findsOneWidget);
+      await tecla(LogicalKeyboardKey.keyY, LogicalKeyboardKey.controlLeft);
+      expect(find.text('DOS'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      copia.dispose();
+      await base.close();
+    },
+  );
 }
 
 /// Un folio entregado; cada producto dice si ya tiene costo.

@@ -29,6 +29,7 @@ void main() {
     await tester.enterText(campo('Agregar producto'), 'pala cuad');
     await tester.pump();
 
+    final regresar = tester.getCenter(find.byTooltip('Regresar'));
     for (final (modulo, titulo, contenido) in [
       ('Folios', 'Folios', 'SIC804'),
       ('Pendientes', 'Entregas pendientes', 'SIC801'),
@@ -39,8 +40,10 @@ void main() {
       await tocar(tester, enMenu(modulo));
       seEstaEn(modulo, titulo);
       await filaDe(tester, contenido);
+      // Regresar, siempre en el mismo lugar: arriba a la izquierda, junto al título.
+      expect(tester.getCenter(find.byTooltip('Regresar')), regresar);
       // Nada abierto al entrar.
-      expect(find.byTooltip('Cerrar'), findsNothing);
+      expect(find.byKey(const ValueKey('detalle')), findsNothing);
     }
 
     await tocar(tester, enMenu('Nueva cotización'));
@@ -65,7 +68,7 @@ void main() {
     await tocar(tester, enMenu('Inicio'));
     seEstaEn('Inicio');
     await esperar(tester, find.text('Últimos folios'));
-    expect(find.byType(BackButton), findsNothing);
+    expect(find.byTooltip('Regresar'), findsNothing);
     final folio = find.textContaining(RegExp(r'^SIC\d+$')).first;
     await esperar(tester, folio);
     final numero = tester.widget<Text>(folio).data!;

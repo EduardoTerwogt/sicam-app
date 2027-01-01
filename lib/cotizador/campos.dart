@@ -382,9 +382,13 @@ class CampoNumero extends StatefulWidget {
     this.alTerminar,
     this.estilo,
     this.dinero = false,
-  });
+    String? columna,
+  }) : columna = columna ?? etiqueta;
 
   final String etiqueta;
+
+  /// En una tabla, la que se recorre con las flechas.
+  final String columna;
   final double? valor;
   final ValueChanged<double?> alCambiar;
   final double maximo;

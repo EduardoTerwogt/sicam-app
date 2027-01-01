@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../barra.dart';
 import '../campo.dart';
 import '../estilo.dart';
 import '../tabla.dart';
@@ -154,7 +155,7 @@ class _BuscadorState extends State<Buscador> {
     final catalogo = widget.catalogo;
     final alDia = _buscado == _texto;
     return Scaffold(
-      appBar: AppBar(title: Text(catalogo.titulo)),
+      appBar: barra(context, catalogo.titulo),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../cotizador/campos.dart' show escribirNumero;
+import '../barra.dart';
 import '../campo.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
@@ -224,8 +225,8 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
   void _abrir(BuildContext context, Folio folio) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) => Scaffold(
-        appBar: AppBar(title: Text(folio.folio)),
+      builder: (context) => Scaffold(
+        appBar: barra(context, folio.folio),
         body: ListenableBuilder(
           listenable: _copia,
           builder: (context, _) {

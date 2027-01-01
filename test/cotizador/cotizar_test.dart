@@ -290,7 +290,7 @@ void main() {
     await _abrir(tester, _celular, borrador: _llena());
     await _tocar(tester, find.byTooltip('Empezar de nuevo'));
     expect(find.text('Deshacer'), findsOneWidget);
-    await _tocar(tester, find.byType(BackButton));
+    await _tocar(tester, find.byTooltip('Regresar'));
     expect(find.text('ABRIR'), findsOneWidget);
     expect(find.text('Deshacer'), findsNothing);
   });
@@ -338,7 +338,7 @@ void main() {
     expect(generada, isNull);
 
     // Se guarda con el borrador, y empezar de nuevo lo quita.
-    await _tocar(tester, find.byType(BackButton));
+    await _tocar(tester, find.byTooltip('Regresar'));
     await _tocar(tester, find.text('ABRIR'));
     expect(_texto(tester, 'Agregar producto'), 'PALA');
     await _tocar(tester, find.text('Empezar de nuevo'));

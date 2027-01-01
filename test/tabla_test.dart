@@ -89,7 +89,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('DETALLE'), findsOneWidget);
       expect(fila.hitTestable(), findsOneWidget);
-      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.binding.handlePopRoute(); // Regresar cierra el detalle.
       await tester.pumpAndSettle();
       expect(find.text('DETALLE'), findsNothing);
       expect(fila.hitTestable(), findsOneWidget);

@@ -892,7 +892,12 @@ void main() {
         Envio(
           clave: 'c',
           funcion: 'guardar_costo',
-          datos: {'folio': 'SIC802', 'partida': 'flete', 'proveedor': 'NUEVA '},
+          datos: {
+            'folio': 'SIC802',
+            'partida': 'flete',
+            'proveedor': 'NUEVA ',
+            'unitario': 10,
+          },
         ),
       );
       expect(sinCosto(copia), isEmpty);
@@ -913,6 +918,54 @@ void main() {
       expect(llegaron, contains('c'));
       expect(sinCosto(otra), ['pala']);
     });
+
+    test(
+      'CIE-3: si otra persona cambió el costo, deshacerlo no lo pisa: avisa y '
+      'vuelve lo del servidor',
+      () async {
+        servidor = () {
+          final datos = _datos('SIC802')..['proveedores'] = <Object>[];
+          final folio = (datos['folios'] as List).first as Map;
+          ((folio['partidas'] as List).last as Map)
+            ..['con_entrega'] = true
+            ..['con_costo'] = true;
+          return datos;
+        };
+        final motivos = <String>[];
+        final copia =
+            await abrirCon(
+                alRegistrar: (envio) async => throw const PostgrestException(
+                  message: 'cambió',
+                  code: 'SIC02',
+                ),
+              )
+              ..alRechazar = motivos.add;
+        hayRed = false;
+        await copia.encolar(
+          Envio(
+            clave: 'd',
+            funcion: 'guardar_costo',
+            datos: {
+              'folio': 'SIC802',
+              'partida': 'flete',
+              'proveedor': null,
+              'unitario': null,
+              'vigente': 'c',
+            },
+          ),
+        );
+        bool sinCosto() => copia.folios!.any((f) => f.sinCosto.isNotEmpty);
+        expect(copia.ultimoCambio('guardar_costo', 'flete'), 'd');
+        expect(sinCosto(), isTrue); // Sin costo otra vez, aun sin señal.
+        hayRed = true;
+        await copia.enviar();
+        await copia.actualizarDeNuevo();
+        expect(motivos, ['cambió']);
+        expect(copia.porEnviar, isEmpty);
+        expect(await base.leerEnvios(), isEmpty);
+        expect(sinCosto(), isFalse);
+      },
+    );
 
     test(
       'ENT-6: el comprobante sigue en el celular después de enviarlo',

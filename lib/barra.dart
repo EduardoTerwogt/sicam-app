@@ -17,8 +17,7 @@ class ConUsuario extends InheritedWidget {
       (usuario == null) != (anterior.usuario == null);
 }
 
-/// La barra de un módulo. Con el menú no hace falta regresar. [ocupada], no se toca nada: tampoco
-/// se puede salir a media captura que se está guardando.
+/// La barra de todas las pantallas. [ocupada], no se toca nada. [context] es el de la pantalla.
 AppBar barra(
   BuildContext context,
   String titulo, {
@@ -27,9 +26,11 @@ AppBar barra(
 }) {
   final usuario = ConUsuario.de(context);
   final escritorio = enEscritorio(context);
+  final esInicio = ModalRoute.of(context)?.isFirst ?? true;
   return AppBar(
-    automaticallyImplyLeading: usuario == null,
-    titleSpacing: usuario == null ? null : 16,
+    automaticallyImplyLeading: false,
+    leading: esInicio ? null : const Regresar(),
+    titleSpacing: esInicio ? 16 : 0,
     title: Text(titulo),
     actions: [
       for (final accion in [...acciones, ?usuario])
@@ -47,4 +48,29 @@ AppBar barra(
       SizedBox(width: escritorio ? 16 : 4),
     ],
   );
+}
+
+/// Siempre arriba a la izquierda. Escape hace lo mismo.
+class Regresar extends StatelessWidget {
+  const Regresar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final escritorio = enEscritorio(context);
+    return Center(
+      child: SizedBox.square(
+        dimension: escritorio ? 32 : 48,
+        child: IconButton(
+          tooltip: 'Regresar',
+          style: escritorio
+              ? IconButton.styleFrom(backgroundColor: const Color(0xFFE6ECF1))
+              : null,
+          padding: EdgeInsets.zero,
+          color: escritorio ? const Color(0xFF465361) : verde,
+          icon: Icon(Icons.chevron_left, size: escritorio ? 24 : 32),
+          onPressed: () => Navigator.maybePop(context),
+        ),
+      ),
+    );
+  }
 }

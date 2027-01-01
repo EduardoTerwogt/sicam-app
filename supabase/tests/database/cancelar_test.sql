@@ -46,7 +46,7 @@ select results_eq($$select cantidad, creado_por, creado_en from cancelaciones wh
   $$values (4::numeric, md5('vendedor')::uuid, now())$$, 'VEN-2: queda quién y cuándo, y repetirlo no lo duplica');
 
 -- El resto del folio, sin entregas.
-select cancelar('SIC802', array[md5('SIC802pala')::uuid, md5('SIC802disco')::uuid]);
+select cancelar('SIC802', array[md5('SIC802pala')::uuid, md5('SIC802disco')::uuid], md5('todo')::uuid);
 select is((select estatus from folios_estado where folio = 'SIC802'), 'Cancelado', 'VEN-2: cancela el folio');
 
 -- Con una parte entregada: 5 de 12 cementos.
@@ -60,6 +60,17 @@ select results_eq('select folio from finales join folios f on f.id = folio_id', 
   'VEN-2, CIE-2: pide el final solo del que tuvo entregas');
 select pg_temp.entrar('operador');
 select is(pg_temp.pendientes(), null, 'VEN-2: lo cancelado sale de los pendientes del operador');
+
+-- Deshacer una cancelación: vuelve a estar pendiente lo que se canceló junto, nada más.
+select pg_temp.entrar('vendedor');
+select reactivar('SIC802', md5('todo')::uuid) from generate_series(1, 2);
+select is(pg_temp.estado('SIC802disco') || ' ' || pg_temp.estado('SIC802pala'), '10/0/0/10/true 4/0/4/0/false',
+  'VEN-2: deshacer reactiva solo lo de esa vez, y repetirlo no falla');
+select is((select count(*)::int from cancelaciones where partida_id = md5('SIC802disco')::uuid and reactivada_por = md5('vendedor')::uuid), 1,
+  'VEN-2: la cancelación se conserva, con quién la deshizo');
+select throws_ok($$select reactivar('SIC801', md5('ajena')::uuid)$$, 'P0001', 'No existe esa cancelación', 'VEN-2: no inventa una');
+select pg_temp.entrar('operador');
+select throws_ok($$select reactivar('SIC802', md5('todo')::uuid)$$, '42501', null, 'VEN-2: el operador no puede reactivar');
 
 select * from finish();
 rollback;
