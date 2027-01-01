@@ -91,13 +91,13 @@ void main() {
       await _escribir(tester, '80', 'PROVEEDOR DOS');
       await teclear(tester, arriba);
       expect(enRoto, findsOneWidget);
-      expect(find.text(r'$11.20'), findsOneWidget);
+      await esperar(tester, find.text(r'$11.20'));
       await teclear(tester, abajo);
-      expect(find.text(r'$12.80'), findsOneWidget);
+      await esperar(tester, find.text(r'$12.80'));
       await deshacer(tester);
-      expect(find.text('PROVEEDOR DOS'), findsNothing);
+      await esperarQueSeVaya(tester, find.text('PROVEEDOR DOS'));
       await rehacer(tester);
-      expect(find.text('PROVEEDOR DOS'), findsOneWidget);
+      await esperar(tester, find.text('PROVEEDOR DOS'));
       await teclear(tester, arriba);
 
       // Al guardar pasa al siguiente. Deshacer lo regresa sin costo, con lo que se había escrito.
@@ -106,9 +106,9 @@ void main() {
       expect(enRoto, findsNothing);
       await esperarQueSeEnvie(tester);
       await deshacer(tester);
-      expect(find.textContaining('Cambio deshecho · Costo de'), findsOneWidget);
+      await esperar(tester, find.textContaining('Cambio deshecho · Costo de'));
       await esperar(tester, enRoto);
-      expect(find.text(r'$11.20'), findsOneWidget);
+      await esperar(tester, find.text(r'$11.20'));
       await esperarQueSeEnvie(tester);
       // Nada se borra: queda como un cambio más.
       expect(await _historial(), [70, null]);
@@ -117,6 +117,7 @@ void main() {
       await esperar(tester, enRevolvedora);
       await esperarQueSeEnvie(tester);
       await deshacer(tester);
+      await esperar(tester, enRoto);
       await esperarQueSeEnvie(tester);
       expect(await _historial(), [70, null, 70, null]);
 
@@ -175,7 +176,7 @@ void main() {
     await tocar(tester, find.text('Guardar'));
 
     // Ya no falta, y está por enviar.
-    expect(find.text('Costo guardado'), findsOneWidget);
+    await esperar(tester, find.text('Costo guardado'));
     expect(find.textContaining('REVOLVEDORA'), findsNothing);
     // Se equivocó: lo corrige.
     await tocar(tester, find.text('Corregir'));
