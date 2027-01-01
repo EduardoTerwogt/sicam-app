@@ -18,10 +18,12 @@ class ConUsuario extends InheritedWidget {
 }
 
 /// La barra de un módulo. Con el menú no hace falta regresar. [ocupada], no se toca nada: tampoco
-/// se puede salir a media captura que se está guardando.
+/// se puede salir a media captura que se está guardando. [detalle] va junto al título; en el
+/// celular, bajo él.
 AppBar barra(
   BuildContext context,
   String titulo, {
+  String? detalle,
   List<Widget> acciones = const [],
   bool ocupada = false,
 }) {
@@ -30,7 +32,25 @@ AppBar barra(
   return AppBar(
     automaticallyImplyLeading: usuario == null,
     titleSpacing: usuario == null ? null : 16,
-    title: Text(titulo),
+    title: detalle == null
+        ? Text(titulo)
+        : Flex(
+            direction: escritorio ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: escritorio
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            spacing: escritorio ? 10 : 0,
+            children: [
+              Text(titulo),
+              Text(
+                detalle,
+                style: escritorio
+                    ? const TextStyle(color: verde).merge(numeros)
+                    : Theme.of(context).textTheme.bodySmall?.merge(numeros),
+              ),
+            ],
+          ),
     actions: [
       for (final accion in [...acciones, ?usuario])
         Padding(

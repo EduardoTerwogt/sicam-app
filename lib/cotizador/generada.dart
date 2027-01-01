@@ -24,7 +24,7 @@ Future<Widget> generar(Cotizacion cotizacion) async {
     final folio = await guardar(cotizacion.clave, datos);
     return Generada(folio: folio, empresa: empresa, obra: obra, total: total);
   } on NoGuardado catch (error) {
-    if (error.yaExiste) cotizacion.clave = nuevaClave();
+    if (error.yaExiste) cotizacion.otraClave();
     rethrow;
   }
 }

@@ -21,6 +21,12 @@ class NoGuardado implements Exception {
 Future<String> guardar(String clave, Map<String, dynamic> datos) =>
     _enviar('guardar_cotizacion', {'clave': clave, 'datos': datos});
 
+/// El folio que llevará la cotización con esa [clave]: pedirlo otra vez da el mismo. Nulo si ya
+/// se generó.
+Future<String?> apartarFolio(String clave) => Supabase.instance.client
+    .rpc<String?>('apartar_folio', params: {'clave': clave})
+    .timeout(const Duration(seconds: 10));
+
 /// Pone precio a partidas que no lo tenían, por su id: todos o ninguno.
 Future<void> completarPrecios(String folio, Map<String, double> precios) =>
     _enviar<void>('completar_precios', {
