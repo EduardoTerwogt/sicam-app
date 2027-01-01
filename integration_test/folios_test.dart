@@ -181,7 +181,7 @@ void main() {
       find.text('Completar precios'),
       segundos: 40,
     );
-    expect(find.text('2,700.00'), findsWidgets);
+    expect(find.text(r'$2,700.00'), findsWidgets);
   });
 
   prueba('VEN-1: sin señal lo dice y deja reintentar', (tester) async {

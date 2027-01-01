@@ -113,7 +113,7 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
   bool _atrasado = false;
   Timer? _otraVez;
 
-  /// Con [callado], ya se dijo que no hay conexión.
+  /// Con [callado], ya se dijo que no se pudo.
   Future<T> _pedir({bool callado = false}) async {
     _atrasado = false;
     _otraVez?.cancel();
@@ -123,7 +123,9 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
       return await foliosRecientes.traer(clave, widget.pedir);
     } catch (error) {
       final visto = foliosRecientes.leer<T>(clave);
-      if (visto == null || !sinConexion(error) || !mounted) rethrow;
+      final sinPermiso = error is PostgrestException && error.code == '42501';
+      if (visto == null || sinPermiso || !mounted) rethrow;
+      debugPrint('Folios: $error');
       _otraVez?.cancel(); // La de otro pedido que falló a la vez.
       _otraVez = Timer(
         const Duration(seconds: 30),
@@ -133,8 +135,11 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          const SnackBar(
-            content: Text('Sin conexión. Es lo último que se vio.'),
+          SnackBar(
+            content: Text(
+              '${sinConexion(error) ? 'Sin conexión' : 'No se pudo actualizar'}. '
+              'Es lo último que se vio.',
+            ),
           ),
         );
       return visto;

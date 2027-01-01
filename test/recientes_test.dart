@@ -30,12 +30,14 @@ final _pedidos = <String>[];
 var _folios = [_fila('SIC901')];
 var _hayRed = true;
 var _vez = 1;
+var _ocupada = false;
 
 Future<http.Response> _contestar(http.Request pedido) async {
   final que = pedido.url.pathSegments.last;
   _pedidos.add(que);
   await Future<void>.delayed(const Duration(milliseconds: 50));
   if (!_hayRed) throw const SocketException('sin red');
+  if (_ocupada) return http.Response('ocupado', 503, request: pedido);
   final datos = switch (que) {
     'abrir_folio' => <String, dynamic>{},
     'precios_por_completar' => [
@@ -169,6 +171,21 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
     await tester.pumpAndSettle();
     expect(find.textContaining('SIC902'), findsOneWidget);
+  });
+
+  testWidgets('VEN-1: si el servidor falla al actualizar, lo visto se queda', (
+    tester,
+  ) async {
+    await abrirInicio(tester);
+    await tester.pumpAndSettle();
+    _ocupada = true;
+    addTearDown(() => _ocupada = false);
+    huboCambios.value++;
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(find.textContaining('SIC901'), findsOneWidget);
+    expect(find.textContaining('No se pudo actualizar'), findsOneWidget);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('CIE-1: lo que llega no mueve los precios que se escriben', (

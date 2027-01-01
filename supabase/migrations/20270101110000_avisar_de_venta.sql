@@ -15,7 +15,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   -- El mismo turno que "indexar": si cada quien apartara primero lo suyo, se trabarían.
   perform pg_advisory_xact_lock(hashtext('folios_indice'));
-  update public.cambios_de_venta set numero = numero + 1;
+  update public.cambios_de_venta set numero = numero + 1 where id; -- Sin "where", la API lo rechaza.
   return null;
 end $$;
 revoke execute on function al_cambiar_venta() from public, anon, authenticated;
