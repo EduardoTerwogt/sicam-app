@@ -25,7 +25,10 @@ class Inicio extends StatelessWidget {
           const SizedBox(height: 16),
         ],
         Renglones([
-          for (final modulo in [...modulosDeEntregas, if (vende) folios])
+          for (final modulo in [
+            ...modulosDeEntregas,
+            if (vende) ...[folios, ...catalogos],
+          ])
             ListTile(
               minTileHeight: 64,
               leading: IconoDeModulo(modulo.icono, modulo.color, lado: 32),
