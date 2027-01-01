@@ -82,8 +82,8 @@ Future<Uint8List> crearComprobante(Folio folio, Entrega entrega) async =>
       entrega: entrega,
       firma: await entrega.imagenDeFirma(),
       logo: await rootBundle.load('assets/logo_pdf.png'),
-      normal: await rootBundle.load('assets/Carlito-Regular.ttf'),
-      negrita: await rootBundle.load('assets/Carlito-Bold.ttf'),
+      normal: await rootBundle.load('assets/Inter-Regular.ttf'),
+      negrita: await rootBundle.load('assets/Inter-SemiBold.ttf'),
     ));
 
 typedef _Partes = ({
@@ -118,7 +118,7 @@ Future<Uint8List> _dibujar(_Partes partes) {
   final negrita = normal.copyWith(fontWeight: pw.FontWeight.bold);
   final negra = negrita.copyWith(color: PdfColors.black);
 
-  // Carlito no tiene estas medidas: se cambian igual que en el PDF de la cotización.
+  // Inter no tiene estas medidas: se cambian igual que en el PDF de la cotización.
   String conLetra(String texto) =>
       texto.trim().replaceAll(RegExp('[∅⌀]'), 'Ø').replaceAll('′', "'");
   // Con tope: lo que no cabe en una hoja y no se puede partir detendría el PDF.
