@@ -94,7 +94,7 @@ void main() {
         await irA(tester, 'Folios');
         await esperar(tester, find.textContaining(folio));
         await tocar(tester, find.textContaining(folio));
-        await esperar(tester, find.text('Archivos'));
+        await esperar(tester, find.text('2 productos'));
       }
 
       // El operador entrega el cemento y, ya sin señal, 3 de 10 palas.

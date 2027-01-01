@@ -141,6 +141,7 @@ void main() {
     await tocar(tester, find.text('Guardar precios'));
     await esperarQueSeVaya(tester, find.text('Guardar precios'));
     await esperarQueSeVaya(tester, find.text('Falta precio'));
+    await bajarA(tester, find.text(r'$2,460.00').first);
     expect(find.text(r'$2,460.00'), findsNWidgets(2)); // Subtotal y total.
     await esperarFinal(tester);
     await verHoja(tester, find.text('Final.pdf'));
