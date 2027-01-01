@@ -649,9 +649,7 @@ class Detalle extends StatelessWidget {
         final cotizacion = await _porModificar(folio);
         // Si ya se abrió otra cosa, no se le pone encima.
         if (context.mounted && (ModalRoute.isCurrentOf(context) ?? true)) {
-          unawaited(
-            navegador.push(Cotizar.modificando(cotizacion, guardarCambios)),
-          );
+          unawaited(navegador.push(Cotizar.modificando(cotizacion, generar)));
         }
       },
     );

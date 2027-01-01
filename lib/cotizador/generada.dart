@@ -11,7 +11,7 @@ import 'cotizacion.dart';
 import 'cotizar.dart';
 import 'guardar.dart';
 
-/// Guarda la cotización y regresa la pantalla con su folio.
+/// Guarda la cotización, o la versión nueva del folio que se modifica, y regresa la pantalla con su folio.
 Future<Widget> generar(Cotizacion cotizacion) async {
   // Se toma antes de enviar: la pantalla muestra justo lo que se guardó.
   final (datos, empresa, obra, total) = (
@@ -21,36 +21,25 @@ Future<Widget> generar(Cotizacion cotizacion) async {
     cotizacion.totales.total,
   );
   try {
-    final folio = await guardar(cotizacion.clave, datos);
-    return Generada(folio: folio, empresa: empresa, obra: obra, total: total);
+    final clave = cotizacion.clave;
+    final (folio, version) = switch (cotizacion) {
+      Cotizacion(:final marca?, :final folio?) => (
+        folio,
+        await guardarVersion(folio, clave, marca, datos),
+      ),
+      _ => (await guardar(clave, datos), 1),
+    };
+    return Generada(
+      folio: folio,
+      empresa: empresa,
+      obra: obra,
+      total: total,
+      version: version,
+    );
   } on NoGuardado catch (error) {
     if (error.yaExiste) cotizacion.otraClave();
     rethrow;
   }
-}
-
-/// Guarda el folio modificado como otra versión.
-Future<Widget> guardarCambios(Cotizacion cotizacion) async {
-  final (datos, folio, empresa, obra, total) = (
-    cotizacion.aJson(),
-    cotizacion.folio!,
-    cotizacion.empresa,
-    cotizacion.obra,
-    cotizacion.totales.total,
-  );
-  final version = await guardarVersion(
-    folio,
-    cotizacion.clave,
-    cotizacion.marca!,
-    datos,
-  );
-  return Generada(
-    folio: folio,
-    empresa: empresa,
-    obra: obra,
-    total: total,
-    version: version,
-  );
 }
 
 /// El PDF de la [version] vigente. El servidor lo crea la primera vez y lo guarda.

@@ -126,7 +126,6 @@ class _CotizarState extends State<Cotizar> {
   /// Ya se intentó avanzar: se marca lo que falta.
   bool _revisado = false;
   bool _generando = false;
-  bool _generada = false;
 
   bool _pidiendoCliente = false;
 
@@ -159,7 +158,7 @@ class _CotizarState extends State<Cotizar> {
     cambios.olvidar(this);
     _otroIntento?.cancel();
     _abierta?.removeListener(_alCambiar);
-    if (_modifica && !_generada && _hayCambios) {
+    if (_modifica && !_generando && _hayCambios) {
       // Ya que termine de quitarse.
       WidgetsBinding.instance.addPostFrameCallback((_) => _descartar());
       WidgetsBinding.instance.ensureVisualUpdate();
@@ -479,7 +478,6 @@ class _CotizarState extends State<Cotizar> {
     await _guardando;
     try {
       final siguiente = await widget.generar(_cotizacion);
-      _generada = true;
       _abierta!.removeListener(_alCambiar);
       await _guardando;
       try {
