@@ -14,22 +14,40 @@ namespace {
 
 HWND ventana = nullptr;
 
+// La ventana de WinSparkle sale sola y acepta Enter: antes de cerrar se confirma
+// aquí, donde Enter es "No".
+int ConfirmarCierre() {
+  return ::MessageBoxW(::GetActiveWindow(),
+                       L"SICAM se va a cerrar para actualizarse. Si tienes algo "
+                       L"a medio capturar, gu\u00e1rdalo antes. Lo ya guardado no "
+                       L"se pierde.\n\n\u00bfActualizar ahora?",
+                       L"Actualizar SICAM",
+                       MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2 |
+                           MB_SETFOREGROUND) == IDYES;
+}
+
 // Busca al abrir y cada hora, y pregunta antes de instalar. Solo acepta
 // versiones con nuestra firma.
 void BuscarVersiones(HWND principal) {
   ventana = principal;
   const std::wstring numero = std::to_wstring(FLUTTER_VERSION_BUILD);
   win_sparkle_set_appcast_url(SICAM_FEED);
-  win_sparkle_set_eddsa_public_key(SICAM_CLAVE);
+  // Sin clave, WinSparkle aceptaría versiones sin firma.
+  if (!win_sparkle_set_eddsa_public_key(SICAM_CLAVE)) return;
   win_sparkle_set_app_details(L"SICAM", L"SICAM", (L"0.1." + numero).c_str());
   win_sparkle_set_app_build_version(numero.c_str());
   win_sparkle_set_lang("es");
-  win_sparkle_set_automatic_check_for_updates(1);
-  win_sparkle_set_update_check_interval(3600);
+  // Su búsqueda propia se detiene al primer intento sin internet.
+  win_sparkle_set_automatic_check_for_updates(0);
+  win_sparkle_set_can_shutdown_callback(ConfirmarCierre);
   // Se cierra como con la X; el instalador la vuelve a abrir.
   win_sparkle_set_shutdown_request_callback(
       [] { ::PostMessage(ventana, WM_CLOSE, 0, 0); });
   win_sparkle_init();
+  win_sparkle_check_update_without_ui();
+  ::SetTimer(nullptr, 0, 60 * 60 * 1000, [](HWND, UINT, UINT_PTR, DWORD) {
+    win_sparkle_check_update_without_ui();
+  });
 }
 
 }  // namespace

@@ -18,17 +18,18 @@ instalar_anterior() {
   ps "(Start-Process -PassThru '$(cygpath -w "$anterior")' '/VERYSILENT','/SUPPRESSMSGBOXES').WaitForExit()"
   [[ $(version) == 1 ]] || falla 'No se instaló la anterior'
 }
-instalar() { # Pulsa el botón del aviso; falla si no está. Por mensaje: PowerShell no lo reconoce como botón.
-  ps 'Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+pulsar() { # <texto del botón>. Falla si no está. Por mensaje: PowerShell no lo reconoce como botón.
+  BOTON=$1 ps 'Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
     Add-Type -Namespace W -Name U -MemberDefinition "[DllImport(`"user32.dll`")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);"
     $todo = [Windows.Automation.Condition]::TrueCondition
     $botones = [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $todo) |
       Where-Object { (Get-Process -Id $_.Current.ProcessId).ProcessName -eq "sicam" } |
       ForEach-Object { $_.FindAll("Descendants", $todo) } |
-      Where-Object { $_.Current.ClassName -eq "Button" -and $_.Current.Name -like "*Instalar actualiz*" -and $_.Current.IsEnabled -and -not $_.Current.IsOffscreen }
+      Where-Object { $_.Current.ClassName -eq "Button" -and $_.Current.Name -like "*$env:BOTON*" -and $_.Current.IsEnabled -and -not $_.Current.IsOffscreen }
     if (-not $botones) { exit 1 }
     if (-not [W.U]::PostMessage(@($botones)[0].Current.NativeWindowHandle, 0xF5, 0, 0)) { exit 1 }' >"$t/aviso" 2>&1
 }
+instalar() { pulsar 'Instalar actualiz'; }
 esperar() { # <segundos> <orden...>
   local fin=$((SECONDS + $1)); shift
   until "$@"; do ((SECONDS < fin)) || return 1; sleep 2; done
@@ -61,6 +62,7 @@ publicar "$buena"
 instalar_anterior
 esperar 60 instalar || falla 'No avisó de la versión nueva'
 esperar 60 instalar || falla 'No quedó lista para instalar'
+esperar 10 pulsar Yes || falla 'No pidió confirmar antes de cerrar' # El Windows de GitHub está en inglés.
 esperar 60 es_nueva || falla 'No se instaló la versión nueva'
 esperar 30 abierta || falla 'No se volvió a abrir'
 echo 'Listo'
