@@ -468,6 +468,8 @@ class Copia extends ChangeNotifier {
         if (datos != null) {
           _descontar(datos); // Lo que se entregó mientras llegaba.
           _mostrar(datos, ahora);
+          busquedasRecientes.vaciar(); // Quizá cambió un precio o un cliente.
+          huboCambios.value++;
         }
         try {
           await _guardar(datos, ahora, enPartes ? null : nuevos);

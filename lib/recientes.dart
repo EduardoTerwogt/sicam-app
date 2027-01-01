@@ -61,6 +61,9 @@ final busquedasRecientes = Recientes(200);
 /// Avisa que se guardó algo desde aquí: las entregas se piden otra vez, sin esperar.
 final seGuardo = ValueNotifier(0);
 
+/// Llegó algo nuevo de la base, hecho aquí o en otro equipo: lo que está a la vista se pide otra vez.
+final huboCambios = ValueNotifier(0);
+
 /// Los PDF ya guardados, que no cambian: no se bajan dos veces.
 final archivosRecientes = Recientes(20);
 

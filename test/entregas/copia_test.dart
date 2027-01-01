@@ -124,6 +124,22 @@ void main() {
     expect(hora.isBefore(antes.$2), isFalse);
   });
 
+  test('VEN-1: avisa a las demás pantallas solo si algo cambió', () async {
+    var avisos = 0;
+    void contar() => avisos++;
+    huboCambios.addListener(contar);
+    addTearDown(() => huboCambios.removeListener(contar));
+    Map<String, dynamic>? datos = _datos('SIC802');
+    final copia = await abrir((_) async => datos);
+    datos = null;
+    avisos = 0;
+    await copia.actualizar();
+    expect(avisos, 0);
+    datos = _datos('SIC806');
+    await copia.actualizar();
+    expect(avisos, 1);
+  });
+
   test('ENT-1: al guardar algo, lo nuevo aparece sin esperar', () async {
     var folio = 'SIC802';
     final copia = await abrir((_) async => _datos(folio));

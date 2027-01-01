@@ -13,6 +13,8 @@ import 'package:sicam/cotizador/guardar.dart';
 import 'package:sicam/recientes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'cotizador/folios_test.dart' show folioInventado;
+
 Map<String, dynamic> _fila(String folio) => {
   'folio': folio,
   'fecha': '30-dic-2026',
@@ -27,14 +29,20 @@ Map<String, dynamic> _fila(String folio) => {
 final _pedidos = <String>[];
 var _folios = [_fila('SIC901')];
 var _hayRed = true;
+var _vez = 1;
+var _ocupada = false;
 
 Future<http.Response> _contestar(http.Request pedido) async {
   final que = pedido.url.pathSegments.last;
   _pedidos.add(que);
   await Future<void>.delayed(const Duration(milliseconds: 50));
   if (!_hayRed) throw const SocketException('sin red');
+  if (_ocupada) return http.Response('ocupado', 503, request: pedido);
   final datos = switch (que) {
     'abrir_folio' => <String, dynamic>{},
+    'precios_por_completar' => [
+      {'id': 'p$_vez', 'nombre': 'PALA $_vez', 'cantidad': 1},
+    ],
     'token' => {
       'access_token': 'a.eyJzdWIiOiIxIiwiZXhwIjo5OTk5OTk5OTk5fQ.c',
       'refresh_token': 'x',
@@ -118,6 +126,83 @@ void main() {
     expect(find.textContaining('SIC902'), findsOneWidget);
     expect(find.text('Sin conexión. Es lo último que se vio.'), findsOneWidget);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('VEN-1: lo que cambia aparece solo, y tapado no gasta datos', (
+    tester,
+  ) async {
+    await abrirInicio(tester);
+    await tester.pumpAndSettle();
+    _folios = [_fila('SIC902')];
+    huboCambios.value++;
+    await tester.pump(); // Mientras llega, lo anterior sigue a la vista.
+    expect(find.textContaining('SIC901'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SIC902'), findsOneWidget);
+
+    final navegador = tester.state<NavigatorState>(find.byType(Navigator));
+    navegador
+        .push(MaterialPageRoute<void>(builder: (_) => const Scaffold()))
+        .ignore();
+    await tester.pumpAndSettle();
+    _pedidos.clear();
+    _folios = [_fila('SIC903')];
+    huboCambios.value++;
+    huboCambios.value++;
+    await tester.pumpAndSettle();
+    expect(_pedidos, isNot(contains('buscar_folios')));
+    navegador.pop();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SIC903'), findsOneWidget);
+    expect(_pedidos.where((p) => p == 'buscar_folios'), hasLength(1));
+  });
+
+  testWidgets('VEN-1: si falló la red al actualizar, lo intenta solo', (
+    tester,
+  ) async {
+    await abrirInicio(tester);
+    await tester.pumpAndSettle();
+    _folios = [_fila('SIC902')];
+    _hayRed = false;
+    huboCambios.value++;
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SIC901'), findsOneWidget);
+    _hayRed = true;
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SIC902'), findsOneWidget);
+  });
+
+  testWidgets('VEN-1: si el servidor falla al actualizar, lo visto se queda', (
+    tester,
+  ) async {
+    await abrirInicio(tester);
+    await tester.pumpAndSettle();
+    _ocupada = true;
+    addTearDown(() => _ocupada = false);
+    huboCambios.value++;
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(find.textContaining('SIC901'), findsOneWidget);
+    expect(find.textContaining('No se pudo actualizar'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('CIE-1: lo que llega no mueve los precios que se escriben', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: Detalle(folioInventado()))),
+    );
+    await tester.scrollUntilVisible(find.text('Completar precios'), 200);
+    await tester.tap(find.text('Completar precios'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '190');
+    _vez = 2;
+    huboCambios.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('PALA 1'), findsOneWidget);
+    expect(find.text('190'), findsOneWidget);
   });
 
   testWidgets('VEN-1: al abrir la app ya está lo último, solo de quien entró', (

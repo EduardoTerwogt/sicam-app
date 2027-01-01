@@ -149,6 +149,41 @@ void main() {
     },
   );
 
+  prueba('VEN-1: lo que se hace en otro equipo aparece sin refrescar', (
+    tester,
+  ) async {
+    await _abrirFolios(tester, escritorio);
+    final folio = await folioNuevo(precioDePala: null);
+    await filaDe(tester, folio);
+    await tocarFila(tester, folio);
+    await esperar(tester, find.text('Cancelar folio'));
+    await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
+
+    // Directo en la base: esta app no sabe que pasó.
+    final base = Supabase.instance.client;
+    final [pala] = await base
+        .from('partidas_estado')
+        .select('partida_id, folios!inner()')
+        .eq('folios.folio', folio)
+        .eq('descripcion', 'PALA CUADRADA');
+    await esperar(tester, find.text('Completar precios'));
+    await base.rpc<void>(
+      'completar_precios',
+      params: {
+        'folio_pedido': folio,
+        'precios': [
+          {'id': pala['partida_id'], 'unitario': 190},
+        ],
+      },
+    );
+    await esperarQueSeVaya(
+      tester,
+      find.text('Completar precios'),
+      segundos: 40,
+    );
+    expect(find.text(r'$2,700.00'), findsWidgets);
+  });
+
   prueba('VEN-1: sin señal lo dice y deja reintentar', (tester) async {
     await _abrirFolios(tester, celular);
     sinSenal = true;
