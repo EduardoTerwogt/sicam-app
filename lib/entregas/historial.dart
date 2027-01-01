@@ -34,26 +34,23 @@ class _Detalle extends StatelessWidget {
     final ultima = folio.entregas.last;
     return DetalleDeEntregas(
       folio,
-      datos: [
-        for (final (nombre, valor) in [
-          (
-            'Fecha de entrega',
-            ultima.fecha == null ? null : fechaYHora(ultima.fecha!),
-          ),
-          ('Entregado a', ultima.recibe),
-          ('Teléfono', ultima.telefono),
-          ('Comentarios', ultima.comentarios),
-        ])
-          if (valor != null && valor.trim().isNotEmpty) (nombre, valor),
-      ],
+      recibio: datosDeEntrega(
+        recibe: ultima.recibe,
+        fecha: ultima.fecha == null ? null : fechaYHora(ultima.fecha!),
+        telefono: ultima.telefono,
+        comentarios: ultima.comentarios,
+      ),
+      abiertas: false,
       listas: [
         (
           titulo: 'Productos entregados',
+          tono: Tono.entregado,
           ya: false,
           productos: folio.entregados,
         ),
         (
           titulo: 'Pendientes de entregar',
+          tono: Tono.pendiente,
           ya: false,
           productos: folio.porEntregar,
         ),
@@ -75,21 +72,25 @@ class _Detalle extends StatelessWidget {
       if (entrega.comprobante == null) 'Sin comprobante',
     ].join(' · ');
     final escritorio = enEscritorio(context);
-    return switch (entrega.comprobante) {
+    final archivo = switch (entrega.comprobante) {
       final ruta? => ArchivoPdf(
         key: ValueKey(ruta),
         nombre: '${folio.folio} Comprobante $numero.pdf',
         titulo: 'Comprobante $numero.pdf',
-        enlace: escritorio ? 'Comprobante $numero.pdf · $detalle' : null,
+        enlace: escritorio ? 'Comprobante' : null,
         detalle: detalle,
         pedir: () => copia.comprobante(ruta),
         enLista: true,
       ),
-      null when escritorio => Text('Entrega $numero · $detalle'),
-      null => ListTile(
-        title: Text('Entrega $numero', style: negrita),
-        subtitle: Text(detalle),
-      ),
+      null => null,
     };
+    if (escritorio) {
+      return RenglonDeArchivo('Entrega $numero', detalle, derecha: [?archivo]);
+    }
+    return archivo ??
+        ListTile(
+          title: Text('Entrega $numero', style: negrita),
+          subtitle: Text(detalle),
+        );
   }
 }

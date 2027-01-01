@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sicam/barra.dart';
 import 'package:sicam/campo.dart';
+import 'package:sicam/cotizador/calculos.dart';
 import 'package:sicam/cotizador/campos.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/cotizar.dart';
@@ -390,4 +391,40 @@ void main() {
       isNull,
     );
   });
+
+  testWidgets(
+    'COT-2: en escritorio, aun con importes grandes, las sumas se leen',
+    (tester) async {
+      final c = _llena(precio: 12500)
+        ..tipoDescuento = TipoDescuento.porcentaje
+        ..valorDescuento = 10
+        ..cambiarIva(true);
+      for (final ancho in [756.0, 1036.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: SizedBox(
+                width: ancho,
+                child: Material(
+                  child: BarraDeTotales(
+                    c,
+                    ajustes: const Wrap(
+                      children: [SizedBox(width: 330, height: 36)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final suma = find.text('Subtotal');
+        expect(
+          // La letra de las pruebas es casi del doble de ancho que la de la app.
+          tester.getRect(suma).height,
+          greaterThan(tester.getSize(suma).height * 0.7),
+          reason: 'a $ancho de ancho',
+        );
+      }
+    },
+  );
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../estilo.dart';
 import 'comprobante.dart' show rutaDeEntrega;
+import '../tabla.dart';
 import 'copia.dart';
 import 'lista.dart';
 import 'registrar.dart';
@@ -62,17 +63,20 @@ class _Detalle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DetalleDeEntregas(
     folio,
-    datos: [
-      if (folio.contacto case final contacto?) ('Contacto', contacto),
-      if (folio.telefono case final telefono?) ('Teléfono', telefono),
-    ],
+    abiertas: true,
     listas: [
       (
         titulo: 'Pendientes de entregar',
+        tono: Tono.pendiente,
         ya: false,
         productos: folio.porEntregar,
       ),
-      (titulo: 'Ya entregado', ya: true, productos: folio.entregados),
+      (
+        titulo: 'Ya entregado',
+        tono: Tono.entregado,
+        ya: true,
+        productos: folio.entregados,
+      ),
     ],
   );
 }

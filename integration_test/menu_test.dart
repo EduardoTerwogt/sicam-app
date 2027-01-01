@@ -71,7 +71,7 @@ void main() {
     final numero = tester.widget<Text>(folio).data!;
     await tocar(tester, folio);
     seEstaEn('Folios');
-    await esperar(tester, find.text('Cotización.pdf'));
+    await esperar(tester, find.byTooltip('$numero Cotización.pdf'));
     expect(find.text(numero), findsNWidgets(2)); // En la tabla y en el detalle.
   });
 }

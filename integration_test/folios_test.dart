@@ -48,8 +48,12 @@ void main() {
 
     await esperar(tester, find.text(r'$5,637.60'));
     expect(find.text('Parcial'), findsOneWidget);
+    // Quién recibió, y los productos al abrirlos.
+    expect(find.text('SR. RECIBE'), findsOneWidget);
+    expect(find.text('5 de 12'), findsNothing);
+    await tocar(tester, find.text('3 productos'));
     expect(find.text('5 de 12'), findsOneWidget);
-    expect(find.text('8 canceladas'), findsOneWidget);
+    expect(find.text('Pendiente · 8 canceladas'), findsOneWidget);
 
     await tocar(tester, find.text('Versión 1'));
     expect(find.text('SIC801 · Versión 1'), findsOneWidget);
@@ -76,10 +80,10 @@ void main() {
       // Otras pruebas dejan folios cancelados: se abre el de ejemplo.
       await esperar(tester, find.text('SIC804'));
       await tocar(tester, find.text('SIC804'));
-      await esperar(tester, find.text('Cotización.pdf'));
+      await esperar(tester, find.byTooltip('SIC804 Cotización.pdf'));
       expect(find.text('SIC801'), findsNothing);
       await tocar(tester, find.byTooltip('Cerrar'));
-      expect(find.text('Cotización.pdf'), findsNothing);
+      expect(find.byTooltip('SIC804 Cotización.pdf'), findsNothing);
 
       await tocar(tester, find.text('Todos'));
       await esperar(tester, find.text('SIC803'));
@@ -98,7 +102,12 @@ void main() {
       expect(find.byTooltip('Cerrar'), findsNothing);
       final completa = ancho();
       await tocarFila(tester, 'SIC801');
-      await esperar(tester, find.text('FLETE'));
+      final productos = find.textContaining('Productos');
+      await esperar(tester, productos);
+      expect(find.text('FLETE'), findsNothing);
+      await tocar(tester, productos);
+      expect(find.text('FLETE'), findsOneWidget);
+      expect(find.text('Entregado a'), findsOneWidget);
       expect(find.text('Total'), findsOneWidget); // Solo el del detalle.
       expect(ancho(), lessThan(completa / 2));
       await tocarFila(tester, 'SIC801');
@@ -117,9 +126,11 @@ void main() {
         ('SIC805', 'REVOLVEDORA 1 SACO|30 DIAS'),
       ]) {
         await tocarFila(tester, folio);
-        await esperar(tester, find.text(producto));
+        await esperar(tester, productos);
         // En la lista y en el detalle, sin tener que subir.
         expect(find.text(folio).hitTestable(), findsNWidgets(2));
+        await tocar(tester, productos);
+        await bajarA(tester, find.text(producto));
       }
 
       await tester.tap(find.byType(TextField));

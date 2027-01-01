@@ -249,18 +249,25 @@ class DetalleDeEntregas extends StatelessWidget {
   const DetalleDeEntregas(
     this.folio, {
     super.key,
-    required this.datos,
+    this.recibio = const [],
+    required this.abiertas,
     required this.listas,
     this.comprobantes = const [],
   });
 
   final Folio folio;
 
-  /// Los que no son la empresa y la obra.
-  final List<(String, String)> datos;
+  /// Los datos de la última entrega.
+  final FilaDeDatos recibio;
 
-  /// Título, productos, cuántas piezas y si van tachados.
-  final List<({String titulo, bool ya, List<(String, num?)> productos})> listas;
+  /// Si los productos se ven al entrar.
+  final bool abiertas;
+
+  /// Qué son los productos, cuántas piezas y si van tachados.
+  final List<
+    ({String titulo, Tono tono, bool ya, List<(String, num?)> productos})
+  >
+  listas;
   final List<Widget> comprobantes;
 
   static String _piezas(num? cuantas) =>
@@ -270,19 +277,28 @@ class DetalleDeEntregas extends StatelessWidget {
   Widget build(BuildContext context) {
     final estatus = _ListaDeFoliosState._parcial(folio);
     final conAlgo = listas.where((l) => l.productos.isNotEmpty);
+    final contacto = [
+      if (folio.contacto case final contacto?) ('Contacto', contacto),
+      if (folio.telefono case final telefono?) ('Teléfono', telefono),
+    ];
     if (enEscritorio(context)) {
       return DetalleEnHoja(
         titulo: folio.folio,
         estatus: estatus,
         datos: [
-          ('Empresa', folio.empresa),
-          if (folio.obra case final obra?) ('Obra', obra),
-          ...datos,
+          [
+            ('Empresa', folio.empresa),
+            if (folio.obra case final obra?) ('Obra', obra),
+            ...contacto,
+          ],
+          recibio,
         ],
+        abiertas: abiertas,
         secciones: [
           for (final lista in conAlgo)
             (
               titulo: lista.titulo,
+              tono: lista.tono,
               cuantos: lista.productos.length,
               columnas: const [cantidades],
               renglones: [
@@ -293,7 +309,9 @@ class DetalleDeEntregas extends StatelessWidget {
                     celdas: [
                       Text(
                         _piezas(cuantas),
-                        style: lista.ya ? numeros.merge(tachado) : numeros,
+                        style: lista.ya
+                            ? numeros.copyWith(color: tachado.color)
+                            : numeros,
                       ),
                     ],
                     tachado: lista.ya,
@@ -303,14 +321,10 @@ class DetalleDeEntregas extends StatelessWidget {
               ],
             ),
         ],
-        pie: comprobantes.isEmpty
-            ? null
-            : ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 110),
-                child: SingleChildScrollView(
-                  child: Enlaces('Comprobantes', comprobantes),
-                ),
-              ),
+        grupos: [
+          if (comprobantes.isNotEmpty)
+            (titulo: 'Entregas', renglones: comprobantes),
+        ],
       );
     }
     return ListaDeDetalle([
@@ -318,21 +332,43 @@ class DetalleDeEntregas extends StatelessWidget {
         titulo: folio.empresa,
         lineas: [folio.obra ?? ''],
         estatus: estatus,
-        datos: datos,
+        datos: recibio.isEmpty ? contacto : recibio,
       ),
       if (comprobantes.isNotEmpty) Renglones(comprobantes),
       for (final lista in conAlgo)
-        ListaCompacta(lista.titulo, [
-          for (final (nombre, cuantas) in lista.productos)
-            RenglonCompacto(
-              nombre,
-              derecha: _piezas(cuantas),
-              tachado: lista.ya,
-            ),
-        ]),
+        ListaCompacta(
+          key: ValueKey(lista.titulo),
+          lista.titulo,
+          tono: lista.tono,
+          abierta: abiertas,
+          [
+            for (final (nombre, cuantas) in lista.productos)
+              RenglonCompacto(
+                nombre,
+                derecha: _piezas(cuantas),
+                tachado: lista.ya,
+              ),
+          ],
+        ),
     ]);
   }
 }
+
+/// A quién y cuándo se entregó. Sin lo que no se escribió.
+FilaDeDatos datosDeEntrega({
+  String? recibe,
+  String? fecha,
+  String? telefono,
+  String? comentarios,
+}) => [
+  for (final (nombre, valor) in [
+    ('Entregado a', recibe),
+    ('Fecha de entrega', fecha),
+    ('Teléfono', telefono),
+    ('Comentarios', comentarios),
+  ])
+    if (valor != null && valor.trim().isNotEmpty) (nombre, valor),
+];
 
 /// Lo entregado y lo que falta de un folio, para sus listas.
 extension ProductosDeEntrega on Folio {

@@ -85,12 +85,7 @@ class Campo extends StatelessWidget {
           onTap: alTocar,
           decoration: InputDecoration(
             hintText: sugerencia,
-            prefixIcon: icono == null || !sinNombre
-                ? null
-                : Icon(icono, size: 18, color: textoSuave),
-            suffixIcon: icono == null || sinNombre
-                ? null
-                : Icon(icono, color: textoSuave),
+            suffixIcon: icono == null ? null : Icon(icono, color: textoSuave),
           ),
           keyboardType: teclado,
           inputFormatters: formatos,

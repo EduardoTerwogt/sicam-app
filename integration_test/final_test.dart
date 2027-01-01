@@ -35,7 +35,7 @@ void main() {
       );
       expect(sinPrecio, findsOneWidget);
       await tocar(tester, enLista);
-      await esperar(tester, find.text('Falta precio'));
+      await esperar(tester, find.text('Completar precios'));
       expect(find.text('Final.pdf'), findsNothing);
       await tocar(tester, find.text('Completar precios'));
       await esperar(tester, find.byType(CampoNumero));
@@ -43,8 +43,9 @@ void main() {
       await tester.pump();
       await tocar(tester, find.text('Guardar precios'));
       await esperarQueSeVaya(tester, find.text('Guardar precios'));
-      await esperarQueSeVaya(tester, find.text('Falta precio'));
+      await esperarQueSeVaya(tester, find.text('Completar precios'));
       expect(find.text(r'$2,700.00'), findsNWidgets(2)); // Subtotal y total.
+      await tocar(tester, find.text('2 productos'));
       expect(find.text('Falta precio'), findsNothing);
 
       await esperarFinal(tester);
@@ -116,6 +117,8 @@ void main() {
       await esperar(tester, find.text('Cancelar todo lo que falta'));
       await tocar(tester, find.text('Cancelar todo lo que falta'));
       await tester.tap(find.text('Sí, cancelar'));
+      await esperar(tester, find.text('2 productos'));
+      await tocar(tester, find.text('2 productos'));
       await esperar(tester, find.text('Cancelado'));
       await esperarFinal(tester);
       final base = Supabase.instance.client;
@@ -145,6 +148,7 @@ void main() {
       await salir(tester);
 
       await verFolio(folio);
+      await tocar(tester, find.text('2 productos'));
       expect(find.text('3 · 7 canceladas'), findsOneWidget);
       await esperarFinal(tester);
       expect(await finales(), 2);

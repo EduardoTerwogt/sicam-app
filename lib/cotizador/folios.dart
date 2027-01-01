@@ -10,6 +10,7 @@ import '../avance.dart';
 import '../barra.dart';
 import '../estilo.dart';
 import '../entregas/copia.dart' show Copia;
+import '../entregas/lista.dart' show datosDeEntrega;
 import '../etiqueta.dart';
 import '../menu.dart' show nuevaCotizacion;
 import '../pdf.dart';
@@ -23,6 +24,9 @@ import 'generada.dart';
 import 'guardar.dart';
 
 typedef Fila = Map<String, dynamic>;
+
+/// Muestra algo en otra pantalla, con su título.
+typedef _Abrir = void Function(String titulo, Widget contenido);
 
 /// Cuántos se piden a la vez.
 const _tope = 100;
@@ -564,28 +568,13 @@ class Detalle extends StatelessWidget {
     );
     void alCancelar() =>
         cambiar('Cancelar', _porCancelar, (faltan) => _Cancelar(folio, faltan));
-    final deVersiones = [
-      if (versiones.length > 1)
-        for (final version in versiones)
-          (
-            'Versión ${version['numero']}',
-            version['fecha'] as String,
-            version['vigente'] as bool,
-            () => abrir(
-              '$folio · Versión ${version['numero']}',
-              Resumen(Cotizacion.deBorrador(version)),
-            ),
-          ),
-    ];
-    final deEntregas = [
-      for (final (i, entrega) in entregas.indexed)
-        (
-          'Entrega ${i + 1}',
-          _resumen(entrega),
-          () => abrir('$folio · Entrega ${i + 1}', _Entrega(entrega)),
-        ),
-    ];
-    final archivos = _archivos(context, folio, vigente, entregas);
+    final ultima = entregas.lastOrNull;
+    final recibio = datosDeEntrega(
+      recibe: ultima?['recibe'] as String?,
+      fecha: [?ultima?['fecha'], ?ultima?['hora']].join(' '),
+      telefono: ultima?['telefono'] as String?,
+      comentarios: ultima?['comentarios'] as String?,
+    );
 
     if (enEscritorio(context)) {
       return DetalleEnHoja(
@@ -593,37 +582,39 @@ class Detalle extends StatelessWidget {
         estatus: [Etiqueta(estatus)],
         acciones: [
           if (faltaPrecio)
-            TextButton(
-              style: botonSinFondo,
+            FilledButton(
               onPressed: completar,
               child: const Text('Completar precios'),
             ),
           if (sePuedeCancelar)
             TextButton(
-              style: botonSinFondo.copyWith(
-                foregroundColor: const WidgetStatePropertyAll(rojo),
-              ),
+              style: botonDeCancelar,
               onPressed: alCancelar,
               child: const Text('Cancelar folio'),
             ),
         ],
         datos: [
-          for (final (nombre, valor) in [
-            ('Empresa', cotizacion.empresa),
-            ('Obra', cotizacion.obra),
-            ('Contacto', cotizacion.contacto),
-            ('Teléfono', cotizacion.telefono),
-            ('Correo', cotizacion.correo),
-          ])
-            if (valor.isNotEmpty) (nombre, valor),
+          [
+            for (final (nombre, valor) in [
+              ('Empresa', cotizacion.empresa),
+              ('Obra', cotizacion.obra),
+              ('Contacto', cotizacion.contacto),
+              ('Teléfono', cotizacion.telefono),
+              ('Correo', cotizacion.correo),
+            ])
+              if (valor.isNotEmpty) (nombre, valor),
+          ],
+          recibio,
         ],
+        abiertas: false,
         secciones: [
           (
             titulo: 'Productos',
+            tono: Tono.neutro,
             cuantos: cuantos,
             columnas: [
               cantidades,
-              (nombre: 'Entregado', ancho: 112, dinero: false),
+              (nombre: 'Entregado', ancho: 104, dinero: false),
               columnaDeDinero('Precio'),
               columnaDeDinero('Importe'),
             ],
@@ -656,41 +647,30 @@ class Detalle extends StatelessWidget {
             ],
           ),
         ],
-        pie: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 110),
-                child: SingleChildScrollView(
-                  child: Wrap(
-                    spacing: 24,
-                    runSpacing: 8,
-                    children: [
-                      if (deVersiones.isNotEmpty)
-                        Enlaces('Versiones', [
-                          for (final (nombre, _, enUso, ver) in deVersiones)
-                            Enlace(
-                              enUso ? '$nombre · En uso' : nombre,
-                              alTocar: ver,
-                            ),
-                        ]),
-                      if (deEntregas.isNotEmpty)
-                        Enlaces('Entregas', [
-                          for (final (nombre, detalle, ver) in deEntregas)
-                            Enlace('$nombre · $detalle', alTocar: ver),
-                        ]),
-                      Enlaces('Archivos', archivos),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SumasEnHoja(cotizacion, utilidad: utilidad, alFinal: 16),
-          ],
-        ),
+        totales: BarraDeTotales(cotizacion, utilidad: utilidad),
+        grupos: _grupos(context, folio, versiones, entregas, abrir),
       );
     }
+    final deVersiones = [
+      if (versiones.length > 1)
+        for (final version in versiones)
+          ListTile(
+            title: Text('Versión ${version['numero']}', style: negrita),
+            subtitle: Text(version['fecha'] as String),
+            trailing: version['vigente'] as bool
+                ? const Etiqueta('En uso')
+                : null,
+            onTap: () => _verVersion(abrir, folio, version),
+          ),
+    ];
+    final deEntregas = [
+      for (final (i, entrega) in entregas.indexed)
+        ListTile(
+          title: Text('Entrega ${i + 1}', style: negrita),
+          subtitle: Text(_resumen(entrega)),
+          onTap: () => _verEntrega(abrir, folio, i + 1, entrega),
+        ),
+    ];
     return ListaDeDetalle([
       FichaCompacta(
         titulo: cotizacion.empresa,
@@ -701,30 +681,24 @@ class Detalle extends StatelessWidget {
           cotizacion.correo,
         ].where((dato) => dato.isNotEmpty).join(' · '),
         estatus: [Etiqueta(estatus)],
+        datos: recibio,
       ),
-      ListaCompacta(cuantosProductos(cuantos), [
+      ListaCompacta(cuantosProductos(cuantos), abierta: false, [
         for (final p in productos)
           RenglonCompacto(
             p.nombre,
             cantidad: p.cantidad == null ? '' : escribirNumero(p.cantidad),
-            marca: p.faltaPrecio
-                ? Wrap(
-                    spacing: 8,
-                    children: [?p.avance(), faltaPrecioCompacto(context)],
-                  )
-                : p.bajo != null
-                ? Wrap(
-                    spacing: 8,
-                    children: [
-                      // Se entregó y después se quitó de la cotización.
-                      ?p.avance(),
-                      Text(
-                        p.bajo!,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  )
-                : p.avance(),
+            marca: switch ([
+              ?p.avance(conEntregas: entregas.isNotEmpty),
+              if (p.faltaPrecio)
+                faltaPrecioCompacto(context)
+              else if (p.bajo case final bajo?)
+                Text(bajo, style: Theme.of(context).textTheme.bodySmall),
+            ]) {
+              [] => null,
+              [final una] => una,
+              final varias => Wrap(spacing: 8, children: varias),
+            },
             derecha: p.importe == null ? '' : pesos(p.importe!),
             tachado: p.cancelado,
           ),
@@ -734,26 +708,12 @@ class Detalle extends StatelessWidget {
           onPressed: completar,
           child: const Text('Completar precios'),
         ),
-      if (deVersiones.isNotEmpty)
-        SeccionDeDetalle('Versiones', [
-          for (final (nombre, detalle, enUso, ver) in deVersiones)
-            ListTile(
-              title: Text(nombre, style: negrita),
-              subtitle: Text(detalle),
-              trailing: enUso ? const Etiqueta('En uso') : null,
-              onTap: ver,
-            ),
-        ]),
-      if (deEntregas.isNotEmpty)
-        SeccionDeDetalle('Entregas', [
-          for (final (nombre, detalle, ver) in deEntregas)
-            ListTile(
-              title: Text(nombre, style: negrita),
-              subtitle: Text(detalle),
-              onTap: ver,
-            ),
-        ]),
-      SeccionDeDetalle('Archivos', archivos),
+      if (deVersiones.isNotEmpty) SeccionDeDetalle('Versiones', deVersiones),
+      if (deEntregas.isNotEmpty) SeccionDeDetalle('Entregas', deEntregas),
+      SeccionDeDetalle(
+        'Archivos',
+        _archivos(context, folio, vigente, entregas),
+      ),
       if (sePuedeCancelar)
         TextButton(
           style: botonDeCancelar,
@@ -785,111 +745,215 @@ class Detalle extends StatelessWidget {
   static String _resumen(Fila entrega) =>
       [?entrega['fecha'], ?entrega['recibe']].join(' · ');
 
+  static void _verVersion(_Abrir abrir, String folio, Fila version) => abrir(
+    '$folio · Versión ${version['numero']}',
+    Resumen(Cotizacion.deBorrador(version)),
+  );
+
+  static void _verEntrega(
+    _Abrir abrir,
+    String folio,
+    int numero,
+    Fila entrega,
+  ) => abrir('$folio · Entrega $numero', _Entrega(entrega));
+
+  /// Con [enlace], solo ese texto; si no, un renglón.
+  static ArchivoPdf _archivo(
+    String folio,
+    String nombre,
+    Object clave,
+    Future<Uint8List> Function() pedir, {
+    String detalle = '',
+    String? enlace,
+  }) => ArchivoPdf(
+    key: ValueKey(
+      clave,
+    ), // El PDF ya abierto es de este archivo, no de su lugar.
+    nombre: '$folio $nombre.pdf',
+    titulo: '$nombre.pdf',
+    enlace: enlace,
+    detalle: detalle,
+    pedir: pedir,
+    enLista: true,
+  );
+
+  static ArchivoPdf _guardado(
+    String folio,
+    String nombre,
+    Fila guardado, {
+    String detalle = '',
+    String? enlace,
+  }) => _archivo(
+    folio,
+    nombre,
+    guardado['ruta'] as String,
+    () async => descargarArchivo(guardado['ruta'] as String),
+    detalle: detalle,
+    enlace: enlace,
+  );
+
+  /// El de la versión en uso se crea al abrirlo, si aún no existe.
+  static ArchivoPdf _cotizacion(String folio, Fila vigente, {String? enlace}) =>
+      _archivo(
+        folio,
+        'Cotización',
+        'cotizacion-${vigente['numero']}',
+        () => pdfDeCotizacion(folio, vigente['numero'] as int),
+        detalle: 'Versión ${vigente['numero']} · ${vigente['fecha']}',
+        enlace: enlace,
+      );
+
+  List<Fila> _guardados(String tipo) => [
+    for (final a in _lista('archivos'))
+      if (a['tipo'] == tipo) a,
+  ];
+
+  /// Por qué el PDF final todavía no está. Nulo si ya está o no toca.
+  String? get _finalPorCrear =>
+      datos['estatus'] != 'Entregado' || datos['final'] == null
+      ? null
+      : _lista('productos').any((p) => p['falta_precio'] as bool)
+      ? 'Falta un precio'
+      : datos['final'] == 'fallo'
+      ? 'No se ha podido crear. Se intenta de nuevo solo.'
+      : 'Creando…';
+
+  /// Solo el último: los anteriores no llevan una entrega que llegó tarde.
+  Fila? get _final =>
+      _finalPorCrear == null ? _guardados('final').lastOrNull : null;
+
+  static Widget _actualizar() => IconButton(
+    tooltip: 'Actualizar',
+    icon: const Icon(Icons.refresh),
+    onPressed: () => _cambios.value++,
+  );
+
+  /// Al pie del folio, en escritorio.
+  List<GrupoDeArchivos> _grupos(
+    BuildContext context,
+    String folio,
+    List<Fila> versiones,
+    List<Fila> entregas,
+    _Abrir abrir,
+  ) {
+    Fila? deVersion(Fila version) =>
+        _guardados('cotizacion')
+            .where((a) => a['version'] == version['numero'])
+            .firstOrNull;
+    final comprobantes = _guardados('comprobante');
+    ArchivoPdf comprobante(Fila guardado, String nombre) =>
+        _guardado(folio, nombre, guardado, enlace: 'Comprobante');
+    return [
+      (
+        titulo: 'Cotización',
+        renglones: [
+          for (final version in versiones)
+            RenglonDeArchivo(
+              'Versión ${version['numero']}',
+              version['fecha'] as String,
+              alTocar: () => _verVersion(abrir, folio, version),
+              derecha: [
+                if (version['vigente'] as bool) ...[
+                  if (versiones.length > 1) const Etiqueta('En uso'),
+                  _cotizacion(folio, version, enlace: 'PDF'),
+                ] else if (deVersion(version) case final guardado?)
+                  _guardado(
+                    folio,
+                    'Cotización versión ${version['numero']}',
+                    guardado,
+                    enlace: 'PDF',
+                  ),
+              ],
+            ),
+        ],
+      ),
+      if (entregas.isNotEmpty || comprobantes.isNotEmpty)
+        (
+          titulo: 'Entregas',
+          renglones: [
+            for (final (i, entrega) in entregas.indexed)
+              RenglonDeArchivo(
+                'Entrega ${i + 1}',
+                _resumen(entrega),
+                alTocar: () => _verEntrega(abrir, folio, i + 1, entrega),
+                derecha: [
+                  for (final guardado in comprobantes)
+                    if (guardado['entrega'] == entrega['id'])
+                      comprobante(guardado, 'Comprobante ${i + 1}'),
+                ],
+              ),
+            for (final guardado in comprobantes)
+              if (!entregas.any((e) => e['id'] == guardado['entrega']))
+                RenglonDeArchivo(
+                  'Comprobante',
+                  guardado['fecha'] as String,
+                  derecha: [comprobante(guardado, 'Comprobante')],
+                ),
+          ],
+        ),
+      if (_final case final guardado?)
+        (
+          titulo: 'Documento final',
+          renglones: [
+            RenglonDeArchivo(
+              'Final firmado',
+              guardado['fecha'] as String,
+              derecha: [_guardado(folio, 'Final', guardado, enlace: 'PDF')],
+            ),
+          ],
+        )
+      else if (_finalPorCrear case final estado?)
+        (
+          titulo: 'Documento final',
+          renglones: [
+            RenglonDeArchivo('Final firmado', estado, derecha: [_actualizar()]),
+          ],
+        ),
+    ];
+  }
+
+  /// En el celular.
   List<Widget> _archivos(
     BuildContext context,
     String folio,
     Fila vigente,
     List<Fila> entregas,
-  ) {
-    ArchivoPdf archivo(
-      String nombre,
-      String detalle,
-      Object clave,
-      Future<Uint8List> Function() pedir,
-    ) => ArchivoPdf(
-      key: ValueKey(
-        clave,
-      ), // El PDF ya abierto es de este archivo, no de su lugar.
-      nombre: '$folio $nombre.pdf',
-      titulo: '$nombre.pdf',
-      enlace: enEscritorio(context) ? '$nombre.pdf' : null,
-      detalle: detalle,
-      pedir: pedir,
-      enLista: true,
-    );
-
-    ArchivoPdf guardadoEnBase(Fila guardado) {
-      final fecha = guardado['fecha'] as String;
-      final entrega = entregas.indexWhere(
-        (e) => e['id'] == guardado['entrega'],
-      );
-      final (nombre, detalle) = switch (guardado['tipo']) {
-        'cotizacion' => ('Cotización versión ${guardado['version']}', fecha),
-        'comprobante' when entrega >= 0 => (
-          'Comprobante ${entrega + 1}',
-          _resumen(entregas[entrega]),
-        ),
-        'comprobante' => ('Comprobante', fecha),
-        _ => ('Final', fecha),
-      };
-      return archivo(
-        nombre,
-        detalle,
-        guardado['ruta'] as String,
-        () async => descargarArchivo(guardado['ruta'] as String),
-      );
-    }
-
-    final guardados = _lista('archivos');
-    final finales = guardados.where((a) => a['tipo'] == 'final');
-    final porCrear = datos['estatus'] != 'Entregado' || datos['final'] == null
-        ? null
-        : _lista('productos').any((p) => p['falta_precio'] as bool)
-        ? 'Falta un precio'
-        : datos['final'] == 'fallo'
-        ? 'No se ha podido crear. Se intenta de nuevo solo.'
-        : 'Creando…';
-    return [
-      // El de la versión en uso se crea al abrirlo, si aún no existe.
-      archivo(
-        'Cotización',
-        'Versión ${vigente['numero']} · ${vigente['fecha']}',
-        'cotizacion-${vigente['numero']}',
-        () => pdfDeCotizacion(folio, vigente['numero'] as int),
+  ) => [
+    _cotizacion(folio, vigente),
+    for (final guardado in _lista('archivos'))
+      if (switch (guardado['tipo']) {
+        'cotizacion' => guardado['version'] != vigente['numero'],
+        'final' => guardado == _final,
+        _ => true,
+      })
+        _enRenglon(folio, guardado, entregas),
+    if (_finalPorCrear case final estado?)
+      ListTile(
+        contentPadding: margenConBoton,
+        leading: const Icon(Icons.description_outlined, color: textoSuave),
+        title: const Text('Final.pdf', style: negrita),
+        subtitle: Text(estado),
+        trailing: _actualizar(),
       ),
-      for (final guardado in guardados)
-        if (switch (guardado['tipo']) {
-          'cotizacion' => guardado['version'] != vigente['numero'],
-          // Solo el último: los anteriores no llevan una entrega que llegó tarde.
-          'final' => porCrear == null && guardado == finales.last,
-          _ => true,
-        })
-          guardadoEnBase(guardado),
-      if (porCrear case final estado?)
-        enEscritorio(context)
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Final.pdf · $estado',
-                    style: const TextStyle(color: textoSuave),
-                  ),
-                  SizedBox.square(
-                    dimension: 20,
-                    child: IconButton(
-                      tooltip: 'Actualizar',
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.refresh, size: 16),
-                      onPressed: () => _cambios.value++,
-                    ),
-                  ),
-                ],
-              )
-            : ListTile(
-                contentPadding: margenConBoton,
-                leading: const Icon(
-                  Icons.description_outlined,
-                  color: textoSuave,
-                ),
-                title: const Text('Final.pdf', style: negrita),
-                subtitle: Text(estado),
-                trailing: IconButton(
-                  tooltip: 'Actualizar',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () => _cambios.value++,
-                ),
-              ),
-    ];
+  ];
+
+  static ArchivoPdf _enRenglon(
+    String folio,
+    Fila guardado,
+    List<Fila> entregas,
+  ) {
+    final fecha = guardado['fecha'] as String;
+    final entrega = entregas.indexWhere((e) => e['id'] == guardado['entrega']);
+    final (nombre, detalle) = switch (guardado['tipo']) {
+      'cotizacion' => ('Cotización versión ${guardado['version']}', fecha),
+      'comprobante' when entrega >= 0 => (
+        'Comprobante ${entrega + 1}',
+        _resumen(entregas[entrega]),
+      ),
+      'comprobante' => ('Comprobante', fecha),
+      _ => ('Final', fecha),
+    };
+    return _guardado(folio, nombre, guardado, detalle: detalle);
   }
 }
 
@@ -918,16 +982,18 @@ class _Producto {
       ? 'Ya no está en la cotización'
       : null;
 
-  Widget? avance({bool enHoja = false}) => switch (entrega) {
-    final p? => Avance(
-      pedido: p['pedido'] as num?,
-      entregado: p['entregado'] as num,
-      cancelado: p['cancelado'] as num? ?? 0,
-      estatus: p['estatus'] as String,
-      enHoja: enHoja,
-    ),
-    null => null,
-  };
+  Widget? avance({bool enHoja = false, bool conEntregas = false}) =>
+      switch (entrega) {
+        final p? => Avance(
+          pedido: p['pedido'] as num?,
+          entregado: p['entregado'] as num,
+          cancelado: p['cancelado'] as num? ?? 0,
+          estatus: p['estatus'] as String,
+          enHoja: enHoja,
+          conEntregas: conEntregas,
+        ),
+        null => null,
+      };
 }
 
 class _Entrega extends StatelessWidget {

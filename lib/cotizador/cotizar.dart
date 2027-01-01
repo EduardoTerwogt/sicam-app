@@ -412,13 +412,23 @@ class _CotizarState extends State<Cotizar> {
         height: max(espacio.maxHeight, 560),
         padding: margenDeEscritorio,
         child: Column(
-          spacing: 10,
+          spacing: 6,
           children: [
+            const _Rotulo('Datos del cliente'),
             _Datos(
               _cotizacion,
               revisado: _revisado,
               alElegirEmpresa: _elegirEmpresa,
               reintentar: _sinCliente ? _pedirCliente : null,
+            ),
+            _Rotulo(
+              'Partidas · ${_cotizacion.renglones.length}',
+              derecha: _cotizacion.sinPrecio > 0
+                  ? Etiqueta(
+                      productosSinPrecio(_cotizacion.sinPrecio),
+                      colores: enAmbar,
+                    )
+                  : null,
             ),
             Expanded(
               child: _Tabla(
@@ -437,20 +447,29 @@ class _CotizarState extends State<Cotizar> {
     _pasos,
     paso: _paso,
     alTocar: _irA,
-    antesDelBoton: _paso == 1 || _paso == 3
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Total', style: Theme.of(context).textTheme.bodySmall),
-              Text(
-                pesos(_cotizacion.totales.total),
-                style: Theme.of(context).textTheme.titleMedium!
-                    .merge(numeros)
-                    .copyWith(color: verde),
-              ),
-            ],
-          )
-        : null,
+    antesDelBoton: switch (_paso) {
+      1 => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Total', style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            pesos(_cotizacion.totales.total),
+            style: Theme.of(context).textTheme.titleMedium!
+                .merge(numeros)
+                .copyWith(color: verde),
+          ),
+        ],
+      ),
+      3 => TextButton(
+        style: botonDeCancelar,
+        onPressed: _generando ? null : () => _irA(2),
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Text('Atrás'),
+        ),
+      ),
+      _ => null,
+    },
     ultimoBoton: _botonGenerar(),
     children: switch (_paso) {
       0 => [
@@ -752,25 +771,136 @@ class _Datos extends StatelessWidget {
     if (!_enTabla) {
       return Tarjeta([empresa, ...falla, obra, contacto, telefono, correo]);
     }
-    Widget fila(List<Widget?> campos) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 16,
-      children: [
-        for (final campo in campos)
-          Expanded(child: campo ?? const SizedBox.shrink()),
-      ],
+    // Tres arriba y dos abajo.
+    Widget celda(Widget campo, {int ancho = 1, bool falta = false}) => Expanded(
+      flex: ancho,
+      child: _Celda(
+        falta: falta,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 3),
+        child: campo,
+      ),
+    );
+    Widget fila(List<Widget> celdas) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, celda) in celdas.indexed) ...[
+            if (i > 0) const VerticalDivider(width: 1),
+            celda,
+          ],
+        ],
+      ),
     );
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-        child: CamposBajos(
-          child: Column(
-            spacing: 6,
-            children: [
-              fila([empresa, obra, contacto]),
-              fila([telefono, correo, null]),
-              ...falla,
-            ],
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          fila([
+            celda(empresa, falta: revisado && c.faltaEmpresa != null),
+            celda(obra),
+            celda(contacto, falta: revisado && c.faltaContacto != null),
+          ]),
+          const Divider(),
+          fila([
+            celda(telefono, falta: revisado && c.faltaTelefono != null),
+            celda(correo, ancho: 2),
+          ]),
+          if (falla.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              child: Column(children: falla),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// El nombre discreto de una sección de escritorio, fuera de su tarjeta.
+class _Rotulo extends StatelessWidget {
+  const _Rotulo(this.texto, {this.derecha});
+
+  final String texto;
+  final Widget? derecha;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 22),
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(texto, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        ?derecha,
+      ],
+    ),
+  );
+}
+
+/// Un campo de escritorio sin caja propia: se marca toda la celda, y tocarla es tocar el campo.
+class _Celda extends StatefulWidget {
+  const _Celda({
+    required this.padding,
+    this.falta = false,
+    required this.child,
+  });
+
+  final EdgeInsets padding;
+  final bool falta;
+  final Widget child;
+
+  @override
+  State<_Celda> createState() => _CeldaState();
+}
+
+class _CeldaState extends State<_Celda> {
+  final _dentro = FocusNode(canRequestFocus: false, skipTraversal: true);
+  bool _enfocada = false;
+
+  @override
+  void dispose() {
+    _dentro.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Focus(
+      focusNode: _dentro,
+      onFocusChange: (enfocada) => setState(() => _enfocada = enfocada),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: () => _dentro.traversalDescendants.firstOrNull?.requestFocus(),
+        // Siempre las mismas capas: si cambiaran, el campo perdería el cursor.
+        child: Container(
+          padding: widget.padding,
+          color: widget.falta
+              ? const Color(0xFFFFF3F2)
+              : _enfocada
+              ? const Color(0xFFF1F8FA)
+              : Colors.transparent,
+          foregroundDecoration: BoxDecoration(
+            border: _enfocada
+                ? const Border(bottom: BorderSide(color: acento, width: 2))
+                : null,
+          ),
+          child: Theme(
+            data: tema.copyWith(
+              textTheme: tema.textTheme.copyWith(
+                bodySmall: letraDeCelda(context),
+              ),
+              inputDecorationTheme: InputDecorationTheme(
+                hintStyle: tema.inputDecorationTheme.hintStyle,
+                isDense: true,
+                constraints: const BoxConstraints(minHeight: 20),
+                contentPadding: const EdgeInsets.symmetric(vertical: 1),
+                border: InputBorder.none,
+              ),
+            ),
+            child: widget.child,
           ),
         ),
       ),
@@ -1035,18 +1165,21 @@ class _TablaState extends State<_Tabla> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
+          _Celda(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
             child: Row(
-              spacing: 16,
+              spacing: 10,
               children: [
-                TituloConCuenta('Partidas', c.renglones.length),
+                const CircleAvatar(
+                  radius: 11,
+                  backgroundColor: Color(0xFFDCF1F5),
+                  child: Icon(Icons.add, size: 16, color: verde),
+                ),
                 Expanded(
                   child: CampoVivo(
                     key: ObjectKey(_reciente), // Vacío y sin opciones viejas.
                     'Agregar producto',
                     sinNombre: true,
-                    icono: Icons.add,
                     valor: c.porAgregar,
                     alCambiar: (texto) => c.cambiar(() => c.porAgregar = texto),
                     foco: _nuevo,
@@ -1057,11 +1190,10 @@ class _TablaState extends State<_Tabla> {
                         opcionesDeCatalogo(Catalogo.productos, texto, _agregar),
                   ),
                 ),
-                if (c.sinPrecio > 0)
-                  Etiqueta(productosSinPrecio(c.sinPrecio), colores: enAmbar),
               ],
             ),
           ),
+          const Divider(),
           FilaDeHoja.encabezado(_columnas, const Text('Producto')),
           Expanded(
             child: CamposBajos(
@@ -1085,32 +1217,18 @@ class _TablaState extends State<_Tabla> {
               ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 8, 0, 8),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: linea)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _Ajustes(c)),
-                // Bajo la columna Importe.
-                SumasEnHoja(c, alFinal: 16 + _quitar.ancho),
-              ],
-            ),
-          ),
+          BarraDeTotales(c, ajustes: _Ajustes(c)),
         ],
       ),
     );
   }
 }
 
-const ColumnaDeHoja _quitar = (nombre: '', ancho: 36, dinero: false);
 final _columnas = [
   cantidades,
   columnaDeDinero('Precio'),
   columnaDeDinero('Importe'),
-  _quitar,
+  (nombre: '', ancho: 28.0, dinero: false),
 ];
 
 class _RenglonDeTabla extends StatefulWidget {
@@ -1304,58 +1422,120 @@ class SumasCompactas extends StatelessWidget {
   );
 }
 
-/// Al pie de los productos, en escritorio: uno debajo de otro, bajo sus importes. [alFinal] es lo
-/// que hay entre esa columna y la orilla.
-class SumasEnHoja extends StatelessWidget {
-  const SumasEnHoja(
+/// Al pie de los productos, en escritorio: [ajustes], las sumas y, resaltado, el total.
+class BarraDeTotales extends StatelessWidget {
+  const BarraDeTotales(
     this.cotizacion, {
     super.key,
+    this.ajustes,
     this.utilidad,
-    required this.alFinal,
   });
 
   final Cotizacion cotizacion;
+  final Widget? ajustes;
   final String? utilidad;
-  final double alFinal;
 
   @override
   Widget build(BuildContext context) {
-    final chica = Theme.of(context).textTheme.bodySmall!;
-    Widget fila(Widget nombre, Widget importe) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        nombre,
-        SizedBox(width: anchoDeDinero + 12, child: importe),
-      ],
-    );
-    return Padding(
-      padding: EdgeInsets.only(right: alFinal),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final (nombre, importe) in _sumas(cotizacion))
-            fila(
-              Text(nombre, style: const TextStyle(color: textoSuave)),
-              Dinero(importe),
-            ),
-          fila(
-            const Text('Total', style: negrita),
-            Dinero(
-              cotizacion.totales.total,
-              estilo: estiloTotal(context)
-                  .copyWith(fontSize: 17, height: 24 / 17, letterSpacing: 0),
-            ),
+    final chica = letraDeCelda(context);
+    const abajo = Radius.circular(curvaDeEscritorio);
+    const blanco = TextStyle(color: Colors.white);
+    return ColoredBox(
+      color: fondo, // Se asoma en las esquinas redondas.
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: abajo),
+        child: ColoredBox(
+          color: const Color(0xFFEFF6F8),
+          child: LayoutBuilder(
+            builder: (context, espacio) {
+              // Donde no caben con las sumas, los ajustes van arriba.
+              final junto = espacio.maxWidth >= 900;
+              final alLado = Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 0, 6),
+                child: ajustes,
+              );
+              final sumas = IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (ajustes != null && junto)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: espacio.maxWidth * 0.5,
+                        ),
+                        child: Align(widthFactor: 1, child: alLado),
+                      ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            spacing: 26,
+                            children: [
+                              for (final (nombre, importe) in _sumas(
+                                cotizacion,
+                              ))
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(nombre, style: chica),
+                                    Text(_conSigno(importe), style: numeros),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      constraints: BoxConstraints(
+                        minHeight: 52,
+                        maxWidth: espacio.maxWidth * 0.4,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      color: verde,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Row(
+                              spacing: 14,
+                              children: [
+                                const Text('Total', style: blanco),
+                                Text(
+                                  pesos(cotizacion.totales.total),
+                                  style: estiloTotal(context)
+                                      .copyWith(fontSize: 22, height: 26 / 22)
+                                      .merge(blanco),
+                                ),
+                              ],
+                            ),
+                            if (utilidad case final utilidad?)
+                              Text(
+                                'Utilidad: $utilidad',
+                                style: chica.copyWith(
+                                  color: const Color(0xFFB9DCE4),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+              return ajustes == null || junto
+                  ? sumas
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [alLado, sumas],
+                    );
+            },
           ),
-          if (utilidad case final utilidad?)
-            fila(
-              Text('Utilidad', style: chica),
-              Text(
-                utilidad,
-                textAlign: TextAlign.right,
-                style: chica.merge(numeros),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -1407,6 +1587,7 @@ class _Descuento extends StatelessWidget {
         maximo: porcentaje ? 100 : 999999999,
         alineado: escritorio ? TextAlign.right : TextAlign.left,
         decoracion: InputDecoration(
+          fillColor: escritorio ? Colors.white : null,
           hintText: escritorio
               ? '0'
               : porcentaje
@@ -1454,37 +1635,35 @@ class _Ajustes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chica = Theme.of(context).textTheme.bodySmall;
-    return Wrap(
-      spacing: 28,
-      runSpacing: 8,
+    Widget ajuste(String nombre, Widget control) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 2,
-          children: [
-            Text('Descuento', style: chica),
-            CamposBajos(child: _Descuento(cotizacion)),
-          ],
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 2,
-          children: [
-            Text(cotizacion.conIva ? 'IVA' : _sinIva, style: chica),
-            SizedBox(
-              height: 26,
-              child: FittedBox(
-                child: Semantics(
-                  label: 'IVA',
-                  child: Switch(
-                    value: cotizacion.conIva,
-                    onChanged: cotizacion.cambiarIva,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
+        Text(nombre, style: chica),
+        control,
+      ],
+    );
+    return Wrap(
+      spacing: 20,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ajuste('Descuento', CamposBajos(child: _Descuento(cotizacion))),
+        ajuste(
+          cotizacion.conIva ? 'IVA' : _sinIva,
+          SizedBox(
+            height: 26,
+            child: FittedBox(
+              child: Semantics(
+                label: 'IVA',
+                child: Switch(
+                  value: cotizacion.conIva,
+                  onChanged: cotizacion.cambiarIva,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ],
     );
