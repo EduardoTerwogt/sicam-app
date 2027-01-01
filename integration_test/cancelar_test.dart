@@ -27,7 +27,8 @@ void main() {
     await tocar(tester, cancelar);
     await tester.tap(find.text('Sí, cancelar'));
     await esperarQueSeVaya(tester, find.text('Cancelar todo lo que falta'));
-    await tocar(tester, find.text('Productos'));
+    await esperar(tester, find.textContaining('Productos'));
+    await tocar(tester, find.textContaining('Productos'));
     final cancelado = find.descendant(
       of: find.byKey(const ValueKey('detalle')),
       matching: find.textContaining(RegExp('[Cc]ancelad')),

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sicam/administracion/acceso.dart' show quienEntro;
 import 'package:sicam/archivos.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
@@ -18,55 +19,63 @@ Future<List<Map<String, dynamic>>> _entregas(String folio) => Supabase
     .eq('folios.folio', folio);
 
 void main() {
-  prueba('ENT-7: entrega sin señal y al volver llega completa y una sola vez', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(celular);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    fingirCamara();
-    final folio = await folioPorEntregar(tester);
+  prueba(
+    'ENT-4 ENT-7: entrega sin señal, vuelve a Inicio y al volver la señal llega completa y una sola vez',
+    (tester) async {
+      await tester.binding.setSurfaceSize(celular);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      fingirCamara();
+      final folio = await folioPorEntregar(tester);
 
-    sinSenal = true;
-    await tocar(tester, find.textContaining(folio));
-    await elegirTodo(tester);
-    await terminarEntrega(tester, () async {});
-    await volver(tester);
-    // Primero lo intenta: en Windows tarda en saber que no hay señal.
-    await esperar(tester, find.text('1 por enviar'));
-    expect(find.textContaining(folio), findsNothing);
+      sinSenal = true;
+      await tocar(tester, find.textContaining(folio));
+      await elegirTodo(tester);
+      await terminarEntrega(tester, () async {});
+      await tocar(tester, find.byIcon(Icons.home_outlined));
+      final pendientes = find.widgetWithText(ListTile, 'Entregas pendientes');
+      expect(Navigator.canPop(tester.element(pendientes)), isFalse);
+      await tocar(tester, pendientes);
+      // Primero lo intenta: en Windows tarda en saber que no hay señal.
+      await esperar(tester, find.text('1 por enviar'));
+      expect(find.textContaining(folio), findsNothing);
 
-    // La app se cierra: sigue por enviar, y dice qué es.
-    await reabrirApp(tester);
-    await esperar(tester, find.text('1 por enviar'));
-    await tocar(tester, find.text('1 por enviar'));
-    expect(find.text('$folio · Entrega'), findsOneWidget);
-    await tester.tapAt(const Offset(200, 20));
-    await tester.pumpAndSettle();
-    // Al salir avisa que falta enviar.
-    await tocar(tester, find.byTooltip('Salir'));
-    await tocar(tester, find.text('Quedarme'));
-    final (_, envio) = (await baseLocal.leerEnvios()).single;
+      // La app se cierra: sigue por enviar, y dice qué es.
+      await reabrirApp(tester);
+      await esperar(tester, find.text('1 por enviar'));
+      await tocar(tester, find.text('1 por enviar'));
+      expect(find.text('$folio · Entrega'), findsOneWidget);
+      await tester.tapAt(const Offset(200, 20));
+      await tester.pumpAndSettle();
+      // Al salir avisa que falta enviar.
+      await tocar(tester, find.byTooltip('Salir'));
+      await tocar(tester, find.text('Quedarme'));
+      final (_, envio) = (await baseLocal.leerEnvios()).single;
 
-    // Vuelve la señal: se envía sola.
-    sinSenal = false;
-    await esperarQueSeEnvie(tester);
-    final [entrega] = await _entregas(folio);
-    expect(entrega['id'], envio.clave);
-    expect(entrega['archivos'], hasLength(4));
-    expect(
-      {for (final p in entrega['entrega_partidas'] as List) p['cantidad']},
-      {10, 4},
-    );
+      // Vuelve la señal: se envía sola.
+      sinSenal = false;
+      await esperarQueSeEnvie(tester);
+      final [entrega] = await _entregas(folio);
+      expect(entrega['id'], envio.clave);
+      expect(entrega['archivos'], hasLength(4));
+      expect(
+        {for (final p in entrega['entrega_partidas'] as List) p['cantidad']},
+        {10, 4},
+      );
 
-    // Como si se hubiera perdido la respuesta: lo manda otra vez y no se duplica.
-    await baseLocal.encolar(envio, de: quienEntro());
-    await reabrirApp(tester);
-    for (var i = 0; i < 100 && (await baseLocal.leerEnvios()).isNotEmpty; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(await baseLocal.leerEnvios(), isEmpty);
-    expect(await _entregas(folio), hasLength(1));
-  });
+      // Como si se hubiera perdido la respuesta: lo manda otra vez y no se duplica.
+      await baseLocal.encolar(envio, de: quienEntro());
+      await reabrirApp(tester);
+      for (
+        var i = 0;
+        i < 100 && (await baseLocal.leerEnvios()).isNotEmpty;
+        i++
+      ) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(await baseLocal.leerEnvios(), isEmpty);
+      expect(await _entregas(folio), hasLength(1));
+    },
+  );
 
   prueba('ENT-7: si dos personas entregan lo mismo, avisa', (tester) async {
     await tester.binding.setSurfaceSize(celular);
