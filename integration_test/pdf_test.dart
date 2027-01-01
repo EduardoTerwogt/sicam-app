@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sicam/cotizador/generada.dart';
+import 'package:sicam/pdf.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -19,6 +20,10 @@ void main() {
     await esperar(tester, find.text('Versión 1'));
     final folio = tester.widget<Text>(archivo).data!.split(' ').first;
     await verHoja(tester, archivo);
+    expect(
+      tester.widget<ArchivoPdf>(find.byType(ArchivoPdf)).nombre,
+      matches('^$folio, GRUPO DEMO, BODEGA 1 - cotización\\.pdf\$'),
+    );
     expect(find.byTooltip('Descargar'), findsOneWidget);
 
     // Volver a pedirlo entrega el mismo archivo, ya guardado.

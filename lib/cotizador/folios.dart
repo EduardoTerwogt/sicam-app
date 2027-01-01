@@ -13,6 +13,7 @@ import '../entregas/copia.dart' show Copia;
 import '../entregas/lista.dart' show datosDeEntrega;
 import '../etiqueta.dart';
 import '../menu.dart' show nuevaCotizacion;
+import '../nombres_pdf.dart';
 import '../pdf.dart';
 import '../recientes.dart';
 import '../tabla.dart';
@@ -759,7 +760,7 @@ class Detalle extends StatelessWidget {
 
   /// Con [enlace], solo ese texto; si no, un renglón.
   static ArchivoPdf _archivo(
-    String folio,
+    String titulo,
     String nombre,
     Object clave,
     Future<Uint8List> Function() pedir, {
@@ -769,8 +770,8 @@ class Detalle extends StatelessWidget {
     key: ValueKey(
       clave,
     ), // El PDF ya abierto es de este archivo, no de su lugar.
-    nombre: '$folio $nombre.pdf',
-    titulo: '$nombre.pdf',
+    nombre: nombre,
+    titulo: '$titulo.pdf',
     enlace: enlace,
     detalle: detalle,
     pedir: pedir,
@@ -778,13 +779,13 @@ class Detalle extends StatelessWidget {
   );
 
   static ArchivoPdf _guardado(
-    String folio,
+    String titulo,
     String nombre,
     Fila guardado, {
     String detalle = '',
     String? enlace,
   }) => _archivo(
-    folio,
+    titulo,
     nombre,
     guardado['ruta'] as String,
     () async => descargarArchivo(guardado['ruta'] as String),
@@ -792,16 +793,45 @@ class Detalle extends StatelessWidget {
     enlace: enlace,
   );
 
+  static String _nombre(String folio, Fila version) => nombreDeCotizacion(
+    folio,
+    (version['empresa'] as Map)['nombre'] as String,
+    (version['obra'] as Map?)?['nombre'] as String?,
+    anterior: version['vigente'] as bool ? null : version['numero'] as int,
+  );
+
   /// El de la versión en uso se crea al abrirlo, si aún no existe.
   static ArchivoPdf _cotizacion(String folio, Fila vigente, {String? enlace}) =>
       _archivo(
-        folio,
         'Cotización',
+        _nombre(folio, vigente),
         'cotizacion-${vigente['numero']}',
         () => pdfDeCotizacion(folio, vigente['numero'] as int),
         detalle: 'Versión ${vigente['numero']} · ${vigente['fecha']}',
         enlace: enlace,
       );
+
+  /// El de la cotización, el comprobante o el final ya guardado.
+  String _nombreDe(String folio, Fila guardado) {
+    final versiones = _lista('versiones'); // De la última a la primera.
+    return switch (guardado['tipo']) {
+      'cotizacion' => _nombre(
+        folio,
+        versiones.singleWhere((v) => v['numero'] == guardado['version']),
+      ),
+      'comprobante' => nombreDeComprobante(
+        folio,
+        guardado['entrega'] as String,
+      ),
+      _ => nombreDeFinal(
+        folio,
+        (versiones.singleWhere((v) => v['vigente'] as bool)['empresa']
+                as Map)['nombre']
+            as String,
+        versiones.last['fecha'] as String,
+      ),
+    };
+  }
 
   List<Fila> _guardados(String tipo) => [
     for (final a in _lista('archivos'))
@@ -841,8 +871,12 @@ class Detalle extends StatelessWidget {
             .where((a) => a['version'] == version['numero'])
             .firstOrNull;
     final comprobantes = _guardados('comprobante');
-    ArchivoPdf comprobante(Fila guardado, String nombre) =>
-        _guardado(folio, nombre, guardado, enlace: 'Comprobante');
+    ArchivoPdf comprobante(Fila guardado, String titulo) => _guardado(
+      titulo,
+      _nombreDe(folio, guardado),
+      guardado,
+      enlace: 'Comprobante',
+    );
     return [
       (
         titulo: 'Cotización',
@@ -858,8 +892,8 @@ class Detalle extends StatelessWidget {
                   _cotizacion(folio, version, enlace: 'PDF'),
                 ] else if (deVersion(version) case final guardado?)
                   _guardado(
-                    folio,
                     'Cotización versión ${version['numero']}',
+                    _nombreDe(folio, guardado),
                     guardado,
                     enlace: 'PDF',
                   ),
@@ -898,7 +932,14 @@ class Detalle extends StatelessWidget {
             RenglonDeArchivo(
               'Final firmado',
               guardado['fecha'] as String,
-              derecha: [_guardado(folio, 'Final', guardado, enlace: 'PDF')],
+              derecha: [
+                _guardado(
+                  'Final',
+                  _nombreDe(folio, guardado),
+                  guardado,
+                  enlace: 'PDF',
+                ),
+              ],
             ),
           ],
         )
@@ -937,14 +978,10 @@ class Detalle extends StatelessWidget {
       ),
   ];
 
-  static ArchivoPdf _enRenglon(
-    String folio,
-    Fila guardado,
-    List<Fila> entregas,
-  ) {
+  ArchivoPdf _enRenglon(String folio, Fila guardado, List<Fila> entregas) {
     final fecha = guardado['fecha'] as String;
     final entrega = entregas.indexWhere((e) => e['id'] == guardado['entrega']);
-    final (nombre, detalle) = switch (guardado['tipo']) {
+    final (titulo, detalle) = switch (guardado['tipo']) {
       'cotizacion' => ('Cotización versión ${guardado['version']}', fecha),
       'comprobante' when entrega >= 0 => (
         'Comprobante ${entrega + 1}',
@@ -953,7 +990,12 @@ class Detalle extends StatelessWidget {
       'comprobante' => ('Comprobante', fecha),
       _ => ('Final', fecha),
     };
-    return _guardado(folio, nombre, guardado, detalle: detalle);
+    return _guardado(
+      titulo,
+      _nombreDe(folio, guardado),
+      guardado,
+      detalle: detalle,
+    );
   }
 }
 

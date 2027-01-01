@@ -80,10 +80,16 @@ void main() {
       // Otras pruebas dejan folios cancelados: se abre el de ejemplo.
       await esperar(tester, find.text('SIC804'));
       await tocar(tester, find.text('SIC804'));
-      await esperar(tester, find.byTooltip('SIC804 Cotización.pdf'));
+      await esperar(
+        tester,
+        find.byTooltip(RegExp(r'^SIC804, .+ - cotización\.pdf$')),
+      );
       expect(find.text('SIC801'), findsNothing);
       await tocar(tester, find.byTooltip('Cerrar'));
-      expect(find.byTooltip('SIC804 Cotización.pdf'), findsNothing);
+      expect(
+        find.byTooltip(RegExp(r'^SIC804, .+ - cotización\.pdf$')),
+        findsNothing,
+      );
 
       await tocar(tester, find.text('Todos'));
       await esperar(tester, find.text('SIC803'));
