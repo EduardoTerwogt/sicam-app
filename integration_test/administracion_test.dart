@@ -33,6 +33,7 @@ void main() {
     await tester.enterText(campo('Contraseña'), 'corta12');
     await tocar(tester, find.text('Guardar'));
     expect(find.text('La contraseña lleva 8 caracteres o más'), findsOneWidget);
+    await tocar(tester, campo('Contraseña')); // "Guardar" le quitó el cursor.
     await tester.enterText(campo('Contraseña'), 'primera 1');
     await tocar(tester, find.text('Guardar'));
     await esperar(tester, find.text('Usuario guardado'));
