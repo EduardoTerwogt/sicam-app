@@ -88,6 +88,70 @@ Future<List<Fila>> _porCancelar(String folio) => Supabase.instance.client
     .order('orden', ascending: true)
     .timeout(const Duration(seconds: 10));
 
+Future<Cotizacion> _porModificar(String folio) async => Cotizacion.porModificar(
+  await Supabase.instance.client
+      .rpc<Fila>('folio_por_modificar', params: {'folio_pedido': folio})
+      .timeout(const Duration(seconds: 10)),
+);
+
+/// Deja en uso otra versión. Deshacerlo regresa a la anterior.
+Paso _pasoDeVersion(String folio, {required String de, required String a}) =>
+    Paso(nombre: 'Versión en uso de $folio', () async {
+      await usarVersion(folio, version: de, vigente: a);
+      return _pasoDeVersion(folio, de: a, a: de);
+    });
+
+/// Un botón que tarda: mientras, no se vuelve a tocar. Si no se pudo, lo dice. [hacer] contesta lo que
+/// sigue, ya sin esperar.
+class _Boton extends StatefulWidget {
+  const _Boton(
+    this.texto, {
+    super.key,
+    this.estilo,
+    required this.sinSenal,
+    required this.hacer,
+  });
+
+  final String texto;
+  final ButtonStyle? estilo;
+  final String sinSenal;
+  final Future<void> Function(NavigatorState, ScaffoldMessengerState) hacer;
+
+  @override
+  State<_Boton> createState() => _BotonState();
+}
+
+class _BotonState extends State<_Boton> {
+  bool _esperando = false;
+
+  Future<void> _tocar() async {
+    final avisos = ScaffoldMessenger.of(context)..clearSnackBars();
+    setState(() => _esperando = true);
+    try {
+      await widget.hacer(Navigator.of(context), avisos);
+    } catch (error, pila) {
+      debugPrint('${widget.texto}: $error\n$pila');
+      if (!avisos.mounted) return;
+      avisar(avisos, switch (error) {
+        NoGuardado(sinRed: true) => widget.sinSenal,
+        _ when sinConexion(error) => widget.sinSenal,
+        NoGuardado(:final mensaje) => mensaje,
+        PostgrestException(code: 'P0001', :final message) => message,
+        _ => 'No se pudo. Intenta de nuevo.',
+      });
+    } finally {
+      if (mounted) setState(() => _esperando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    style: widget.estilo,
+    onPressed: _esperando ? null : _tocar,
+    child: Text(widget.texto),
+  );
+}
+
 /// Pide algo a la base y lo muestra. Si falla, lo dice y deja reintentar. Con [clave], mientras
 /// llega se ve lo que se tenía, y se pide otra vez cuando algo cambia. Sin ella se está capturando:
 /// lo que llegue no lo mueve.
@@ -578,6 +642,21 @@ class Detalle extends StatelessWidget {
     );
     void alCancelar() =>
         cambiar('Cancelar', _porCancelar, (faltan) => _Cancelar(folio, faltan));
+    final modificar = _Boton(
+      'Modificar',
+      sinSenal: 'Modificar necesita señal',
+      hacer: (navegador, _) async {
+        final cotizacion = await _porModificar(folio);
+        // Si ya se abrió otra cosa, no se le pone encima.
+        if (context.mounted && (ModalRoute.isCurrentOf(context) ?? true)) {
+          unawaited(
+            navegador.push(
+              Cotizar.modificando(cotizacion, generar, ModalRoute.of(context)),
+            ),
+          );
+        }
+      },
+    );
     final ultima = entregas.lastOrNull;
     final recibio = datosDeEntrega(
       recibe: ultima?['recibe'] as String?,
@@ -596,6 +675,7 @@ class Detalle extends StatelessWidget {
               onPressed: completar,
               child: const Text('Completar precios'),
             ),
+          if (estatus != 'Cancelado') modificar,
           if (sePuedeCancelar)
             TextButton(
               style: botonDeCancelar,
@@ -669,7 +749,7 @@ class Detalle extends StatelessWidget {
             subtitle: Text(version['fecha'] as String),
             trailing: version['vigente'] as bool
                 ? const Etiqueta('En uso')
-                : null,
+                : _usarEsta(version, vigente),
             onTap: () => _verVersion(abrir, folio, version),
           ),
     ];
@@ -724,6 +804,7 @@ class Detalle extends StatelessWidget {
         'Archivos',
         _archivos(context, folio, vigente, entregas),
       ),
+      if (estatus != 'Cancelado') modificar,
       if (sePuedeCancelar)
         TextButton(
           style: botonDeCancelar,
@@ -750,6 +831,27 @@ class Detalle extends StatelessWidget {
       productos.add(_Producto(renglon, suyo));
     }
     return [...productos, for (final p in porUnir) _Producto(null, p)];
+  }
+
+  /// Nulo si el folio está cancelado: primero se reactiva.
+  Widget? _usarEsta(Fila version, Fila vigente) {
+    if (datos['estatus'] == 'Cancelado') return null;
+    final folio = datos['folio'] as String;
+    final (de, a) = (vigente['clave'] as String, version['clave'] as String);
+    return _Boton(
+      key: ValueKey(a),
+      'Usar esta',
+      estilo: botonSinFondo,
+      sinSenal: 'Cambiar de versión necesita señal',
+      hacer: (_, avisos) async {
+        await usarVersion(folio, version: a, vigente: de);
+        avisarConDeshacer(
+          avisos,
+          'Versión ${version['numero']} en uso',
+          _pasoDeVersion(folio, de: de, a: a),
+        );
+      },
+    );
   }
 
   static String _resumen(Fila entrega) =>
@@ -881,6 +983,7 @@ class Detalle extends StatelessWidget {
     List<Fila> entregas,
     _Abrir abrir,
   ) {
+    final vigente = versiones.singleWhere((v) => v['vigente'] as bool);
     Fila? deVersion(Fila version) =>
         _guardados('cotizacion')
             .where((a) => a['version'] == version['numero'])
@@ -905,13 +1008,16 @@ class Detalle extends StatelessWidget {
                 if (version['vigente'] as bool) ...[
                   if (versiones.length > 1) const Etiqueta('En uso'),
                   _cotizacion(folio, version, enlace: 'PDF'),
-                ] else if (deVersion(version) case final guardado?)
-                  _guardado(
-                    'Cotización versión ${version['numero']}',
-                    _nombreDe(folio, guardado),
-                    guardado,
-                    enlace: 'PDF',
-                  ),
+                ] else ...[
+                  ?_usarEsta(version, vigente),
+                  if (deVersion(version) case final guardado?)
+                    _guardado(
+                      'Cotización versión ${version['numero']}',
+                      _nombreDe(folio, guardado),
+                      guardado,
+                      enlace: 'PDF',
+                    ),
+                ],
               ],
             ),
         ],
