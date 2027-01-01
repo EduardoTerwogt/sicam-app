@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sicam/administracion/acceso.dart' show quienEntro;
 import 'package:sicam/archivos.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
@@ -19,7 +20,7 @@ Future<List<Map<String, dynamic>>> _entregas(String folio) => Supabase
 
 void main() {
   prueba(
-    'ENT-3, ENT-7: con cinco fotos y sin señal, llega completa y una sola vez',
+    'ENT-3, ENT-4, ENT-7: con cinco fotos y sin señal, vuelve a Inicio y llega completa y una sola vez',
     (tester) async {
       await tester.binding.setSurfaceSize(celular);
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -31,7 +32,10 @@ void main() {
       await elegirTodo(tester);
       await terminarEntrega(tester, () async {}, fotos: 5);
       await verHoja(tester, find.text('$folio Comprobante 1.pdf'));
-      await volver(tester);
+      await tocar(tester, find.byIcon(Icons.home_outlined));
+      final pendientes = find.widgetWithText(ListTile, 'Entregas pendientes');
+      expect(Navigator.canPop(tester.element(pendientes)), isFalse);
+      await tocar(tester, pendientes);
       // Primero lo intenta: en Windows tarda en saber que no hay señal.
       await esperar(tester, find.text('1 por enviar'));
       expect(find.textContaining(folio), findsNothing);

@@ -224,6 +224,9 @@ class _ArchivoPdfState extends State<ArchivoPdf> {
   }
 }
 
+/// Marca las pantallas finales: ahí vuelve la barra de módulos del celular.
+const rutaFinal = RouteSettings(name: 'final');
+
 /// Lo que se acaba de guardar, con su PDF para enviarlo y un botón para seguir.
 class ListoParaEnviar extends StatelessWidget {
   const ListoParaEnviar({
@@ -245,32 +248,53 @@ class ListoParaEnviar extends StatelessWidget {
   final VoidCallback alSeguir;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: barra(context, modulo),
-    body: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            spacing: 8,
-            children: [
-              const Icon(Icons.check_circle_outline, size: 64, color: listo),
-              Text(titulo, style: Theme.of(context).textTheme.headlineSmall),
-              ...datos,
-              const SizedBox(height: 8),
-              archivo,
-            ],
+  Widget build(BuildContext context) {
+    // Con el menú de escritorio; sin él, a Inicio lleva la barra de abajo.
+    final conMenu = ConUsuario.de(context) != null;
+    return Scaffold(
+      appBar: barra(context, modulo),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              spacing: 8,
+              children: [
+                const Icon(Icons.check_circle_outline, size: 64, color: listo),
+                Text(titulo, style: Theme.of(context).textTheme.headlineSmall),
+                ...datos,
+                const SizedBox(height: 8),
+                archivo,
+                if (conMenu) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      onPressed: () =>
+                          Navigator.popUntil(context, (ruta) => ruta.isFirst),
+                      child: const Text('Volver a Inicio'),
+                    ),
+                  ),
+                  TextButton(
+                    style: botonSinFondo,
+                    onPressed: alSeguir,
+                    child: Text(seguir),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.all(16),
-      child: Center(
-        heightFactor: 1,
-        child: TextButton(onPressed: alSeguir, child: Text(seguir)),
-      ),
-    ),
-  );
+      bottomNavigationBar: conMenu
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.all(16),
+              child: Center(
+                heightFactor: 1,
+                child: TextButton(onPressed: alSeguir, child: Text(seguir)),
+              ),
+            ),
+    );
+  }
 }

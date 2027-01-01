@@ -11,6 +11,7 @@ import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../tabla.dart';
 import '../menu.dart';
+import '../pdf.dart' show rutaFinal;
 import 'comprobante.dart';
 import 'copia.dart';
 import 'entrega.dart';
@@ -262,7 +263,7 @@ class _RegistrarState extends State<Registrar> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute<void>(
-          settings: rutaDeEntrega,
+          settings: rutaFinal,
           builder: (_) => EntregaGuardada(widget.copia, _folio, _entrega),
         ),
       ),
