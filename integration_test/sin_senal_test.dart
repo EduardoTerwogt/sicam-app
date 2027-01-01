@@ -116,6 +116,14 @@ void main() {
         await esperar(tester, pdf);
         await bajarA(tester, pdf);
         await verHoja(tester, pdf);
+        // Modificar y cancelar necesitan señal, aunque el folio ya se haya visto.
+        sinSenal = true;
+        for (final boton in ['Modificar', 'Cancelar']) {
+          await bajarA(tester, find.text(boton));
+          await tocar(tester, find.text(boton));
+          await esperar(tester, find.text('$boton necesita señal'));
+        }
+        sinSenal = false;
         await volver(tester);
       }
 
