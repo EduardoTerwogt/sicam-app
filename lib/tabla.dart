@@ -767,7 +767,7 @@ class _DetalleEnHojaState extends State<DetalleEnHoja> {
               child: Column(
                 children: [
                   if (plegable)
-                    _CabezaDeSeccion(
+                    CabezaDeSeccion(
                       seccion,
                       abierta: abierta,
                       alTocar: () =>
@@ -896,9 +896,10 @@ void _mostrar(BuildContext renglon) {
 const _curva = BorderRadius.all(Radius.circular(curvaDeEscritorio));
 
 /// El título de unos productos; al tocarlo se abren o se cierran.
-class _CabezaDeSeccion extends StatelessWidget {
-  const _CabezaDeSeccion(
+class CabezaDeSeccion extends StatelessWidget {
+  const CabezaDeSeccion(
     this.seccion, {
+    super.key,
     required this.abierta,
     required this.alTocar,
   });

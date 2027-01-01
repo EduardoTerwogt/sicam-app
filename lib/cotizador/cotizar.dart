@@ -17,6 +17,7 @@ import 'buscador.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
+import 'folios.dart' show PantallaFolio;
 import 'guardar.dart';
 
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
@@ -59,14 +60,35 @@ Future<Cliente> _traerCliente(String empresaId) async {
   );
 }
 
+/// Marca la captura de un folio ya guardado.
+const rutaDeModificar = RouteSettings(name: 'modificar');
+
 /// Captura una cotización y la guarda en el equipo mientras tanto: si la app se cierra,
-/// sigue donde iba.
+/// sigue donde iba. Con [modificar] cambia un folio, y lo que no se guarda se descarta.
 class Cotizar extends StatefulWidget {
-  const Cotizar({super.key, required this.generar});
+  const Cotizar({
+    super.key,
+    required this.generar,
+    this.modificar,
+    this.debajo,
+  });
+
+  static Route<void> modificando(
+    Cotizacion folio,
+    Future<Widget> Function(Cotizacion) generar,
+    Route<Object?>? debajo,
+  ) => MaterialPageRoute(
+    settings: rutaDeModificar,
+    builder: (_) => Cotizar(generar: generar, modificar: folio, debajo: debajo),
+  );
 
   /// Guarda el folio y regresa la pantalla que sigue. Si falla, el texto del error es el
   /// aviso, y lo capturado se queda.
   final Future<Widget> Function(Cotizacion) generar;
+  final Cotizacion? modificar;
+
+  /// Donde está abierto el folio que se modifica: ahí se regresa.
+  final Route<Object?>? debajo;
 
   @override
   State<Cotizar> createState() => _CotizarState();
@@ -78,6 +100,9 @@ class _CotizarState extends State<Cotizar> {
   /// Cada quien tiene el suyo, aunque compartan equipo.
   final _borrador =
       'cotizacion-${Supabase.instance.client.auth.currentUser?.id}';
+  late final _modifica = widget.modificar != null;
+  late ScaffoldMessengerState _avisos;
+  late NavigatorState _navegador;
   Future<void>? _guardando;
   bool _porGuardar = false;
   bool _avisado = false;
@@ -118,14 +143,60 @@ class _CotizarState extends State<Cotizar> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _avisos = ScaffoldMessenger.of(context);
+    _navegador = Navigator.of(context);
+  }
+
+  @override
   void dispose() {
     cambios.olvidar(this);
     _otroIntento?.cancel();
     _abierta?.removeListener(_alCambiar);
+    if (_modifica && !_generando && _hayCambios) {
+      // Ya que termine de quitarse.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _descartar());
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
     super.dispose();
   }
 
+  bool get _hayCambios =>
+      queCambio(_cotizacion.alAbrir, _cotizacion.borrador()).hay;
+
+  /// Salió sin guardar, por donde haya sido.
+  void _descartar() {
+    if (!_avisos.mounted || !_navegador.mounted) return; // Cerró la sesión.
+    avisar(
+      _avisos,
+      _cotizacion.enviada
+          ? 'Quizá sí se guardó. Revisa el folio.'
+          : 'Cambios descartados',
+      SnackBarAction(
+        label: 'Deshacer',
+        onPressed: () {
+          if (!_navegador.mounted) return;
+          var debajo = widget.debajo;
+          if (debajo?.isCurrent == false) {
+            debajo = MaterialPageRoute<void>(
+              builder: (_) => PantallaFolio(_cotizacion.folio!),
+            );
+            _navegador.push(debajo);
+          }
+          _navegador.push(
+            Cotizar.modificando(_cotizacion, widget.generar, debajo),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _abrir() async {
+    if (widget.modificar case final folio?) {
+      _usar(folio);
+      return _pedirCliente();
+    }
     var cotizacion = Cotizacion();
     try {
       final texto = await _equipo.getItem(key: _borrador);
@@ -182,7 +253,7 @@ class _CotizarState extends State<Cotizar> {
     _foto = cotizacion.borrador();
     setState(() {
       _abierta = cotizacion;
-      _paso = 0;
+      _paso = _modifica ? 1 : 0;
       _revisado = false;
       _pidiendoCliente = _sinCliente = false;
     });
@@ -219,6 +290,7 @@ class _CotizarState extends State<Cotizar> {
 
   /// Una escritura a la vez: lo que cambie mientras tanto se guarda junto, al final.
   void _guardarBorrador() {
+    if (_modifica) return;
     _porGuardar = true;
     _guardando ??= _escribirBorrador().whenComplete(() => _guardando = null);
   }
@@ -323,13 +395,20 @@ class _CotizarState extends State<Cotizar> {
   void _quitar(Renglon renglon) {
     final cotizacion = _cotizacion;
     final lugar = cotizacion.renglones.indexOf(renglon);
+    final piezas = renglon.cantidad;
     cotizacion.quitar(renglon);
     _avisar(
       renglon.esNota ? 'Nota quitada' : 'Producto quitado',
-      deshacer: () => cotizacion.agregar(
-        renglon,
-        lugar.clamp(0, cotizacion.renglones.length),
-      ),
+      deshacer: () => renglon.conEntrega
+          ? cotizacion.cambiar(
+              () => renglon
+                ..cantidad = piezas
+                ..soloEntregado = false,
+            )
+          : cotizacion.agregar(
+              renglon,
+              lugar.clamp(0, cotizacion.renglones.length),
+            ),
     );
   }
 
@@ -393,6 +472,7 @@ class _CotizarState extends State<Cotizar> {
   Future<void> _generar() async {
     if (_generando) return;
     FocusScope.of(context).unfocus();
+    if (_modifica && !_hayCambios) return _avisar('No hay cambios por guardar');
     if (_pidiendoCliente) {
       return _avisar('Espera un momento: faltan los datos del cliente.');
     }
@@ -407,7 +487,7 @@ class _CotizarState extends State<Cotizar> {
       _abierta!.removeListener(_alCambiar);
       await _guardando;
       try {
-        await _equipo.removeItem(key: _borrador);
+        if (!_modifica) await _equipo.removeItem(key: _borrador);
       } catch (error) {
         // El folio ya existe; repetirlo con la misma clave no crea otro.
         debugPrint('Borrador: $error');
@@ -422,7 +502,10 @@ class _CotizarState extends State<Cotizar> {
       debugPrint('Generar: $error\n$pila');
       if (!mounted) return;
       setState(() => _generando = false);
-      _apartar();
+      // Sin respuesta, quizá sí se guardó.
+      _modifica
+          ? _cotizacion.enviada = error is NoGuardado && error.sinRed
+          : _apartar();
       _avisar('$error');
     }
   }
@@ -449,11 +532,13 @@ class _CotizarState extends State<Cotizar> {
         child: Scaffold(
           appBar: barra(
             context,
-            'Nueva cotización',
-            detalle: _abierta?.folio ?? _sinFolio,
+            _modifica
+                ? 'Modificar ${widget.modificar!.folio}'
+                : 'Nueva cotización',
+            detalle: _modifica ? null : _abierta?.folio ?? _sinFolio,
             ocupada: _generando,
             acciones: [
-              if (_abierta?.vacia == false)
+              if (!_modifica && _abierta?.vacia == false)
                 if (enTabla)
                   TextButton(
                     style: botonSinFondo,
@@ -482,14 +567,21 @@ class _CotizarState extends State<Cotizar> {
 
   Widget _botonGenerar() => FilledButton(
     onPressed: _generando || _abierta == null ? null : _generar,
-    child: Text(_generando ? 'Generando…' : 'Generar cotización'),
+    child: Text(switch (widget.modificar) {
+      null => _generando ? 'Generando…' : 'Generar cotización',
+      _ when _generando => 'Guardando…',
+      final folio => 'Guardar versión ${folio.version}',
+    }),
   );
 
   Widget _tabla() => LayoutBuilder(
     builder: (_, espacio) => SingleChildScrollView(
       child: Container(
         // En una ventana baja se desplaza todo, para que siempre quepan varios productos.
-        height: max(espacio.maxHeight, 560),
+        height: max(
+          espacio.maxHeight,
+          _cotizacion.entregados.isEmpty ? 560 : 720,
+        ),
         padding: margenDeEscritorio,
         child: Column(
           spacing: 6,
@@ -501,8 +593,10 @@ class _CotizarState extends State<Cotizar> {
               alElegirEmpresa: _elegirEmpresa,
               reintentar: _sinCliente ? _pedirCliente : null,
             ),
+            if (_cotizacion.entregados.isNotEmpty) _YaEntregado(_cotizacion),
             _Rotulo(
-              'Partidas · ${_cotizacion.renglones.length}',
+              '${_cotizacion.entregados.isEmpty ? 'Partidas' : 'Por entregar'}'
+              ' · ${_cotizacion.porEntregar.length}',
               derecha: _cotizacion.sinPrecio > 0
                   ? Etiqueta(
                       productosSinPrecio(_cotizacion.sinPrecio),
@@ -560,6 +654,27 @@ class _CotizarState extends State<Cotizar> {
   );
 
   List<Widget> _productos() => [
+    if (_cotizacion.entregados case final entregados
+        when entregados.isNotEmpty) ...[
+      ListaCompacta('Ya entregado', tono: Tono.entregado, abierta: false, [
+        for (final r in entregados)
+          RenglonCompacto(
+            r.nombre,
+            cantidad: escribirNumero(r.entregado),
+            marca: r.precioFijo
+                ? null
+                : SizedBox(width: 120, child: _Precio(_cotizacion, r)),
+            derecha: switch (r.importeEntregado) {
+              final importe? => pesos(importe),
+              null => '',
+            },
+          ),
+      ]),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Titulo('Por entregar'),
+      ),
+    ],
     if (_cotizacion.renglones.isEmpty)
       const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
@@ -571,11 +686,11 @@ class _CotizarState extends State<Cotizar> {
           ],
         ),
       ),
-    if (_cotizacion.renglones.isNotEmpty)
+    if (_cotizacion.porEntregar.isNotEmpty)
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Renglones([
-          for (final (i, renglon) in _cotizacion.renglones.indexed)
+          for (final (i, renglon) in _cotizacion.porEntregar.indexed)
             _RenglonDeCelular(
               key: ObjectKey(renglon),
               _cotizacion,
@@ -823,6 +938,12 @@ class _Datos extends StatelessWidget {
                 opcionesDeCatalogo(Catalogo.empresas, texto, alElegirEmpresa)
           : null,
     );
+    // Con entregas, la empresa ya no cambia.
+    final Widget laEmpresa = c.entregados.isEmpty
+        ? empresa
+        : IgnorePointer(
+            child: ExcludeFocus(child: Opacity(opacity: 0.6, child: empresa)),
+          );
     final obra = CampoVivo(
       'Obra',
       valor: c.obra,
@@ -876,7 +997,7 @@ class _Datos extends StatelessWidget {
         ),
     ];
     if (!_enTabla) {
-      return Tarjeta([empresa, ...falla, obra, contacto, telefono, correo]);
+      return Tarjeta([laEmpresa, ...falla, obra, contacto, telefono, correo]);
     }
     // Tres arriba y dos abajo.
     Widget celda(Widget campo, {int ancho = 1, bool falta = false}) => Expanded(
@@ -903,7 +1024,7 @@ class _Datos extends StatelessWidget {
       child: Column(
         children: [
           fila([
-            celda(empresa, falta: revisado && c.faltaEmpresa != null),
+            celda(laEmpresa, falta: revisado && c.faltaEmpresa != null),
             celda(obra),
             celda(contacto, falta: revisado && c.faltaContacto != null),
           ]),
@@ -1087,7 +1208,7 @@ class _RenglonDeCelular extends StatelessWidget {
                         ),
                       ),
                       if (renglon.faltaPrecio) const Etiqueta('Falta precio'),
-                      if (renglon.partida.importe case final importe?)
+                      if (renglon.importePorEntregar case final importe?)
                         Text(pesos(importe), style: numeros),
                     ],
                   ),
@@ -1108,19 +1229,9 @@ class _RenglonDeCelular extends StatelessWidget {
                       const SizedBox(width: 8),
                     ],
                     Expanded(
-                      child: renglon.esNota
+                      child: renglon.esNota || renglon.precioFijo
                           ? const SizedBox.shrink()
-                          : CampoNumero(
-                              'Precio unitario',
-                              dinero: true,
-                              valor: renglon.precio,
-                              decoracion: const InputDecoration(
-                                hintText: 'Precio',
-                              ),
-                              alCambiar: (valor) => cotizacion.cambiar(
-                                () => renglon.precio = valor,
-                              ),
-                            ),
+                          : _Precio(cotizacion, renglon),
                     ),
                     TextButton(
                       style: botonSinFondo.copyWith(
@@ -1140,6 +1251,23 @@ class _RenglonDeCelular extends StatelessWidget {
       ),
     );
   }
+}
+
+/// El precio de un producto, en el celular.
+class _Precio extends StatelessWidget {
+  const _Precio(this.cotizacion, this.renglon);
+
+  final Cotizacion cotizacion;
+  final Renglon renglon;
+
+  @override
+  Widget build(BuildContext context) => CampoNumero(
+    'Precio unitario',
+    dinero: true,
+    valor: renglon.precio,
+    decoracion: const InputDecoration(hintText: 'Precio'),
+    alCambiar: (valor) => cotizacion.cambiar(() => renglon.precio = valor),
+  );
 }
 
 /// Cuántas piezas: se escriben o se cambian de una en una.
@@ -1310,7 +1438,7 @@ class _TablaState extends State<_Tabla> {
                   controller: _lista,
                   child: Column(
                     children: [
-                      for (final (i, renglon) in c.renglones.indexed)
+                      for (final (i, renglon) in c.porEntregar.indexed)
                         _RenglonDeTabla(
                           c,
                           renglon,
@@ -1412,35 +1540,19 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
                 alineado: TextAlign.center,
                 alCambiar: (valor) =>
                     widget.cotizacion.cambiar(() => renglon.cantidad = valor),
-                alTerminar: _precio.requestFocus,
+                alTerminar: renglon.precioFijo
+                    ? widget.alTerminar
+                    : _precio.requestFocus,
               ),
         renglon.esNota
             ? null
-            : Padding(
-                padding: const EdgeInsets.only(left: 24),
-                child: Row(
-                  children: [
-                    const Text(r'$', style: TextStyle(color: textoSuave)),
-                    Expanded(
-                      child: CampoNumero(
-                        'Precio unitario',
-                        dinero: true,
-                        valor: renglon.precio,
-                        foco: _precio,
-                        decoracion: InputDecoration(
-                          hintText: 'Falta',
-                          hintStyle: negrita.copyWith(color: ambar),
-                        ),
-                        alCambiar: (valor) => widget.cotizacion.cambiar(
-                          () => renglon.precio = valor,
-                        ),
-                        alTerminar: widget.alTerminar,
-                      ),
-                    ),
-                  ],
-                ),
+            : _PrecioEnTabla(
+                widget.cotizacion,
+                renglon,
+                foco: _precio,
+                alTerminar: widget.alTerminar,
               ),
-        if (renglon.partida.importe case final importe?)
+        if (renglon.importePorEntregar case final importe?)
           Dinero(importe, estilo: negrita)
         else
           null,
@@ -1455,6 +1567,120 @@ class _RenglonDeTablaState extends State<_RenglonDeTabla> {
           onPressed: widget.alQuitar,
         ),
       ],
+    );
+  }
+}
+
+/// El precio de un producto, en escritorio. El de algo entregado no cambia.
+class _PrecioEnTabla extends StatelessWidget {
+  const _PrecioEnTabla(
+    this.cotizacion,
+    this.renglon, {
+    this.foco,
+    this.alTerminar,
+  });
+
+  final Cotizacion cotizacion;
+  final Renglon renglon;
+  final FocusNode? foco;
+  final VoidCallback? alTerminar;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 24),
+    child: renglon.precioFijo
+        ? Dinero(renglon.precio!)
+        : Row(
+            children: [
+              const Text(r'$', style: TextStyle(color: textoSuave)),
+              Expanded(
+                child: CampoNumero(
+                  'Precio unitario',
+                  dinero: true,
+                  valor: renglon.precio,
+                  foco: foco,
+                  decoracion: InputDecoration(
+                    hintText: 'Falta',
+                    hintStyle: negrita.copyWith(color: ambar),
+                  ),
+                  alCambiar: (valor) =>
+                      cotizacion.cambiar(() => renglon.precio = valor),
+                  alTerminar: alTerminar,
+                ),
+              ),
+            ],
+          ),
+  );
+}
+
+/// Al modificar un folio en escritorio, lo que ya no cambia. Empieza cerrado.
+class _YaEntregado extends StatefulWidget {
+  const _YaEntregado(this.cotizacion);
+
+  final Cotizacion cotizacion;
+
+  @override
+  State<_YaEntregado> createState() => _YaEntregadoState();
+}
+
+class _YaEntregadoState extends State<_YaEntregado> {
+  bool _abierto = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final entregados = widget.cotizacion.entregados;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          CabezaDeSeccion(
+            (
+              titulo: 'Ya entregado',
+              tono: Tono.entregado,
+              cuantos: entregados.length,
+              columnas: _columnas,
+              renglones: const [],
+            ),
+            abierta: _abierto,
+            alTocar: () => setState(() => _abierto = !_abierto),
+          ),
+          if (_abierto) ...[
+            FilaDeHoja.encabezado(_columnas, const Text('Producto')),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 180),
+              child: ConColumnas(
+                child: CamposBajos(
+                  enHoja: true,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      children: [
+                        for (final (i, r) in entregados.indexed)
+                          FilaDeHoja(
+                            key: ObjectKey(r),
+                            numero: i + 1,
+                            columnas: _columnas,
+                            tono: Tono.entregado,
+                            producto: Text(r.nombre),
+                            celdas: [
+                              Text(escribirNumero(r.entregado), style: numeros),
+                              _PrecioEnTabla(widget.cotizacion, r),
+                              if (r.importeEntregado case final importe?)
+                                Dinero(importe, estilo: negrita)
+                              else
+                                null,
+                              null,
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1843,7 +2069,7 @@ class Resumen extends StatelessWidget {
             for (final renglon in c.renglones)
               RenglonCompacto(
                 renglon.nombre,
-                cantidad: escribirNumero(renglon.cantidad),
+                cantidad: escribirNumero(renglon.total),
                 marca: renglon.esNota
                     ? Text('Nota', style: Theme.of(context).textTheme.bodySmall)
                     : renglon.faltaPrecio

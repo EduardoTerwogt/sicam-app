@@ -40,21 +40,101 @@ class Renglon {
     this.cantidad,
     this.precio,
     this.costo,
+    this.id,
+    this.conEntrega = false,
+    this.entregado,
+    this.precioFijo = false,
+    this.soloEntregado = false,
   });
+
+  /// El que manda la base, o el de un borrador.
+  factory Renglon.deJson(Map<dynamic, dynamic> json) {
+    final cantidad = (json['cantidad'] as num?)?.toDouble();
+    final precio = (json['unitario'] as num?)?.toDouble();
+    final conEntrega = json['con_entrega'] as bool? ?? false;
+    final soloEntregado =
+        json['solo_entregado'] as bool? ?? conEntrega && (cantidad ?? 0) <= 0;
+    return Renglon(
+      id: json['partida'] as String?,
+      productoId: json['producto_id'] as String?,
+      nombre: (json['nota'] ?? json['nombre']) as String,
+      esNota: json['nota'] != null,
+      cantidad: soloEntregado ? 0 : cantidad,
+      precio: precio,
+      costo: (json['costo'] as num?)?.toDouble(),
+      conEntrega: conEntrega,
+      entregado: (json['entregado'] as num?)?.toDouble(),
+      precioFijo: json['precio_fijo'] as bool? ?? conEntrega && precio != null,
+      soloEntregado: soloEntregado,
+    );
+  }
+
+  /// Al modificar un folio, el de su partida: sigue siendo la misma en todas sus versiones.
+  final String? id;
 
   /// Vacío en las notas y en los productos nuevos.
   String? productoId;
   String nombre;
   final bool esNota;
+
+  /// Sin contar lo ya entregado.
   double? cantidad;
   double? precio;
+
+  /// Ya se entregó algo: eso no se cambia ni se quita. [entregado], cuánto; vacío si se pidió sin
+  /// cantidad.
+  final bool conEntrega;
+  final double? entregado;
+
+  /// Lo entregado ya tenía precio.
+  final bool precioFijo;
+
+  /// No falta entregar nada, o se quitó lo que faltaba.
+  bool soloEntregado;
+
+  double? get total => !conEntrega
+      ? cantidad
+      : entregado == null
+      ? null
+      // Sin el error de los decimales binarios: 1.1 + 2.2 es 3.3.
+      : double.parse((entregado! + (cantidad ?? 0)).toStringAsFixed(6));
 
   /// Unitario sin IVA. Solo al consultar un folio que ya lo tiene.
   final double? costo;
 
   bool get faltaPrecio => !esNota && precio == null;
   Partida get partida =>
-      Partida(cantidad: cantidad, precio: precio, costoSinIva: costo);
+      Partida(cantidad: total, precio: precio, costoSinIva: costo);
+
+  double? get importePorEntregar =>
+      Partida(cantidad: cantidad, precio: precio).importe;
+  double? get importeEntregado =>
+      Partida(cantidad: entregado, precio: precio).importe;
+
+  Map<String, dynamic> _aJson(double? cantidad) => {
+    'partida': ?id,
+    if (esNota)
+      'nota': nombre
+    else ...{
+      'producto_id': productoId,
+      'nombre': nombre,
+      'cantidad': cantidad,
+      'unitario': precio,
+    },
+  };
+
+  /// Para guardarlo: la cantidad cuenta lo ya entregado.
+  Map<String, dynamic> aJson() => _aJson(total);
+
+  Map<String, dynamic> borrador() => {
+    ..._aJson(cantidad),
+    if (conEntrega) ...{
+      'con_entrega': true,
+      'entregado': entregado,
+      'precio_fijo': precioFijo,
+      'solo_entregado': soloEntregado,
+    },
+  };
 }
 
 /// Una clave única, creada en el equipo y escrita como las de la base.
@@ -78,6 +158,44 @@ class Cotizacion extends ChangeNotifier {
     _leer(json);
   }
 
+  /// Un folio para guardarlo como otra versión, de folio_por_modificar.
+  Cotizacion.porModificar(Map<String, dynamic> json) {
+    folio = json['folio'] as String;
+    marca = json['marca'] as String;
+    version = json['version'] as int;
+    _leer({
+      ...json,
+      'local': {
+        'elegida': json['empresa'],
+        'confirmado': (json['contacto'] as Map)['nombre'],
+        'conocido': true,
+        'por_proponer': false,
+        'iva_a_mano': true,
+        'por_agregar': '',
+      },
+    });
+    alAbrir = borrador();
+  }
+
+  /// Cómo estaba el folio al empezar a modificarlo. Vacía si es una cotización nueva.
+  String? marca;
+
+  /// El número que llevará.
+  int version = 1;
+
+  /// Para saber si cambió algo.
+  Map<String, dynamic> alAbrir = const {};
+
+  bool get modifica => marca != null;
+  List<Renglon> get entregados => [
+    for (final r in renglones)
+      if (r.conEntrega) r,
+  ];
+  List<Renglon> get porEntregar => [
+    for (final r in renglones)
+      if (!r.soloEntregado) r,
+  ];
+
   void _leer(Map<String, dynamic> json) {
     final {'empresa': Map empresa, 'contacto': Map contacto} = json;
     _empresa = empresa['nombre'] as String;
@@ -96,17 +214,11 @@ class Cotizacion extends ChangeNotifier {
     final anteriores = [...renglones];
     renglones.clear();
     for (final Map partida in json['partidas'] as List) {
-      final nuevo = Renglon(
-        productoId: partida['producto_id'] as String?,
-        nombre: (partida['nota'] ?? partida['nombre']) as String,
-        esNota: partida['nota'] != null,
-        cantidad: (partida['cantidad'] as num?)?.toDouble(),
-        precio: (partida['unitario'] as num?)?.toDouble(),
-        costo: (partida['costo'] as num?)?.toDouble(),
-      );
+      final nuevo = Renglon.deJson(partida);
       final suyo = anteriores
           .where(
             (r) =>
+                r.id == nuevo.id &&
                 r.productoId == nuevo.productoId &&
                 r.nombre == nuevo.nombre &&
                 r.esNota == nuevo.esNota,
@@ -118,7 +230,8 @@ class Cotizacion extends ChangeNotifier {
             ? nuevo
             : (suyo
                 ..cantidad = nuevo.cantidad
-                ..precio = nuevo.precio),
+                ..precio = nuevo.precio
+                ..soloEntregado = nuevo.soloEntregado),
       );
     }
     // Lo que falta confirmar de una captura; un folio guardado no lo trae.
@@ -341,7 +454,16 @@ class Cotizacion extends ChangeNotifier {
   void agregar(Renglon renglon, [int? lugar]) =>
       cambiar(() => renglones.insert(lugar ?? renglones.length, renglon));
 
-  void quitar(Renglon renglon) => cambiar(() => renglones.remove(renglon));
+  /// De lo que ya tiene entregas solo se quita lo que falta.
+  void quitar(Renglon renglon) => cambiar(() {
+    if (!renglon.conEntrega) {
+      renglones.remove(renglon);
+      return;
+    }
+    renglon
+      ..cantidad = 0
+      ..soloEntregado = true;
+  });
 
   int get sinPrecio => renglones.where((r) => r.faltaPrecio).length;
 
@@ -371,7 +493,9 @@ class Cotizacion extends ChangeNotifier {
 
   String? get faltaProductos {
     if (renglones.every((r) => r.esNota)) return 'Agrega al menos un producto';
-    if (renglones.any((r) => r.cantidad == 0)) {
+    if (porEntregar.any(
+      (r) => r.cantidad == 0 || r.conEntrega && r.cantidad == null,
+    )) {
       return 'La cantidad no puede ser cero';
     }
     return null;
@@ -383,6 +507,7 @@ class Cotizacion extends ChangeNotifier {
     'folio': folio,
     'enviada': enviada,
     ...aJson(),
+    'partidas': [for (final r in renglones) r.borrador()],
     'local': {
       'elegida': _elegida == null
           ? null
@@ -411,16 +536,6 @@ class Cotizacion extends ChangeNotifier {
     'con_iva': conIva,
     'descuento_tipo': _descuento?.tipo.name,
     'descuento': _descuento?.valor,
-    'partidas': [
-      for (final r in renglones)
-        r.esNota
-            ? {'nota': r.nombre}
-            : {
-                'producto_id': r.productoId,
-                'nombre': r.nombre,
-                'cantidad': r.cantidad,
-                'unitario': r.precio,
-              },
-    ],
+    'partidas': [for (final r in renglones) r.aJson()],
   };
 }

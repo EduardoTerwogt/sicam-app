@@ -24,6 +24,30 @@ class NoGuardado implements Exception {
 Future<String> guardar(String clave, Map<String, dynamic> datos) =>
     _enviar('guardar_cotizacion', {'clave': clave, 'datos': datos});
 
+/// Guarda otra versión del [folio], ya en uso, y regresa su número. [marca], cómo estaba al empezar.
+Future<int> guardarVersion(
+  String folio,
+  String clave,
+  String marca,
+  Map<String, dynamic> datos,
+) => _enviar('guardar_version', {
+  'folio_pedido': folio,
+  'clave': clave,
+  'marca': marca,
+  'datos': datos,
+});
+
+/// Pone en uso la [version] en lugar de la [vigente], por su clave.
+Future<void> usarVersion(
+  String folio, {
+  required String version,
+  required String vigente,
+}) => _enviar<void>('usar_version', {
+  'folio_pedido': folio,
+  'version': version,
+  'vigente': vigente,
+});
+
 /// El folio que llevará la cotización con esa [clave]: pedirlo otra vez da el mismo. Nulo si ya
 /// se generó.
 Future<String?> apartarFolio(String clave) => Supabase.instance.client
