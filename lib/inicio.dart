@@ -37,6 +37,23 @@ class Inicio extends StatelessWidget {
               onTap: () => Navigator.push(context, rutaDe(modulo, copia)),
             ),
         ]),
+        ListenableBuilder(
+          listenable: copia,
+          builder: (context, _) {
+            final cotizaciones = copia.porEnviar.where((e) => e.esCotizacion);
+            if (cotizaciones.isEmpty) return const SizedBox();
+            return Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: SeccionDeDetalle('Por enviar', [
+                for (final envio in cotizaciones)
+                  ListTile(
+                    title: Text(tituloDe(envio), style: negrita),
+                    subtitle: Text(envio.error ?? detalleDe(envio)),
+                  ),
+              ]),
+            );
+          },
+        ),
       ],
     ),
   );

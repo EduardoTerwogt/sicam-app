@@ -6,9 +6,9 @@ import 'administracion/administracion.dart';
 import 'barra.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
-import 'cotizador/generada.dart';
 import 'cotizador/clientes.dart';
 import 'cotizador/productos.dart';
+import 'cotizador/sin_senal.dart';
 import 'entregas/comprobante.dart' show rutaDeEntrega;
 import 'entregas/copia.dart';
 import 'entregas/por_enviar.dart';
@@ -25,7 +25,7 @@ final Modulo cotizacionNueva = (
   titulo: 'Nueva cotización',
   icono: Icons.add,
   color: const Color(0xFF0E93A8),
-  abrir: (_) => const Cotizar(generar: generar),
+  abrir: Cotizar.nueva,
 );
 
 final Modulo folios = (
@@ -349,7 +349,9 @@ class MenuDeUsuario extends StatelessWidget {
 }
 
 Future<void> pedirSalir(BuildContext context, Copia copia) async {
-  if (await puedeSalir(context, copia)) await salir();
+  if (!await puedeSalir(context, copia) || !context.mounted) return;
+  if (esCelular && !await olvidarBorrador(context)) return;
+  await salir();
 }
 
 /// El botón que empieza una cotización.
