@@ -75,8 +75,10 @@ class EntregaGuardada extends StatelessWidget {
           entrega.comprobante ?? await crearComprobante(folio, entrega),
     ),
     seguir: 'Más entregas',
-    alSeguir: () =>
-        Navigator.popUntil(context, (ruta) => ruta.settings != rutaDeEntrega),
+    alSeguir: () => Navigator.popUntil(
+      context,
+      (ruta) => !const [rutaFinal, rutaDeEntrega].contains(ruta.settings),
+    ),
   );
 }
 

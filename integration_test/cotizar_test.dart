@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,16 +94,16 @@ void main() {
     expect(find.text('OFICINAS'), findsOneWidget);
     expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
     expect(find.text('ENTREGAR TEMPRANO'), findsOneWidget);
-    // El total, una sola vez. "Atrás" regresa sin perder nada.
+    // El total, una sola vez. Regresar no sale: va al paso anterior, sin perder nada.
     expect(find.text('Total'), findsNWidgets(2)); // El paso y el importe.
-    await tocar(tester, find.text('Atrás'));
+    await tocar(tester, find.byTooltip('Regresar'));
     expect(find.text(r'$2,088.00'), findsOneWidget);
     await tocar(tester, find.text('Siguiente'));
     expect(find.text('CEMENTO GRIS 50 KG'), findsOneWidget);
 
     // Al salir y volver sigue ahí, con sus listas; se puede empezar de nuevo.
     for (var i = 0; i < 4; i++) {
-      await tocar(tester, find.byType(BackButton));
+      await tocar(tester, find.byTooltip('Regresar'));
     }
     await esperar(tester, botonDeNueva);
     await tocar(tester, botonDeNueva);
@@ -174,6 +175,57 @@ void main() {
     await tocar(tester, enMenu('Inicio'));
   });
 
+  prueba('COT-2 con el teclado: recorre columnas, deshace y rehace', (
+    tester,
+  ) async {
+    await abrirCotizacion(tester, escritorio);
+    for (final nombre in ['pala', 'cemento']) {
+      await _escribir(tester, 'Agregar producto', nombre);
+      await _enter(tester);
+      await tester.pumpAndSettle();
+      await esperar(
+        tester,
+        find.textContaining(nombre == 'pala' ? 'PALA CUADRADA' : 'CEMENTO'),
+      );
+    }
+    final precios = _numero('Precio unitario');
+    expect(precios, findsNWidgets(2));
+    Finder conFoco() => find.byWidgetPredicate(
+      (w) => w is EditableText && w.focusNode.hasPrimaryFocus,
+    );
+    Rect lugar(Finder de) => tester.getRect(de);
+
+    await tocar(tester, precios.first);
+    await _teclear(tester, '123');
+    await teclear(tester, LogicalKeyboardKey.arrowDown);
+    expect(lugar(conFoco()), lugar(precios.last));
+    await _teclear(tester, '456');
+    await teclear(tester, LogicalKeyboardKey.arrowUp);
+    expect(lugar(conFoco()), lugar(precios.first));
+    await teclear(tester, LogicalKeyboardKey.enter);
+    expect(lugar(conFoco()), lugar(precios.last));
+    num? escrito(Finder campo) =>
+        num.tryParse(tester.widget<EditableText>(campo).controller.text);
+    expect((escrito(precios.first), escrito(precios.last)), (123, 456));
+
+    await deshacer(tester);
+    expect(escrito(precios.last), isNot(456));
+    expect(escrito(precios.first), 123);
+    await deshacer(tester);
+    expect(escrito(precios.first), isNot(123));
+    await rehacer(tester);
+    await rehacer(tester);
+    expect((escrito(precios.first), escrito(precios.last)), (123, 456));
+
+    // Quitar todo también se deshace.
+    await tocar(tester, find.text('Empezar de nuevo'));
+    expect(precios, findsNothing);
+    await deshacer(tester);
+    expect((escrito(precios.first), escrito(precios.last)), (123, 456));
+    await tocar(tester, find.text('Empezar de nuevo'));
+    await tocar(tester, enMenu('Inicio'));
+  });
+
   prueba('COT-2 en escritorio: partidas a todo lo ancho, totales abajo y nada '
       'se pierde al angostar', (tester) async {
     await abrirCotizacion(tester, escritorio);
@@ -230,7 +282,7 @@ void main() {
 
 /// Deja la app en Inicio para la prueba que sigue.
 Future<void> _salirSinNada(WidgetTester tester) async {
-  await tocar(tester, find.byType(BackButton));
+  await tocar(tester, find.byTooltip('Regresar'));
   await esperar(tester, botonDeNueva);
 }
 

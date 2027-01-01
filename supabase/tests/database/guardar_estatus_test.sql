@@ -45,6 +45,13 @@ select throws_ok(format('select pg_temp.guardar(''malo'', %L)', cambio), 'P0001'
 
 select pg_temp.ser('vendedor');
 select lives_ok($$select pg_temp.guardar('vendedor')$$, 'CIE-3: el vendedor también');
+select lives_ok($$select pg_temp.guardar('deshecho', jsonb_build_object('estatus', 'En obra', 'vigente', md5('adelantado')::uuid))$$,
+  'CIE-3: deshace el último');
+select results_eq($$select estatus from maquinaria_estatus where partida_id = md5('SIC805rotomartillo')::uuid
+  order by registrado_en desc limit 1$$, array['En obra'], 'CIE-3: queda como el más reciente, aunque el reloj esté atrasado');
+select throws_ok($$select pg_temp.guardar('tarde', jsonb_build_object('vigente', md5('adelantado')::uuid))$$, 'SIC02',
+  'SIC805: el estatus cambió después. No se deshizo.', 'CIE-3: no pisa un cambio posterior');
+
 select pg_temp.ser('desactivado');
 select throws_ok($$select pg_temp.guardar('otro')$$, '42501', 'No tienes permiso para cambiar el estatus',
   'ADM-1: desactivado no cambia nada');

@@ -11,6 +11,8 @@ import 'entregas/copia.dart';
 import 'entregas/por_enviar.dart';
 import 'entregas/secciones.dart';
 import 'estilo.dart';
+import 'teclado.dart';
+import 'pdf.dart' show rutaFinal;
 
 /// Una pantalla que se abre desde Inicio o desde el menú de escritorio.
 typedef Modulo = Seccion;
@@ -83,9 +85,13 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
   /// Se está registrando una entrega: la barra de módulos no estorba.
   bool _capturando = false;
 
-  /// Se ve la barra del celular: en los módulos y sus detalles, no donde se captura en pasos.
+  /// Se terminó una cotización o una entrega.
+  bool _enFinal = false;
+
+  /// Se ve la barra del celular: en los módulos, sus detalles y las pantallas finales, no donde se
+  /// captura en pasos.
   bool get conBarra =>
-      modulo != null && modulo != cotizacionNueva && !_capturando;
+      _enFinal || modulo != null && modulo != cotizacionNueva && !_capturando;
 
   /// Cuántas veces se regresó a Inicio.
   int vueltas = 0;
@@ -103,6 +109,7 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
     }
     if (topRoute is PageRoute) {
       _capturando = topRoute.settings.name == rutaDeEntrega.name;
+      _enFinal = topRoute.settings.name == rutaFinal.name;
     }
     notifyListeners();
   }
@@ -116,10 +123,7 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
       return;
     }
     // Mientras se guarda no se sale: si falla, hay que decirlo.
-    if (arriba.popDisposition == RoutePopDisposition.doNotPop) {
-      navegador.maybePop();
-      return;
-    }
+    if (NoSalir.hay) return;
     // "Deshacer" ya no tendría dónde.
     ScaffoldMessenger.of(context).clearSnackBars();
     if (abrir == null) return navegador.popUntil((ruta) => ruta.isFirst);

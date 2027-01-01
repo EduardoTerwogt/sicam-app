@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'campo.dart' show asterisco;
 import 'cotizador/calculos.dart' show cifra;
 import 'estilo.dart';
+import 'teclado.dart';
 
 /// Una tarjeta con su encabezado: un título, o los filtros de una tabla.
 class TarjetaConCabecera extends StatelessWidget {
@@ -78,8 +79,8 @@ class ConDetalle extends StatelessWidget {
     final detalle = this.detalle;
     final juntos = MediaQuery.sizeOf(context).width >= 1200;
     return PopScope(
-      // En una ventana angosta, regresar cierra el detalle.
-      canPop: escritorio || detalle == null,
+      // Regresar cierra primero el detalle.
+      canPop: detalle == null,
       onPopInvokedWithResult: (salio, _) {
         if (!salio) alCerrar();
       },
@@ -106,7 +107,6 @@ class ConDetalle extends StatelessWidget {
                   child: Padding(
                     padding: EdgeInsets.only(left: juntos ? 10 : 0),
                     child: AlLado(
-                      alCerrar,
                       child: _Abrir(key: detalle.key, child: detalle),
                     ),
                   ),
@@ -121,35 +121,13 @@ class ConDetalle extends StatelessWidget {
 
 /// El detalle está junto a su tabla, no en otra pantalla.
 class AlLado extends InheritedWidget {
-  const AlLado(this.cerrar, {super.key, required super.child});
-
-  final VoidCallback cerrar;
+  const AlLado({super.key, required super.child});
 
   static AlLado? de(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AlLado>();
 
   @override
   bool updateShouldNotify(AlLado anterior) => false;
-}
-
-/// Cierra el detalle que está junto a su tabla. En otra pantalla no hace falta.
-class BotonDeCerrar extends StatelessWidget {
-  const BotonDeCerrar({super.key});
-
-  @override
-  Widget build(BuildContext context) => switch (AlLado.de(context)) {
-    final alLado? => SizedBox.square(
-      dimension: 32,
-      child: IconButton(
-        tooltip: 'Cerrar',
-        style: IconButton.styleFrom(backgroundColor: const Color(0xFFE6ECF1)),
-        padding: EdgeInsets.zero,
-        icon: const Icon(Icons.close, size: 16, color: Color(0xFF465361)),
-        onPressed: alLado.cerrar,
-      ),
-    ),
-    null => const SizedBox.shrink(),
-  };
 }
 
 class _Abrir extends StatelessWidget {
@@ -225,6 +203,7 @@ class Tabla extends StatefulWidget {
     required this.filas,
     required this.alTocar,
     this.elegida,
+    this.recorrer = true,
     this.deProductos = false,
     this.vacio,
     this.pie,
@@ -237,6 +216,9 @@ class Tabla extends StatefulWidget {
 
   /// La que tiene su detalle abierto.
   final String? elegida;
+
+  /// Falso si tocar una fila lleva a otra pantalla: con las flechas no se abre.
+  final bool recorrer;
 
   /// El título es un producto: va sin negritas.
   final bool deProductos;
@@ -262,13 +244,7 @@ class _TablaState extends State<Tabla> {
     // Al reducirse cambian de alto los renglones: el que se tocó no se debe ir de la vista.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final renglon = _renglonVisto.currentContext;
-      if (renglon == null) return;
-      for (final orilla in [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        Scrollable.ensureVisible(renglon, alignmentPolicy: orilla);
-      }
+      if (renglon != null) _mostrar(renglon);
     });
   }
 
@@ -283,41 +259,60 @@ class _TablaState extends State<Tabla> {
       );
     }
     final chica = Theme.of(context).textTheme.bodySmall!;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _renglon(
-          alto: 32,
-          celdas: [
-            for (final c in widget.columnas)
-              if (!_reducida || c.alReducir)
-                Text(
-                  c.nombre,
-                  style: chica,
-                  textAlign: c.dinero || _reducida && c != widget.columnas.first
-                      ? TextAlign.right
-                      : null,
-                ),
-          ],
-        ),
-        Flexible(
-          child: ListView.builder(
-            shrinkWrap: true,
-            // Lo que se pudo mover un renglón al reducirse.
-            scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
-            physics: const AlwaysScrollableScrollPhysics(),
-            itemCount: widget.filas.length + (widget.pie == null ? 0 : 1),
-            itemBuilder: (context, i) => i == widget.filas.length
-                ? Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(widget.pie!, style: chica),
-                  )
-                : _fila(context, widget.filas[i], par: i.isOdd),
+    return _recorrida(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _renglon(
+            alto: 32,
+            celdas: [
+              for (final c in widget.columnas)
+                if (!_reducida || c.alReducir)
+                  Text(
+                    c.nombre,
+                    style: chica,
+                    textAlign:
+                        c.dinero || _reducida && c != widget.columnas.first
+                        ? TextAlign.right
+                        : null,
+                  ),
+            ],
           ),
-        ),
-      ],
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              // Lo que se pudo mover un renglón al reducirse.
+              scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: widget.filas.length + (widget.pie == null ? 0 : 1),
+              itemBuilder: (context, i) => i == widget.filas.length
+                  ? Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(widget.pie!, style: chica),
+                    )
+                  : _fila(context, widget.filas[i], par: i.isOdd),
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  /// Con las flechas se abre la de junto. En Inicio no: ahí abrir lleva a otra pantalla.
+  Widget _recorrida(Widget tabla) =>
+      !widget.recorrer ||
+          context.findAncestorWidgetOfExactType<ConDetalle>() == null
+      ? tabla
+      : ConFlechas(
+          mover: (pasos) {
+            final filas = widget.filas;
+            if (filas.isEmpty) return;
+            final i = filas.indexWhere((f) => f.clave == widget.elegida);
+            final otra = i < 0 ? 0 : (i + pasos).clamp(0, filas.length - 1);
+            if (otra != i) widget.alTocar(filas[otra].clave);
+          },
+          child: tabla,
+        );
 
   Widget _fila(BuildContext context, FilaDeTabla fila, {required bool par}) {
     final chica = Theme.of(context).textTheme.bodySmall;
@@ -811,21 +806,24 @@ class _DetalleEnHojaState extends State<DetalleEnHoja> {
     int numero,
     SeccionDeHoja seccion,
     RenglonDeHoja renglon,
-  ) => FilaDeHoja(
-    numero: numero,
-    columnas: seccion.columnas,
-    tono: seccion.tono,
-    elegido: renglon.elegido,
-    alTocar: renglon.alTocar,
-    producto: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(renglon.nombre, style: renglon.tachado ? tachado : null),
-        if (renglon.bajo case final bajo?)
-          Text(bajo, style: Theme.of(context).textTheme.bodySmall),
-      ],
+  ) => _ALaVista(
+    renglon.elegido,
+    child: FilaDeHoja(
+      numero: numero,
+      columnas: seccion.columnas,
+      tono: seccion.tono,
+      elegido: renglon.elegido,
+      alTocar: renglon.alTocar,
+      producto: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(renglon.nombre, style: renglon.tachado ? tachado : null),
+          if (renglon.bajo case final bajo?)
+            Text(bajo, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+      celdas: renglon.celdas,
     ),
-    celdas: renglon.celdas,
   );
 
   Widget _grupo(GrupoDeArchivos grupo) => Card(
@@ -843,6 +841,41 @@ class _DetalleEnHojaState extends State<DetalleEnHoja> {
       ],
     ),
   );
+}
+
+/// Al elegirse, la lista se mueve para que se vea completo.
+class _ALaVista extends StatefulWidget {
+  const _ALaVista(this.elegido, {required this.child});
+
+  final bool elegido;
+  final Widget child;
+
+  @override
+  State<_ALaVista> createState() => _ALaVistaState();
+}
+
+class _ALaVistaState extends State<_ALaVista> {
+  @override
+  void didUpdateWidget(_ALaVista anterior) {
+    super.didUpdateWidget(anterior);
+    if (!widget.elegido || anterior.elegido) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _mostrar(context);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Mueve la lista solo si hace falta.
+void _mostrar(BuildContext renglon) {
+  for (final orilla in [
+    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+  ]) {
+    Scrollable.ensureVisible(renglon, alignmentPolicy: orilla);
+  }
 }
 
 /// La de una tarjeta de escritorio.
@@ -1055,7 +1088,6 @@ class CabezaDeDetalle extends StatelessWidget {
           ),
         ),
         ...acciones,
-        const BotonDeCerrar(),
       ],
     ),
   );
@@ -1442,7 +1474,6 @@ class FichaCompacta extends StatelessWidget {
                     children: estatus,
                   ),
                 if (alEditar case final editar?) _Editar(editar),
-                const BotonDeCerrar(),
               ],
             ),
             for (final (nombre, valor) in datos) Dato(nombre, valor),
@@ -1535,7 +1566,6 @@ class Ficha extends StatelessWidget {
               ],
             ),
           ),
-          const BotonDeCerrar(),
         ],
       ),
       for (final (nombre, valor) in datos) Dato(nombre, valor),

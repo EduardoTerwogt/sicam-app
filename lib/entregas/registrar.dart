@@ -5,12 +5,14 @@ import 'package:flutter/gestures.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../barra.dart';
 import '../campo.dart';
 import '../cotizador/campos.dart';
 import '../cotizador/cotizar.dart';
 import '../estilo.dart';
 import '../tabla.dart';
-import '../menu.dart';
+import '../teclado.dart';
+import '../pdf.dart' show rutaFinal;
 import 'comprobante.dart';
 import 'copia.dart';
 import 'entrega.dart';
@@ -251,7 +253,7 @@ class _RegistrarState extends State<Registrar> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute<void>(
-          settings: rutaDeEntrega,
+          settings: rutaFinal,
           builder: (_) => EntregaGuardada(widget.copia, _folio, _entrega),
         ),
       ),
@@ -262,35 +264,39 @@ class _RegistrarState extends State<Registrar> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    // Con el menú se sale desde cualquier paso: lo capturado se queda.
-    canPop: !_guardando && (ConMenu.de(context) || (_abierta?.paso ?? 0) == 0),
+    canPop: (_abierta?.paso ?? 0) == 0,
     onPopInvokedWithResult: (salio, _) {
       if (salio) return ScaffoldMessenger.of(context).clearSnackBars();
       if (!_guardando) _irA(_entrega.paso - 1);
     },
-    child: Scaffold(
-      appBar: AppBar(title: Text(_folio.folio)),
-      body: _abierta == null
-          ? const Center(child: CircularProgressIndicator())
-          : AbsorbPointer(
-              absorbing: _guardando,
-              child: EnPasos(
-                _pasos,
-                paso: _entrega.paso,
-                alTocar: _irA,
-                ultimoBoton: FilledButton(
-                  onPressed: _guardando ? null : _guardar,
-                  child: Text(_guardando ? 'Guardando…' : 'Guardar entrega'),
-                ),
-                children: switch (_entrega.paso) {
-                  0 => _productos(),
-                  1 => _recibe(),
-                  2 => _fotos(),
-                  _ => _resumen(),
-                },
-              ),
-            ),
+    child: NoSalir(
+      mientras: _guardando,
+      child: DeshaceCadaCampo(child: _pantalla(context)),
     ),
+  );
+
+  Widget _pantalla(BuildContext context) => Scaffold(
+    appBar: barra(context, _folio.folio),
+    body: _abierta == null
+        ? const Center(child: CircularProgressIndicator())
+        : AbsorbPointer(
+            absorbing: _guardando,
+            child: EnPasos(
+              _pasos,
+              paso: _entrega.paso,
+              alTocar: _irA,
+              ultimoBoton: FilledButton(
+                onPressed: _guardando ? null : _guardar,
+                child: Text(_guardando ? 'Guardando…' : 'Guardar entrega'),
+              ),
+              children: switch (_entrega.paso) {
+                0 => _productos(),
+                1 => _recibe(),
+                2 => _fotos(),
+                _ => _resumen(),
+              },
+            ),
+          ),
   );
 
   List<Widget> _productos() => [

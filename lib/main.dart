@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'administracion/acceso.dart';
 import 'barra.dart';
+import 'deshacer.dart';
 import 'entregas/copia.dart';
 import 'estilo.dart';
 import 'inicio.dart';
 import 'menu.dart';
+import 'teclado.dart';
 
 void main() {
   runApp(const SicamApp());
@@ -43,7 +45,19 @@ class _PrincipalState extends State<Principal> {
   final _recorrido = Recorrido();
 
   @override
+  void initState() {
+    super.initState();
+    _copia.alRechazar = (motivo) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(motivo)));
+    };
+  }
+
+  @override
   void dispose() {
+    cambios.vaciar(); // Quien entre después no deshace lo de otro.
     _recorrido.dispose();
     _copia.dispose();
     super.dispose();
@@ -54,27 +68,30 @@ class _PrincipalState extends State<Principal> {
     final vende = widget.permiso == 'total';
     final inicio = Inicio(_copia, vende: vende);
     // Las pantallas se abren dentro, para que el menú o la barra se queden.
-    return ConMenu(
-      menu: vende ? Menu(_recorrido, _copia) : null,
-      usuario: MenuDeUsuario(_copia),
-      child: ConBarra(
-        _recorrido,
-        _copia,
-        child: NavigatorPopHandler(
-          onPopWithResult: (_) => _recorrido.navigator!.maybePop(),
-          child: Navigator(
-            observers: [_recorrido],
-            onGenerateRoute: (_) => MaterialPageRoute<void>(
-              builder: (context) => ConMenu.de(context)
-                  ? Scaffold(
-                      appBar: barra(
-                        context,
-                        'Inicio',
-                        acciones: [nuevaCotizacion(context, _copia)],
-                      ),
-                      body: InicioDeEscritorio(_copia, _recorrido),
-                    )
-                  : _pantalla(inicio),
+    return Teclado(
+      navegador: () => _recorrido.navigator,
+      child: ConMenu(
+        menu: vende ? Menu(_recorrido, _copia) : null,
+        usuario: MenuDeUsuario(_copia),
+        child: ConBarra(
+          _recorrido,
+          _copia,
+          child: NavigatorPopHandler(
+            onPopWithResult: (_) => _recorrido.navigator!.maybePop(),
+            child: Navigator(
+              observers: [_recorrido],
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (context) => ConMenu.de(context)
+                    ? Scaffold(
+                        appBar: barra(
+                          context,
+                          'Inicio',
+                          acciones: [nuevaCotizacion(context, _copia)],
+                        ),
+                        body: InicioDeEscritorio(_copia, _recorrido),
+                      )
+                    : _pantalla(inicio),
+              ),
             ),
           ),
         ),

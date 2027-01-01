@@ -43,6 +43,37 @@ void main() {
     );
   });
 
+  prueba('COT-6: al terminar vuelve a Inicio, en escritorio y en el celular', (
+    tester,
+  ) async {
+    await abrirCotizacion(tester, escritorio);
+    Future<void> generar() async {
+      await elegir(tester, 'Empresa', 'grupo dem', 'GRUPO DEMO');
+      await esperar(tester, find.text('ARQ. MODELO'));
+      await elegir(tester, 'Agregar producto', 'pala cuad', 'PALA CUADRADA');
+      await esperar(tester, find.text('PALA CUADRADA'));
+      await tester.tap(find.text('Generar cotización'));
+      await esperar(tester, find.textContaining(RegExp(r'^SIC\d{3,} lista$')));
+      await tester.pumpAndSettle();
+    }
+
+    await generar();
+    await tocar(tester, find.text('Volver a Inicio'));
+    await esperar(tester, find.text('Últimos folios'));
+    expect(find.byTooltip('Regresar'), findsNothing);
+
+    await tocar(tester, botonDeNueva);
+    await esperar(tester, campo('Empresa'));
+    await generar();
+    await tester.binding.setSurfaceSize(celular);
+    await tester.pumpAndSettle();
+    expect(find.text('Volver a Inicio'), findsNothing);
+    await tocar(tester, find.byIcon(Icons.home_outlined));
+    await esperar(tester, botonDeNueva);
+    // Regresar no vuelve a abrir la terminada.
+    expect(Navigator.canPop(tester.element(botonDeNueva)), isFalse);
+  });
+
   prueba('COT-6: el operador no puede pedir el PDF', (tester) async {
     await entrar(tester, 'operador');
     await esperar(tester, find.text('Entregas pendientes'));

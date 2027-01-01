@@ -9,6 +9,7 @@ import '../archivos.dart';
 import '../avance.dart';
 import '../barra.dart';
 import '../campo.dart';
+import '../deshacer.dart';
 import '../estilo.dart';
 import '../entregas/copia.dart' show Copia;
 import '../entregas/lista.dart' show datosDeEntrega;
@@ -18,6 +19,7 @@ import '../nombres_pdf.dart';
 import '../pdf.dart';
 import '../recientes.dart';
 import '../tabla.dart';
+import '../teclado.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
@@ -186,12 +188,9 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
           !respuesta.hasData) {
         return const Padding(
           padding: EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(alignment: Alignment.centerRight, child: BotonDeCerrar()),
-              Center(child: CircularProgressIndicator()),
-            ],
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: CircularProgressIndicator(),
           ),
         );
       }
@@ -204,10 +203,6 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,
             children: [
-              const Align(
-                alignment: Alignment.centerRight,
-                child: BotonDeCerrar(),
-              ),
               Text(switch (error) {
                 _ when sinConexion(error) => 'Sin conexión.',
                 PostgrestException(:final code) =>
@@ -498,7 +493,7 @@ class _Consulta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(titulo)),
+    appBar: barra(context, titulo),
     body: SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Center(
@@ -517,10 +512,8 @@ class PantallaFolio extends StatelessWidget {
   final String folio;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(folio)),
-    body: DetalleFolio(folio),
-  );
+  Widget build(BuildContext context) =>
+      Scaffold(appBar: barra(context, folio), body: DetalleFolio(folio));
 }
 
 /// Estatus, productos, versiones, entregas y archivos de un folio.
@@ -869,8 +862,10 @@ class Detalle extends StatelessWidget {
       : 'Creando…';
 
   /// Solo el último: los anteriores no llevan una entrega que llegó tarde.
-  Fila? get _final =>
-      _finalPorCrear == null ? _guardados('final').lastOrNull : null;
+  /// Si se reactivó algo, ya no es el final.
+  Fila? get _final => datos['estatus'] == 'Entregado' && _finalPorCrear == null
+      ? _guardados('final').lastOrNull
+      : null;
 
   static Widget _actualizar() => IconButton(
     tooltip: 'Actualizar',
@@ -1123,7 +1118,13 @@ mixin _Guarda<T extends StatefulWidget> on State<T> {
   @override
   // Al guardar no se puede salir: hay que saber si quedó.
   Widget build(BuildContext context) =>
-      PopScope(canPop: !_guardando, child: _contenido(context));
+      NoSalir(mientras: _guardando, child: _contenido(context));
+
+  @override
+  void dispose() {
+    cambios.olvidar(this);
+    super.dispose();
+  }
 }
 
 /// Los precios que faltan. Se guardan juntos los que se escriban.
@@ -1138,56 +1139,72 @@ class _Precios extends StatefulWidget {
 }
 
 class _PreciosState extends State<_Precios> with _Guarda {
-  final Map<String, double> _precios = {};
+  Map<String, double> _precios = {};
+
+  void _cambiar(String id, double? precio) {
+    cambios.anotarValor(
+      this,
+      _precios,
+      leer: () => _precios,
+      poner: (precios) => setState(() => _precios = precios),
+      campo: id,
+    );
+    setState(
+      () => _precios = {
+        for (final MapEntry(:key, :value) in _precios.entries)
+          if (key != id) key: value,
+        id: ?precio,
+      },
+    );
+  }
 
   @override
   Widget _contenido(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 16,
     children: [
-      Tarjeta([
-        if (widget.faltan.isEmpty) const Text('Ya no falta ningún precio'),
-        for (final {
-              'id': String id,
-              'nombre': String nombre,
-              'cantidad': num? cantidad,
-            }
-            in widget.faltan)
-          Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(nombre),
-                    if (cantidad != null)
-                      Text(
-                        '${escribirNumero(cantidad.toDouble())} pzas',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                width: 130,
-                child: CampoNumero(
-                  'Precio de $nombre',
-                  valor: _precios[id],
-                  alCambiar: (precio) => setState(() {
-                    precio == null
-                        ? _precios.remove(id)
-                        : _precios[id] = precio;
-                  }),
-                  decoracion: const InputDecoration(
-                    hintText: 'Precio',
-                    prefixText: r'$ ',
+      ConColumnas(
+        child: Tarjeta([
+          if (widget.faltan.isEmpty) const Text('Ya no falta ningún precio'),
+          for (final {
+                'id': String id,
+                'nombre': String nombre,
+                'cantidad': num? cantidad,
+              }
+              in widget.faltan)
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(nombre),
+                      if (cantidad != null)
+                        Text(
+                          '${escribirNumero(cantidad.toDouble())} pzas',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-      ]),
+                SizedBox(
+                  width: 130,
+                  child: CampoNumero(
+                    'Precio de $nombre',
+                    valor: _precios[id],
+                    columna: 'Precio',
+                    alCambiar: (precio) => _cambiar(id, precio),
+                    decoracion: const InputDecoration(
+                      hintText: 'Precio',
+                      prefixText: r'$ ',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+        ]),
+      ),
       ..._aviso,
       FilledButton(
         onPressed: _guardando || _precios.isEmpty
@@ -1211,16 +1228,41 @@ class _Cancelar extends StatefulWidget {
 }
 
 class _CancelarState extends State<_Cancelar> with _Guarda {
-  final Set<Fila> _elegidos = {};
+  Set<Fila> _elegidos = {};
+
+  /// Una por cada grupo que se intenta: repetirlo no cancela de más.
+  final Map<String, String> _claves = {};
+
+  void _elegir(Fila partida, bool si) {
+    cambios.anotarValor(
+      this,
+      _elegidos,
+      leer: () => _elegidos,
+      poner: (elegidos) => setState(() => _elegidos = elegidos),
+    );
+    setState(
+      () => _elegidos = si
+          ? {..._elegidos, partida}
+          : _elegidos.difference({partida}),
+    );
+  }
+
+  static Paso _reactivar(String folio, List<String> ids, String clave) =>
+      Paso(nombre: 'Cancelación de $folio', () async {
+        await reactivar(folio, clave);
+        final otra = nuevaClave();
+        return Paso(nombre: 'Cancelación de $folio', () async {
+          await cancelar(folio, ids, otra);
+          return _reactivar(folio, ids, otra);
+        });
+      });
 
   Future<void> _confirmar(String pregunta, Iterable<Fila> partidas) async {
     final si = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(pregunta),
-        content: const Text(
-          'Ya no se entregará y no se puede deshacer. Lo ya entregado no cambia.',
-        ),
+        content: const Text('Ya no se entregará. Lo ya entregado no cambia.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1235,11 +1277,14 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
       ),
     );
     if (!mounted || si != true) return;
-    await _guardar(
-      () => cancelar(widget.folio, [
-        for (final partida in partidas) partida['partida_id'] as String,
-      ]),
-    );
+    final ids = [
+      for (final partida in partidas) partida['partida_id'] as String,
+    ];
+    final clave = _claves.putIfAbsent(ids.join(), nuevaClave);
+    await _guardar(() async {
+      await cancelar(widget.folio, ids, clave);
+      cambios.anotar(_reactivar(widget.folio, ids, clave));
+    });
   }
 
   @override
@@ -1271,11 +1316,7 @@ class _CancelarState extends State<_Cancelar> with _Guarda {
                     value: _elegidos.contains(partida),
                     onChanged: _guardando
                         ? null
-                        : (elegido) => setState(() {
-                            elegido!
-                                ? _elegidos.add(partida)
-                                : _elegidos.remove(partida);
-                          }),
+                        : (elegido) => _elegir(partida, elegido!),
                   ),
               ],
             ).toList(),

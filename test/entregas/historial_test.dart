@@ -99,7 +99,7 @@ void main() {
     expect(find.text('Comprobante 2.pdf'), findsOneWidget);
     expect(find.text('SR. Y'), findsNWidgets(2));
 
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Regresar'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'nada');
     await tester.pumpAndSettle();
