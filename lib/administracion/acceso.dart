@@ -45,6 +45,18 @@ String motivo(Object error) => switch (error) {
   _ => 'Algo falló. Intenta de nuevo.',
 };
 
+/// Como lo ve quien administra.
+final nombreDelEquipo = switch (Platform.operatingSystem) {
+  'android' => 'Android',
+  'ios' => 'iPhone',
+  'macos' => 'Mac',
+  'windows' => 'Windows',
+  _ => 'Linux',
+};
+
+/// La base contestó que ya no hay permiso: hay que revisar si se desactivó.
+final sinPermiso = ValueNotifier(0);
+
 /// El id de quien está dentro.
 String quienEntro() => Supabase.instance.client.auth.currentUser!.id;
 
@@ -87,11 +99,13 @@ class _AccesoState extends State<Acceso> {
   @override
   void initState() {
     super.initState();
+    sinPermiso.addListener(_confirmar);
     _reanudar();
   }
 
   @override
   void dispose() {
+    sinPermiso.removeListener(_confirmar);
     _cambios?.cancel();
     _otraVez?.cancel();
     _usuario.dispose();
@@ -132,7 +146,7 @@ class _AccesoState extends State<Acceso> {
   Future<String?> _pedirPermiso() async {
     final clave = _clavePermiso;
     final permiso = await Supabase.instance.client
-        .rpc<String?>('permiso')
+        .rpc<String?>('entrar', params: {'equipo': nombreDelEquipo})
         .timeout(_espera);
     if (permiso != null) await _equipo.setItem(key: clave, value: permiso);
     return permiso;

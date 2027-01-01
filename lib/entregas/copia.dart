@@ -314,6 +314,7 @@ class Copia extends ChangeNotifier {
     this.pedir = _pedirAlServidor,
     this.subir = subirArchivo,
     this.registrar = registrarEnvio,
+    this.reportar = reportarEnvio,
     this.descargar = descargarArchivo,
   }) : base = base ?? baseLocal {
     _vida = AppLifecycleListener(onShow: _volver, onHide: _pausar);
@@ -337,6 +338,7 @@ class Copia extends ChangeNotifier {
   final Future<Map<String, dynamic>?> Function(String? huella) pedir;
   final Future<void> Function(String ruta, Uint8List contenido) subir;
   final Future<void> Function(Envio) registrar;
+  final Future<void> Function(Envio, String? motivo) reportar;
   final Future<Uint8List> Function(String ruta) descargar;
   late final AppLifecycleListener _vida;
   Timer? _siguiente;
@@ -474,6 +476,11 @@ class Copia extends ChangeNotifier {
         }
         llego = true;
         if (todo) _pedirTodo = false;
+        // Quien administra pidió mandarlos otra vez.
+        final reintentos = datos?['reintentos'] as List? ?? const [];
+        if (porEnviar.any((e) => reintentos.contains(e.clave))) {
+          unawaited(enviar());
+        }
         sigue = datos?['siguen'] == true;
         final enPartes = sigue || _porCompletar != null;
         final nuevos = datos == null ? null : _sumar(datos);
@@ -495,6 +502,7 @@ class Copia extends ChangeNotifier {
       }
     } catch (error, pila) {
       debugPrint('Actualizar la copia: $error\n$pila');
+      if (error case PostgrestException(code: '42501')) sinPermiso.value++;
       falla ??= switch (error) {
         _ when sinConexion(error) => 'Sin señal',
         PostgrestException(code: '42501', :final message) => message,
@@ -609,7 +617,13 @@ class Copia extends ChangeNotifier {
         continue;
       }
       try {
-        if (!await _enviar(envio)) break;
+        try {
+          if (!await _enviar(envio)) break;
+        } on PostgrestException catch (error) {
+          // No se enviará: que tampoco quede como error. Sin señal, se intenta después.
+          if (error.code == 'SIC02') await reportar(envio, null);
+          rethrow;
+        }
         porEnviar.removeAt(i);
         _llegaron.add(envio.clave);
         llegaron = true;
@@ -634,8 +648,18 @@ class Copia extends ChangeNotifier {
             :final message,
           ) =>
             message,
+          PostgrestException(:final code) => 'No se pudo enviar. Error $code.',
+          StorageException() => 'No se pudo subir una foto o la firma',
           _ => 'No se pudo enviar',
         };
+        if (envio.error case final motivo? when !_cerrada) {
+          try {
+            await reportar(envio, motivo);
+          } catch (error, pila) {
+            // Aquí sí se ve; se vuelve a decir en el siguiente intento.
+            debugPrint('Reportar envío: $error\n$pila');
+          }
+        }
         i++;
       }
       if (!_cerrada) notifyListeners();
