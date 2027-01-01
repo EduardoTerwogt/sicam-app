@@ -10,6 +10,7 @@ import '../barra.dart';
 import '../deshacer.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
+import '../pdf.dart' show rutaFinal;
 import '../tabla.dart';
 import '../teclado.dart';
 import 'buscador.dart';
@@ -429,7 +430,7 @@ class _CotizarState extends State<Cotizar> {
       ScaffoldMessenger.of(context).clearSnackBars();
       await Navigator.pushReplacement(
         context,
-        MaterialPageRoute<void>(builder: (_) => siguiente),
+        MaterialPageRoute<void>(settings: rutaFinal, builder: (_) => siguiente),
       );
     } catch (error, pila) {
       debugPrint('Generar: $error\n$pila');
