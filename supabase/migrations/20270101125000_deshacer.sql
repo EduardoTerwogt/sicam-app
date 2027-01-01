@@ -12,7 +12,8 @@ declare
   suya uuid := (datos ->> 'partida')::uuid;
   su_proveedor text := public.nombre_limpio(datos ->> 'proveedor');
   anterior record;
-  hecho timestamptz := (datos ->> 'fecha')::timestamptz;
+  -- Un equipo con la hora adelantada taparía los cambios que sigan.
+  hecho timestamptz := least((datos ->> 'fecha')::timestamptz, now());
   quita boolean := datos ? 'vigente' and jsonb_typeof(datos -> 'unitario') = 'null';
 begin
   if public.permiso() is null then
@@ -26,17 +27,17 @@ begin
     raise exception 'Falta el costo';
   end if;
   if not quita and su_proveedor is null then raise exception 'Falta el proveedor'; end if;
-  if hecho is null then raise exception 'Falta la fecha'; end if;
+  if datos ->> 'fecha' is null then raise exception 'Falta la fecha'; end if;
   perform from public.partidas where id = suya for update; -- Uno a la vez por producto.
   if exists (select from public.costos where id = clave) then return; end if;
 
-  if datos ? 'vigente' then
-    select id, registrado_en into anterior from public.costos where partida_id = suya
-      order by registrado_en desc nulls last, id limit 1;
-    if anterior.id is distinct from (datos ->> 'vigente')::uuid then
-      raise exception '%: el costo cambió después. No se deshizo.', datos ->> 'folio' using errcode = 'SIC02';
-    end if;
-    -- Aunque el reloj del equipo esté atrasado, queda después del que deshace.
+  select id, registrado_en, unitario_sin_iva into anterior from public.costos where partida_id = suya
+    order by registrado_en desc nulls last, id limit 1;
+  if datos ? 'vigente' and anterior.id is distinct from (datos ->> 'vigente')::uuid then
+    raise exception '%: el costo cambió después. No se deshizo.', datos ->> 'folio' using errcode = 'SIC02';
+  end if;
+  -- Queda después del que deshace, y un costo nunca queda tapado por uno deshecho.
+  if datos ? 'vigente' or anterior.id is not null and anterior.unitario_sin_iva is null then
     hecho := greatest(hecho, anterior.registrado_en + interval '1 microsecond');
   end if;
   if quita then

@@ -268,7 +268,10 @@ class _RegistrarState extends State<Registrar> {
       if (salio) return ScaffoldMessenger.of(context).clearSnackBars();
       if (!_guardando) _irA(_entrega.paso - 1);
     },
-    child: NoSalir(mientras: _guardando, child: _pantalla(context)),
+    child: NoSalir(
+      mientras: _guardando,
+      child: DeshaceCadaCampo(child: _pantalla(context)),
+    ),
   );
 
   Widget _pantalla(BuildContext context) => Scaffold(

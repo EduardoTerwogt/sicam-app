@@ -8,6 +8,7 @@ import '../barra.dart';
 import '../campo.dart';
 import '../estilo.dart';
 import '../tabla.dart';
+import '../teclado.dart';
 import '../recientes.dart';
 import 'calculos.dart';
 
@@ -154,68 +155,73 @@ class _BuscadorState extends State<Buscador> {
   Widget build(BuildContext context) {
     final catalogo = widget.catalogo;
     final alDia = _buscado == _texto;
-    return Scaffold(
-      appBar: barra(context, catalogo.titulo),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            autofocus: true,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.characters,
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(200),
-              mayusculas,
-            ],
-            decoration: InputDecoration(
-              hintText: catalogo.buscar,
-              prefixIcon: const Icon(Icons.search, color: textoSuave),
-            ),
-            onChanged: _alEscribir,
-          ),
-          SizedBox(
-            height: 12,
-            child: alDia || _error != null
-                ? null
-                : const Center(child: LinearProgressIndicator(minHeight: 2)),
-          ),
-          if (_error case final error?) ...[
-            Text(error),
-            const SizedBox(height: 14),
-            TextButton(onPressed: _buscar, child: const Text('Reintentar')),
-          ] else if (_buscado case final buscado?) ...[
-            if (_filas.isEmpty)
-              const Text('Nada parecido.', style: TextStyle(color: textoSuave))
-            else ...[
-              Text(
-                buscado.isEmpty ? catalogo.sinTexto : 'Parecidos',
-                style: negrita,
-              ),
-              const SizedBox(height: 14),
-              Renglones(_filas.map(_fila)),
-            ],
-            if (alDia)
-              for (final (:elegido, :etiqueta) in nuevosDe(
-                catalogo,
-                buscado,
-                _filas,
-              )) ...[
-                const SizedBox(height: 14),
-                if (elegido.esNota)
-                  TextButton(
-                    style: botonSinFondo,
-                    onPressed: () => _elegir(elegido),
-                    child: Text(etiqueta),
-                  )
-                else
-                  TextButton.icon(
-                    onPressed: () => _elegir(elegido),
-                    icon: const Icon(Icons.add, size: 20),
-                    label: Text(etiqueta),
-                  ),
+    return DeshaceCadaCampo(
+      child: Scaffold(
+        appBar: barra(context, catalogo.titulo),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextField(
+              autofocus: true,
+              autocorrect: false,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(200),
+                mayusculas,
               ],
+              decoration: InputDecoration(
+                hintText: catalogo.buscar,
+                prefixIcon: const Icon(Icons.search, color: textoSuave),
+              ),
+              onChanged: _alEscribir,
+            ),
+            SizedBox(
+              height: 12,
+              child: alDia || _error != null
+                  ? null
+                  : const Center(child: LinearProgressIndicator(minHeight: 2)),
+            ),
+            if (_error case final error?) ...[
+              Text(error),
+              const SizedBox(height: 14),
+              TextButton(onPressed: _buscar, child: const Text('Reintentar')),
+            ] else if (_buscado case final buscado?) ...[
+              if (_filas.isEmpty)
+                const Text(
+                  'Nada parecido.',
+                  style: TextStyle(color: textoSuave),
+                )
+              else ...[
+                Text(
+                  buscado.isEmpty ? catalogo.sinTexto : 'Parecidos',
+                  style: negrita,
+                ),
+                const SizedBox(height: 14),
+                Renglones(_filas.map(_fila)),
+              ],
+              if (alDia)
+                for (final (:elegido, :etiqueta) in nuevosDe(
+                  catalogo,
+                  buscado,
+                  _filas,
+                )) ...[
+                  const SizedBox(height: 14),
+                  if (elegido.esNota)
+                    TextButton(
+                      style: botonSinFondo,
+                      onPressed: () => _elegir(elegido),
+                      child: Text(etiqueta),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: () => _elegir(elegido),
+                      icon: const Icon(Icons.add, size: 20),
+                      label: Text(etiqueta),
+                    ),
+                ],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

@@ -71,6 +71,10 @@ class Cotizacion extends ChangeNotifier {
   /// Un [borrador] de regreso, o una versión de consultar_folio.
   Cotizacion.deBorrador(Map<String, dynamic> json) {
     clave = json['clave'] as String;
+    folio = json['folio'] as String?;
+    enviada =
+        json['enviada'] as bool? ??
+        true; // Los borradores de antes no lo dicen.
     _leer(json);
   }
 
@@ -126,6 +130,7 @@ class Cotizacion extends ChangeNotifier {
         ),
         _ => null,
       };
+      _obraConfirmada = local['obra_confirmada'] as String? ?? _obra;
       _confirmado = local['confirmado'] as String;
       _conocido = local['conocido'] as bool;
       _porProponer = local['por_proponer'] as bool;
@@ -157,6 +162,19 @@ class Cotizacion extends ChangeNotifier {
 
   /// Identifica el envío: repetirlo con la misma clave no crea otro folio.
   String clave = nuevaClave();
+
+  /// El apartado para esta [clave]. Vacío mientras llega.
+  String? folio;
+
+  /// Ya se intentó generar: si la base dice que la [clave] tiene folio, es el de esta.
+  bool enviada = false;
+
+  /// La anterior ya generó su folio: esta necesita otro.
+  void otraClave() {
+    clave = nuevaClave();
+    folio = null;
+    enviada = false;
+  }
 
   String _empresa = '';
 
@@ -362,11 +380,14 @@ class Cotizacion extends ChangeNotifier {
   /// Lo que se guarda en el equipo mientras se captura.
   Map<String, dynamic> borrador() => {
     'clave': clave,
+    'folio': folio,
+    'enviada': enviada,
     ...aJson(),
     'local': {
       'elegida': _elegida == null
           ? null
           : {'id': _elegida!.id, 'nombre': _elegida!.nombre},
+      'obra_confirmada': _obraConfirmada,
       'confirmado': _confirmado,
       'conocido': _conocido,
       'por_proponer': _porProponer,

@@ -823,6 +823,7 @@ class Detalle extends StatelessWidget {
   /// El de la cotización, el comprobante o el final ya guardado.
   String _nombreDe(String folio, Fila guardado) {
     final versiones = _lista('versiones'); // De la última a la primera.
+    final entregas = _lista('entregas');
     return switch (guardado['tipo']) {
       'cotizacion' => _nombre(
         folio,
@@ -830,7 +831,10 @@ class Detalle extends StatelessWidget {
       ),
       'comprobante' => nombreDeComprobante(
         folio,
-        guardado['entrega'] as String,
+        entregas.indexWhere((e) => e['id'] == guardado['entrega']) + 1,
+        completa:
+            datos['estatus'] == 'Entregado' &&
+            entregas.last['id'] == guardado['entrega'],
       ),
       _ => nombreDeFinal(
         folio,

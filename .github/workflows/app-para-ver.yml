@@ -1,15 +1,10 @@
 name: App para ver
 
-# Compila la app lista para abrirse, sin instalar herramientas, conectada a la base que se
-# indique. Se lanza a mano: cada minuto de Mac descuenta 10 del plan gratuito de GitHub.
+# Compila la app para el simulador de iPhone, conectada a la base que se indique. Se lanza a
+# mano. La de Mac la hace "Publicar".
 on:
   workflow_dispatch:
     inputs:
-      equipo:
-        description: Para qué equipo
-        type: choice
-        options: [mac, simulador-iphone]
-        default: mac
       url:
         description: Dirección de la base (nunca la de producción)
         required: true
@@ -25,7 +20,7 @@ concurrency:
 
 jobs:
   compilar:
-    name: ${{ inputs.equipo }}
+    name: simulador-iphone
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -43,15 +38,7 @@ jobs:
         with:
           flutter-version-file: pubspec.yaml
           cache: true
-      - name: Compilar para Mac
-        if: inputs.equipo == 'mac'
-        run: |
-          flutter build macos --release --dart-define=API_URL="$URL" --dart-define=PUBLISHABLE_KEY="$CLAVE"
-          codesign --verify --deep --strict --verbose=2 build/macos/Build/Products/Release/*.app
-          codesign -dv build/macos/Build/Products/Release/*.app
-          ditto -c -k --keepParent build/macos/Build/Products/Release/*.app app.zip
       - name: Compilar para el simulador de iPhone
-        if: inputs.equipo == 'simulador-iphone'
         run: |
           flutter build ios --simulator --debug --dart-define=FOTOS_DE_GALERIA=true --dart-define=API_URL="$URL" --dart-define=PUBLISHABLE_KEY="$CLAVE"
           ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app app.zip
@@ -60,9 +47,8 @@ jobs:
       - name: Guardar
         env:
           GH_TOKEN: ${{ github.token }}
-          EQUIPO: ${{ inputs.equipo }}
         run: |
-          mv app.zip "sicam-$EQUIPO.zip"
+          mv app.zip sicam-simulador-iphone.zip
           existe=$(gh release list --json tagName --jq '.[] | select(.tagName == "app-para-ver") | .tagName')
           [[ $existe ]] || gh release create app-para-ver --draft --title 'App para ver' --notes 'La última que compiló "App para ver". No es una versión publicada.'
-          gh release upload app-para-ver "sicam-$EQUIPO.zip" --clobber
+          gh release upload app-para-ver sicam-simulador-iphone.zip --clobber

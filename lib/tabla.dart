@@ -203,6 +203,7 @@ class Tabla extends StatefulWidget {
     required this.filas,
     required this.alTocar,
     this.elegida,
+    this.recorrer = true,
     this.deProductos = false,
     this.vacio,
     this.pie,
@@ -215,6 +216,9 @@ class Tabla extends StatefulWidget {
 
   /// La que tiene su detalle abierto.
   final String? elegida;
+
+  /// Falso si tocar una fila lleva a otra pantalla: con las flechas no se abre.
+  final bool recorrer;
 
   /// El título es un producto: va sin negritas.
   final bool deProductos;
@@ -296,7 +300,8 @@ class _TablaState extends State<Tabla> {
 
   /// Con las flechas se abre la de junto. En Inicio no: ahí abrir lleva a otra pantalla.
   Widget _recorrida(Widget tabla) =>
-      context.findAncestorWidgetOfExactType<ConDetalle>() == null
+      !widget.recorrer ||
+          context.findAncestorWidgetOfExactType<ConDetalle>() == null
       ? tabla
       : ConFlechas(
           mover: (pasos) {

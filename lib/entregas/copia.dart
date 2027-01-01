@@ -603,6 +603,11 @@ class Copia extends ChangeNotifier {
     var i = 0; // Lo que se agregue mientras tanto queda al final.
     while (!_cerrada && !sinRed && i < porEnviar.length) {
       final envio = porEnviar[i];
+      // No se deshace algo que todavía no llega.
+      if (porEnviar.any((e) => e.clave == envio.datos['vigente'])) {
+        i++;
+        continue;
+      }
       try {
         if (!await _enviar(envio)) break;
         porEnviar.removeAt(i);

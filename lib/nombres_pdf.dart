@@ -1,4 +1,4 @@
-/// Cómo se llama cada PDF al descargarlo o compartirlo: igual que en el Cotizador y ENTREGAS.
+/// Cómo se llama cada PDF al descargarlo o compartirlo: los de cotización, igual que hoy.
 library;
 
 /// Sin los signos que un archivo no admite y sin pasar de 180 letras.
@@ -41,5 +41,13 @@ String nombreDeFinal(String folio, String empresa, String fecha) {
   );
 }
 
-String nombreDeComprobante(String folio, String entrega) =>
-    _archivo('Comprobante_${folio}_${entrega.substring(0, 8)}');
+/// [numero], el lugar de la entrega en su folio, o cero si no se sabe cuál es; [completa], si con ella ya no faltó nada.
+String nombreDeComprobante(String folio, int numero, {required bool completa}) {
+  final cual = switch (numero) {
+    0 => '',
+    1 when completa => '_Entrega completa',
+    _ when completa => '_Entrega final',
+    _ => '_Entrega $numero',
+  };
+  return _archivo('Comprobante_$folio$cual');
+}

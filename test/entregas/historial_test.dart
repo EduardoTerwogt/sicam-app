@@ -125,7 +125,7 @@ void main() {
     expect(find.text('Entregas'), findsNothing);
     await tester.tap(find.text('SIC802'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Comprobante_SIC802_entrega2.pdf'), findsOneWidget);
+    expect(find.byTooltip('Comprobante_SIC802_Entrega 2.pdf'), findsOneWidget);
     expect(find.text('PALA'), findsNothing);
     await tester.tap(find.textContaining('Productos entregados'));
     await tester.pumpAndSettle();

@@ -277,39 +277,47 @@ class _CampoVivoState extends State<CampoVivo> {
   @override
   Widget build(BuildContext context) {
     if (widget.opciones == null) return _campo();
-    return RawAutocomplete<Opcion>(
-      key: ValueKey(_lista),
-      textEditingController: _controller,
-      focusNode: _foco,
-      displayStringForOption: (opcion) => opcion.texto,
-      optionsBuilder: (valor) => _opciones(valor.text),
-      onSelected: _elegir,
-      fieldViewBuilder: (_, _, _, elegirResaltada) => _campo(elegirResaltada),
-      optionsViewBuilder: (context, elegir, opciones) {
-        _resaltada = AutocompleteHighlightedOption.of(context);
-        return Material(
-          elevation: 3,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          color: Colors.white,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 300),
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(6),
-              children: [
-                for (final (i, opcion) in opciones.indexed)
-                  _FilaOpcion(
-                    opcion,
-                    resaltada: i == _resaltada,
-                    mostrar: i > 0,
-                    alTocar: () => elegir(opcion),
-                  ),
-              ],
-            ),
-          ),
-        );
+    return Actions(
+      // Sin sugerencias abiertas, Escape regresa.
+      actions: {
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) => Navigator.maybePop(context),
+        ),
       },
+      child: RawAutocomplete<Opcion>(
+        key: ValueKey(_lista),
+        textEditingController: _controller,
+        focusNode: _foco,
+        displayStringForOption: (opcion) => opcion.texto,
+        optionsBuilder: (valor) => _opciones(valor.text),
+        onSelected: _elegir,
+        fieldViewBuilder: (_, _, _, elegirResaltada) => _campo(elegirResaltada),
+        optionsViewBuilder: (context, elegir, opciones) {
+          _resaltada = AutocompleteHighlightedOption.of(context);
+          return Material(
+            elevation: 3,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            color: Colors.white,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(6),
+                children: [
+                  for (final (i, opcion) in opciones.indexed)
+                    _FilaOpcion(
+                      opcion,
+                      resaltada: i == _resaltada,
+                      mostrar: i > 0,
+                      alTocar: () => elegir(opcion),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

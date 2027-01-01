@@ -223,7 +223,9 @@ void main() {
         base: base,
         pedir: (_) async => {
           'huella': 'x',
-          'proveedores': <Object>[],
+          'proveedores': [
+            {'id': 'p', 'nombre': 'FERRETERÍA', 'ubicacion': null},
+          ],
           'folios': [
             _folio('SIC001', {'pala': false, 'pico': false}),
           ],
@@ -281,6 +283,16 @@ void main() {
       expect(find.text(r'$46.40'), findsOneWidget);
       await tecla(LogicalKeyboardKey.keyY, LogicalKeyboardKey.controlLeft);
       expect(find.text('DOS'), findsOneWidget);
+
+      // Escape cierra primero las sugerencias, y después el detalle.
+      await tester.enterText(find.byType(Campo), 'FERR');
+      await tester.pumpAndSettle();
+      expect(find.text('FERRETERÍA'), findsOneWidget);
+      await tecla(LogicalKeyboardKey.escape);
+      expect(find.text('FERRETERÍA'), findsNothing);
+      expect(find.text('Guardar'), findsOneWidget);
+      await tecla(LogicalKeyboardKey.escape);
+      expect(find.text('Guardar'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       copia.dispose();
       await base.close();

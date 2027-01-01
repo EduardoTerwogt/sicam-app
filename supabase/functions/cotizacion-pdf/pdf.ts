@@ -22,7 +22,7 @@ export type Cotizacion = {
   otros?: number | null;
   iva?: number | null;
   total: number;
-  // Solo en el PDF final firmado; ocupa el lugar de las notas.
+  // Solo en el PDF final firmado; ocupa el lugar de las condiciones.
   entrega?: {
     fecha: string;
     recibe: string;
@@ -32,15 +32,47 @@ export type Cotizacion = {
   };
 };
 
-// Medidas del PDF actual, en puntos y desde la esquina superior izquierda.
-const ALTO = 792;
-const RENGLON = 13.49;
-const X = [23.2, 71.7, 410.1, 455.2, 509.5, 588.7];
-const VERDE = rgb(5 / 255, 72 / 255, 85 / 255);
-const BLANCO = rgb(1, 1, 1);
-const NEGRO = rgb(0, 0, 0);
-const CELESTE = rgb(207 / 255, 226 / 255, 243 / 255);
-const AZUL = rgb(17 / 255, 85 / 255, 204 / 255);
+// Medidas de la maqueta aprobada, en pixeles y desde la esquina superior izquierda. Al final la hoja se
+// reduce a tamaño carta.
+const ANCHO = 816;
+const ALTO = 1056;
+const IZQ = 48;
+const DER = ANCHO - IZQ;
+const FONDO = 990; // Abajo solo va el pie.
+const X = [48, 91.2, 451.2, 537.6, 645.6, DER]; // Columnas de la tabla.
+const LADOS = ["centro", "izquierda", "centro", "derecha", "derecha"] as const;
+const TERCIO = 248; // De una columna de datos del cliente a la siguiente.
+const MARCA = rgb(5 / 255, 71 / 255, 85 / 255);
+const TEXTO = rgb(20 / 255, 33 / 255, 43 / 255);
+const GRIS = rgb(86 / 255, 99 / 255, 114 / 255);
+const LINEA = rgb(217 / 255, 224 / 255, 230 / 255);
+const ALTERNO = rgb(237 / 255, 246 / 255, 249 / 255);
+
+// Pocos productos, con renglones amplios; muchos, compactos.
+const AMPLIO = {
+  margen: 44,
+  logo: 196,
+  bajoLogo: 18,
+  gap: 24,
+  entreDatos: 14,
+  titulos: 32,
+  renglon: 44,
+  letra: 14,
+  linea: 18,
+  aire: 12,
+};
+const COMPACTO: typeof AMPLIO = {
+  margen: 28,
+  logo: 170,
+  bajoLogo: 12,
+  gap: 12,
+  entreDatos: 8,
+  titulos: 26,
+  renglon: 19.5,
+  letra: 11.5,
+  linea: 15.5,
+  aire: 4,
+};
 
 const formato = new Intl.NumberFormat("es-MX", {
   style: "currency",
@@ -48,8 +80,13 @@ const formato = new Intl.NumberFormat("es-MX", {
 });
 const dinero = (n?: number | null) => n == null ? "" : formato.format(n);
 
-function renglones(texto: string, fuente: PDFFont, ancho: number): string[] {
-  const cabe = (t: string) => fuente.widthOfTextAtSize(t, 9) <= ancho;
+function renglones(
+  texto: string,
+  fuente: PDFFont,
+  size: number,
+  ancho: number,
+): string[] {
+  const cabe = (t: string) => fuente.widthOfTextAtSize(t, size) <= ancho;
   const salida = [""];
   for (const palabra of texto.split(" ")) {
     const intento = `${salida.at(-1)} ${palabra}`.trim();
@@ -74,237 +111,343 @@ export async function crearPdf(
   const normal = await doc.embedFont(NORMAL, { subset: true });
   const negrita = await doc.embedFont(NEGRITA, { subset: true });
   const logo = await doc.embedPng(LOGO);
+  const firma = c.entrega?.firma && await doc.embedPng(c.entrega.firma);
   let hoja: PDFPage;
 
   // Un símbolo que la letra no tiene sale como "?", para que se note.
   const conocidos = new Set(normal.getCharacterSet());
-  const limpiar = (t: string) =>
+  const limpiar = (t?: string | null) =>
     Array.from(
-      t.normalize("NFC").replace(/\s+/g, " ").trim()
-        .replace(/[∅⌀]/g, "Ø").replace(/′/g, "'"),
+      (t ?? "").normalize("NFC").replace(/\s+/g, " ").trim()
+        .replace(/[∅⌀]/g, "Ø"),
       (letra) => conocidos.has(letra.codePointAt(0)!) ? letra : "?",
     ).join("");
 
   type Estilo = {
     fuente?: PDFFont;
     size?: number;
-    color?: typeof NEGRO;
+    alto?: number;
+    color?: typeof TEXTO;
     lado?: "izquierda" | "centro" | "derecha";
   };
-  // Escribe dentro de una celda; si no cabe, reduce la letra.
+  // Un renglón entre x1 y x2, a la mitad de su alto; si no cabe, reduce la letra.
   const texto = (
     t: string,
     [x1, x2]: number[],
-    base: number,
-    { fuente = normal, size = 9, color = NEGRO, lado = "izquierda" }: Estilo =
-      {},
+    y: number,
+    {
+      fuente = normal,
+      size = 13,
+      alto = 18,
+      color = TEXTO,
+      lado = "izquierda",
+    }: Estilo = {},
   ) => {
-    t = limpiar(t);
-    const espacio = x2 - x1 - 5;
     const ancho = fuente.widthOfTextAtSize(t, size);
+    const espacio = x2 - x1;
     if (ancho > espacio) size *= espacio / ancho;
-    const sobra = espacio - Math.min(ancho, espacio);
-    const x = x1 + 2.5 +
-      { izquierda: 0, centro: sobra / 2, derecha: sobra }[lado];
+    const sobra = Math.max(espacio - ancho, 0);
+    const x = x1 + { izquierda: 0, centro: sobra / 2, derecha: sobra }[lado];
+    // 0.364: la mitad de una mayúscula de Inter.
+    const base = y + alto / 2 + size * 0.364;
     hoja.drawText(t, { x, y: ALTO - base, size, font: fuente, color });
   };
-  const caja = (
-    x1: number,
-    x2: number,
-    y1: number,
-    y2: number,
-    verde = false,
+  const linea = (
+    y: number,
+    grueso: number,
+    color: typeof TEXTO,
+    x1 = IZQ,
+    x2 = DER,
   ) =>
     hoja.drawRectangle({
       x: x1,
-      y: ALTO - y2,
+      y: ALTO - y - grueso,
       width: x2 - x1,
-      height: y2 - y1,
-      color: verde ? VERDE : undefined,
-      borderColor: NEGRO,
-      borderWidth: 0.6,
+      height: grueso,
+      color,
     });
-  const titulo = (
-    t: string,
-    [x1, x2]: number[],
-    y: number,
-    alto: number,
-    estilo: Estilo = {},
-  ) => {
-    caja(x1, x2, y, y + alto, true);
-    texto(t, [x1, x2], y + alto - 3.2, {
-      fuente: negrita,
-      size: 10.8,
-      color: BLANCO,
-      ...estilo,
-    });
+  const tenue: Estilo = { size: 12, alto: 16, color: GRIS };
+  const fuerte: Estilo = { fuente: negrita };
+
+  // Nombre arriba y valor abajo, en los renglones que necesite.
+  type Dato = {
+    nombre: string;
+    x: number;
+    lineas: string[];
+    estilo: Estilo;
   };
-  type Filas = [string, string | null | undefined][];
-  const lineasDe = (valor?: string | null) =>
-    renglones(limpiar(valor ?? ""), normal, X[2] - X[1] - 5);
-  const altoFicha = (filas: Filas) =>
-    filas.reduce((suma, [, v]) => suma + lineasDe(v).length * RENGLON, 0);
-  const ficha = (filas: Filas, y: number) => {
-    for (const [nombre, valor] of filas) {
-      const lineas = lineasDe(valor);
-      const alto = lineas.length * RENGLON;
-      titulo(nombre, [X[0], X[1]], y, alto);
-      caja(X[1], X[2], y, y + alto);
-      lineas.forEach((linea, n) =>
-        texto(linea, [X[1], X[2]], y + (n + 1) * RENGLON - 3.6)
-      );
-      y += alto;
+  const dato = (
+    nombre: string,
+    valor: string | null | undefined,
+    x: number,
+    ancho: number,
+    fuente = negrita,
+  ): Dato => ({
+    nombre,
+    x,
+    lineas: renglones(limpiar(valor) || "—", fuente, 13, ancho),
+    estilo: { fuente },
+  });
+  const altoDatos = (fila: Dato[]) =>
+    16 + 18 * Math.max(...fila.map((d) => d.lineas.length));
+  const datos = (fila: Dato[], y: number) => {
+    for (const { nombre, x, lineas, estilo } of fila) {
+      texto(nombre, [x, DER], y, tenue);
+      lineas.forEach((l, n) => texto(l, [x, DER], y + 16 + n * 18, estilo));
     }
-    return y;
+    return y + altoDatos(fila);
   };
 
-  const recibido: Filas = c.entrega
+  const cliente = [
+    [
+      dato("Empresa", c.empresa, IZQ, TERCIO - 24),
+      dato("Obra", c.obra, IZQ + TERCIO, DER - IZQ - TERCIO),
+    ],
+    [
+      dato("Contacto", c.contacto, IZQ, TERCIO - 24),
+      dato("Teléfono", c.telefono, IZQ + TERCIO, TERCIO - 24),
+      dato("Correo", c.correo, IZQ + 2 * TERCIO, TERCIO - 24),
+    ],
+  ];
+
+  // Lo que va bajo la tabla: condiciones o datos de la entrega, totales y firma. Nunca se separa.
+  const totales = [DER - 270, DER];
+  const izquierda: Dato[] = c.entrega
     ? [
-      ["Fecha:", c.entrega.fecha],
-      ["Recibe:", c.entrega.recibe],
-      ["Teléfono:", c.entrega.telefono],
-      ["Coment.:", c.entrega.comentario],
+      dato("Entregado", c.entrega.fecha, IZQ, totales[0] - IZQ - 32),
+      ...limpiar(c.entrega.comentario)
+        ? [
+          dato(
+            "Comentarios",
+            c.entrega.comentario,
+            IZQ,
+            totales[0] - IZQ - 32,
+            normal,
+          ),
+        ]
+        : [],
     ]
     : [];
-  // Bajo la tabla van los totales y, si hay entrega, sus datos y la firma.
-  const finTabla = c.entrega ? 676 - altoFicha(recibido) : 665.3;
+  const condiciones = [
+    "Precio sujeto a cambio sin previo aviso.",
+    c.iva == null
+      ? "No incluye IVA ni costo de envío."
+      : "No incluye costo de envío.",
+    "Toda cancelación aplicará un 20% por gastos administrativos.",
+  ];
+  const ALTO_TOTALES = 111;
+  const ANCHO_FIRMA = 260;
+  const enFirma = (valor?: string | null) =>
+    renglones(limpiar(valor), normal, 13, ANCHO_FIRMA);
+  const bajoFirma: [string, Estilo][] = c.entrega
+    ? [
+      ["Firma de recibido", fuerte],
+      ...enFirma(c.entrega.recibe).map((l): [string, Estilo] => [l, {}]),
+      ["Teléfono", fuerte],
+      ...enFirma(c.entrega.telefono).map((l): [string, Estilo] => [l, {}]),
+    ]
+    : [];
+  const altoCierre = (m: typeof AMPLIO) =>
+    c.entrega
+      ? Math.max(
+        ALTO_TOTALES,
+        izquierda.reduce((suma, d) => suma + altoDatos([d]) + 14, -14),
+      ) + m.gap + 90 + bajoFirma.length * 17
+      : ALTO_TOTALES;
+
+  const enTabla = (m: typeof AMPLIO) =>
+    c.partidas.map((p) =>
+      renglones(limpiar(p.descripcion), normal, m.letra, X[2] - X[1] - 16)
+    );
+  const altoRenglon = (m: typeof AMPLIO, lineas: number) =>
+    Math.max(m.renglon, lineas * m.linea + m.aire);
+  const finLogo = (m: typeof AMPLIO) =>
+    m.margen + m.logo * logo.height / logo.width;
+  const altoEncabezado = (m: typeof AMPLIO) =>
+    finLogo(m) + m.bajoLogo + 3 + m.gap;
+  const altoCliente = (m: typeof AMPLIO) =>
+    altoDatos(cliente[0]) + m.entreDatos + altoDatos(cliente[1]) + m.gap;
+  const cabeAmplio = altoEncabezado(AMPLIO) + altoCliente(AMPLIO) +
+      AMPLIO.titulos +
+      enTabla(AMPLIO).reduce((s, l) => s + altoRenglon(AMPLIO, l.length), 0) +
+      AMPLIO.gap + altoCierre(AMPLIO) <= FONDO;
+  const m = cabeAmplio ? AMPLIO : COMPACTO;
+
   const nuevaHoja = () => {
-    hoja = doc.addPage([612, ALTO]);
+    hoja = doc.addPage([ANCHO, ALTO]);
+    const bajo = finLogo(m);
     hoja.drawImage(logo, {
-      x: X[0],
-      y: ALTO - 98.5,
-      width: 170,
-      height: 170 * logo.height / logo.width,
+      x: IZQ,
+      y: ALTO - bajo,
+      width: m.logo,
+      height: bajo - m.margen,
     });
-    const derecha: Estilo = { lado: "derecha" };
+    linea(bajo + m.bajoLogo, 3, MARCA);
+    linea(1002, 1, LINEA);
     texto(
       "Margíl No.27, Col. Centro (Área 2) Delg. Cuauhtemoc, C.P. 06010",
-      [X[2] - 80, X[5]],
-      40.7,
-      derecha,
+      [IZQ, DER],
+      1012,
+      tenue,
     );
-    texto("sicam.ventas@gmail.com", [X[2], X[5]], 54.2, {
-      ...derecha,
-      color: AZUL,
+    texto("sicam.ventas@gmail.com", [442, 582], 1012, {
+      ...tenue,
+      lado: "centro",
     });
-    texto("26-4659-83/55-1459-8720", [X[2], X[5]], 67.7, derecha);
-
-    const inicio = ficha([
-      ["Empresa:", c.empresa],
-      ["Obra:", c.obra],
-      ["Contacto:", c.contacto],
-      ["Correo:", c.correo],
-      ["Teléfono:", c.telefono],
-    ], 112.3) + 13;
-    if (inicio + 3 * RENGLON > finTabla) {
-      throw new Error("Los datos del cliente no dejan lugar a la tabla");
-    }
-    let y = 112.3;
-    for (
-      const [nombre, valor, size] of [
-        ["Fecha de cotización", c.fecha, 9.9],
-        ["# de Cotización", c.folio, 9],
-      ] as const
-    ) {
-      titulo(nombre, [X[4], X[5]], y, RENGLON, { size: 9, lado: "centro" });
-      caja(X[4], X[5], y + RENGLON, y + 2 * RENGLON);
-      texto(valor, [X[4], X[5]], y + 2 * RENGLON - 3.6, {
-        size,
-        lado: "centro",
-      });
-      y += 2 * RENGLON;
-    }
-
-    ["#", "Descripción", "Cantidad", "Unitario", "Importe"].forEach((t, i) => {
-      titulo(t, [X[i], X[i + 1]], inicio, RENGLON, { lado: "centro" });
-      caja(X[i], X[i + 1], inicio + RENGLON, finTabla);
+    texto("26-4659-83/55-1459-8720", [IZQ, DER], 1012, {
+      ...tenue,
+      lado: "derecha",
     });
-    return inicio + 2 * RENGLON - 2;
+    return altoEncabezado(m);
+  };
+  const titulos = (y: number) => {
+    ["#", "Descripción", "Cantidad", "Unitario", "Importe"].forEach((t, i) =>
+      texto(t, [X[i] + 8, X[i + 1] - 8], y, {
+        ...tenue,
+        fuente: negrita,
+        alto: m.titulos,
+        lado: LADOS[i],
+      })
+    );
+    linea(y + m.titulos - 1.5, 1.5, MARCA);
+    return y + m.titulos;
   };
 
   let y = nuevaHoja();
-  c.partidas.forEach((p, i) => {
-    const lineas = lineasDe(p.descripcion);
-    lineas.forEach((linea, n) => {
-      if (y > finTabla - 2) y = nuevaHoja();
-      if (i % 2) {
-        // Celda por celda, para no tapar las líneas de la tabla.
-        X.slice(1).forEach((x2, k) =>
-          hoja.drawRectangle({
-            x: X[k] + 0.3,
-            y: ALTO - y - 2,
-            width: x2 - X[k] - 0.6,
-            height: RENGLON,
-            color: CELESTE,
-          })
-        );
+  y = datos(cliente[0], y) + m.entreDatos;
+  y = datos(cliente[1], y) + m.gap;
+  if (y + m.titulos + 3 * m.renglon > FONDO) {
+    throw new Error("Los datos del cliente no dejan lugar a la tabla");
+  }
+  y = titulos(y);
+  let arriba = y;
+  enTabla(m).forEach((lineas, i) => {
+    const p = c.partidas[i];
+    for (let desde = 0; desde < lineas.length;) {
+      let caben = Math.floor((FONDO - y - m.aire) / m.linea);
+      // Un renglón solo se parte si no cabe ni en una hoja vacía.
+      if (
+        y > arriba &&
+        y + altoRenglon(m, lineas.length - desde) > FONDO
+      ) {
+        y = arriba = titulos(nuevaHoja());
+        caben = Math.floor((FONDO - y - m.aire) / m.linea);
       }
-      if (n === 0) {
-        texto(String(i + 1), [X[0], X[1]], y, { lado: "centro" });
-        texto(p.cantidad?.toLocaleString("es-MX") ?? "", [X[2], X[3]], y, {
-          lado: "centro",
+      const parte = lineas.slice(desde, desde + caben);
+      const alto = altoRenglon(m, parte.length);
+      if (m === AMPLIO) linea(y + alto - 1, 1, LINEA);
+      else if (i % 2) linea(y, alto, ALTERNO);
+      const inicio = y + (alto - parte.length * m.linea) / 2;
+      const celda = (t: string, col: number, n: number, estilo?: Estilo) =>
+        texto(t, [X[col] + 8, X[col + 1] - 8], inicio + n * m.linea, {
+          size: m.letra,
+          alto: m.linea,
+          lado: LADOS[col],
+          ...estilo,
         });
-        texto(dinero(p.unitario), [X[3], X[4]], y, { lado: "derecha" });
-        texto(dinero(p.importe), [X[4], X[5]], y, { lado: "derecha" });
+      if (desde === 0) {
+        celda(String(i + 1), 0, 0, { color: GRIS });
+        celda(p.cantidad?.toLocaleString("es-MX") ?? "", 2, 0);
+        celda(dinero(p.unitario), 3, 0);
+        celda(dinero(p.importe), 4, 0, fuerte);
       }
-      texto(linea, [X[1], X[2]], y);
-      y += RENGLON;
-    });
+      parte.forEach((l, n) => celda(l, 1, n));
+      y += alto;
+      desde += parte.length;
+    }
   });
 
-  y = finTabla;
-  for (
-    const [nombre, valor, size, alto] of [
-      ["SUB TOTAL", c.subtotal, 9, RENGLON],
-      ["OTROS", c.otros, 9, RENGLON],
-      ["I.V.A", c.iva, 9, RENGLON],
-      ["TOTAL", c.total, 11.7, 15],
-    ] as const
-  ) {
-    titulo(nombre, [X[3], X[4]], y, alto, { size, lado: "derecha" });
-    caja(X[4], X[5], y, y + alto);
-    texto(dinero(valor), [X[4], X[5]], y + alto - 3.6, {
-      fuente: negrita,
-      size: size === 9 ? 9 : 10.8,
-      lado: "centro",
-    });
-    y += alto;
+  y += m.gap;
+  if (y + altoCierre(m) > FONDO) y = nuevaHoja();
+  if (y + altoCierre(m) > FONDO) {
+    throw new Error("Los datos de la entrega no caben en una hoja");
   }
+  let yTotal = y;
+  for (
+    const [nombre, valor] of [
+      ["Subtotal", dinero(c.subtotal)],
+      ["Otros", dinero(c.otros ?? 0)],
+      ["IVA", c.iva == null ? "No incluido" : dinero(c.iva)],
+    ]
+  ) {
+    const celda = [totales[0] + 12, totales[1] - 12];
+    texto(nombre, celda, yTotal + 3, { color: GRIS });
+    texto(valor, celda, yTotal + 3, { lado: "derecha" });
+    yTotal += 24;
+  }
+  linea(yTotal + 5, 1, LINEA, ...totales);
+  texto("Total", [totales[0] + 12, totales[1]], yTotal + 15, {
+    ...fuerte,
+    size: 15,
+    alto: 24,
+  });
+  texto(dinero(c.total), [totales[0] + 70, totales[1] - 12], yTotal + 15, {
+    ...fuerte,
+    size: 19,
+    alto: 24,
+    lado: "derecha",
+  });
 
   if (c.entrega) {
-    y = ficha(recibido, y);
-    titulo("", [X[0], X[1]], y, 40);
-    texto("Firma:", [X[0], X[1]], y + 23.5, {
-      fuente: negrita,
-      size: 10.8,
-      color: BLANCO,
-    });
-    caja(X[1], X[2], y, y + 40);
-    if (c.entrega.firma) {
-      const firma = await doc.embedPng(c.entrega.firma);
-      const { width, height } = firma.scaleToFit(X[2] - X[1] - 20, 38);
+    let yDato = y;
+    for (const d of izquierda) yDato = datos([d], yDato) + 14;
+    y = Math.max(y + ALTO_TOTALES, yDato - 14) + m.gap;
+    const caja = [(ANCHO - ANCHO_FIRMA) / 2, (ANCHO + ANCHO_FIRMA) / 2];
+    if (firma) {
+      const { width, height } = firma.scaleToFit(ANCHO_FIRMA, 80);
       hoja!.drawImage(firma, {
-        x: X[1] + 10,
-        y: ALTO - y - 39,
+        x: (ANCHO - width) / 2,
+        y: ALTO - y - 80,
         width,
         height,
       });
     }
+    linea(y + 83, 1, TEXTO, ...caja);
+    bajoFirma.forEach(([t, estilo], n) =>
+      texto(t, caja, y + 90 + n * 17, { ...estilo, alto: 17, lado: "centro" })
+    );
   } else {
-    const notas = [
-      "NOTA:",
-      "PRECIO SUJETO A CAMBIO SIN PREVIO AVISO",
-      c.iva == null
-        ? "NO INCLUYE IVA NI COSTO DE ENVÍO"
-        : "NO INCLUYE COSTO DE ENVÍO",
-      "TODA CANCELACIÓN APLICARÁ UN 20% POR GASTOS ADMINISTRATIVOS",
-    ];
-    notas.forEach((nota, i) =>
-      texto(nota, [X[0], X[3]], 731.4 + i * RENGLON, {
-        size: 9.9,
-        fuente: i ? normal : negrita,
+    texto("Condiciones", [IZQ, totales[0]], y, { ...fuerte, color: MARCA });
+    condiciones.forEach((nota, n) =>
+      texto(nota, [IZQ, totales[0] - 32], y + 18 + n * 17, {
+        ...tenue,
+        alto: 17,
       })
     );
   }
+
+  // Al final, cuando ya se sabe cuántas hojas son.
+  const hojas = doc.getPages();
+  hojas.forEach((una, n) => {
+    hoja = una;
+    // Centrados con el logo y escritos de abajo hacia arriba.
+    const renglonesDe = hojas.length > 1 ? 3 : 2;
+    const altoTextos = renglonesDe * 17 + (c.entrega ? 0 : 30);
+    let yDato = (m.margen + finLogo(m) + altoTextos) / 2;
+    for (
+      const [nombre, valor] of [
+        ...hojas.length > 1 ? [["Hoja", `${n + 1} de ${hojas.length}`]] : [],
+        ["Fecha", limpiar(c.fecha)],
+        ["Folio", limpiar(c.folio)],
+      ]
+    ) {
+      yDato -= 17;
+      const ancho = negrita.widthOfTextAtSize(valor, 13);
+      const derecha: Estilo = { alto: 17, lado: "derecha" };
+      texto(valor, [IZQ, DER], yDato, { ...fuerte, ...derecha });
+      texto(nombre, [IZQ, DER - ancho - 8], yDato, { ...tenue, ...derecha });
+    }
+    // El final ya es una venta: no lleva título.
+    if (!c.entrega) {
+      texto("COTIZACIÓN", [IZQ, DER], yDato - 30, {
+        ...fuerte,
+        size: 23.3,
+        alto: 28,
+        color: MARCA,
+        lado: "derecha",
+      });
+    }
+    hoja.scale(612 / ANCHO, 612 / ANCHO);
+  });
   return await doc.save() as Uint8Array<ArrayBuffer>;
 }

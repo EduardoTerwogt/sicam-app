@@ -146,6 +146,7 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
             vacio: _nada,
             pie: _pie(folios),
             elegida: elegido?.folio,
+            recorrer: widget.alTocar == null,
             alTocar: (folio) => widget.alTocar != null
                 ? widget.alTocar!(context, _buscar(folios, folio)!)
                 : setState(

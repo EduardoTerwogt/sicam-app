@@ -17,10 +17,12 @@ class ConUsuario extends InheritedWidget {
       (usuario == null) != (anterior.usuario == null);
 }
 
-/// La barra de todas las pantallas. [ocupada], no se toca nada. [context] es el de la pantalla.
+/// La barra de todas las pantallas. [ocupada], no se toca nada. [detalle] va junto al título; en el
+/// celular, bajo él. [context] es el de la pantalla.
 AppBar barra(
   BuildContext context,
   String titulo, {
+  String? detalle,
   List<Widget> acciones = const [],
   bool ocupada = false,
 }) {
@@ -31,7 +33,25 @@ AppBar barra(
     automaticallyImplyLeading: false,
     leading: esInicio ? null : const Regresar(),
     titleSpacing: esInicio ? 16 : 0,
-    title: Text(titulo),
+    title: detalle == null
+        ? Text(titulo)
+        : Flex(
+            direction: escritorio ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: escritorio
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            spacing: escritorio ? 10 : 0,
+            children: [
+              Text(titulo),
+              Text(
+                detalle,
+                style: escritorio
+                    ? const TextStyle(color: verde).merge(numeros)
+                    : Theme.of(context).textTheme.bodySmall?.merge(numeros),
+              ),
+            ],
+          ),
     actions: [
       for (final accion in [...acciones, ?usuario])
         Padding(

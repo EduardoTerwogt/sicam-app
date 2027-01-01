@@ -919,6 +919,38 @@ void main() {
       expect(sinCosto(otra), ['pala']);
     });
 
+    test('CIE-3: no manda que se deshaga un costo que aún no llega', () async {
+      var falla = true;
+      final copia = await abrirCon(
+        alRegistrar: (envio) async {
+          // Solo el primero falla: el que lo deshace llegaría antes.
+          if (falla && envio.clave == 'c') {
+            throw const PostgrestException(message: '', code: '500');
+          }
+        },
+      );
+      for (final (clave, vigente) in [('c', null), ('d', 'c')]) {
+        await copia.encolar(
+          Envio(
+            clave: clave,
+            funcion: 'guardar_costo',
+            datos: {
+              'folio': 'SIC802',
+              'partida': 'flete',
+              'proveedor': 'X',
+              'unitario': 10,
+              'vigente': ?vigente,
+            },
+          ),
+        );
+      }
+      await pumpEventQueue();
+      expect(llegaron, isEmpty);
+      falla = false;
+      await copia.enviar();
+      expect(llegaron, ['c', 'd']);
+    });
+
     test(
       'CIE-3: si otra persona cambió el costo, deshacerlo no lo pisa: avisa y '
       'vuelve lo del servidor',

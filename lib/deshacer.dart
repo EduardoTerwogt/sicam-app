@@ -31,7 +31,10 @@ class Cambios {
   final List<Paso> _futuro = [];
   Object? _campo;
   DateTime _cuando = DateTime(0);
-  Future<String>? _enCurso;
+  Future<String?>? _enCurso;
+
+  /// Cuántos se han anotado.
+  int _anotados = 0;
 
   void anotar(Paso paso, {Object? campo}) {
     final ahora = DateTime.now();
@@ -41,6 +44,7 @@ class Cambios {
         ahora.difference(_cuando) < _seguido;
     _campo = campo;
     _cuando = ahora;
+    _anotados++;
     if (sigue) return;
     _pasado.add(paso);
     if (_pasado.length > _tope) _pasado.removeAt(0);
@@ -77,26 +81,35 @@ class Cambios {
   }
 
   /// Uno a la vez: si se pide mientras hace otro, espera su turno. Contesta lo que hay que avisar.
-  Future<String> deshacer({bool rehacer = false}) async {
+  /// Con la tecla sostenida no pasa a lo ya guardado: contesta nulo.
+  Future<String?> deshacer({
+    bool rehacer = false,
+    bool sostenida = false,
+  }) async {
     while (_enCurso != null) {
       await _enCurso;
     }
     try {
-      return await (_enCurso = _hacer(rehacer));
+      return await (_enCurso = _hacer(rehacer, sostenida));
     } finally {
       _enCurso = null;
     }
   }
 
-  Future<String> _hacer(bool rehacer) async {
+  Future<String?> _hacer(bool rehacer, bool sostenida) async {
     final (de, a) = rehacer ? (_futuro, _pasado) : (_pasado, _futuro);
+    if (sostenida && de.lastOrNull?.dueno == null) return null;
     if (de.isEmpty) return rehacer ? 'Nada por rehacer' : 'Nada por deshacer';
     final paso = de.last;
+    final anotados = _anotados;
     _campo = null;
     try {
       final contrario = await paso.hacer();
-      // Si mientras tanto salió de la pantalla o de la app, ya se olvidó.
-      if (de.remove(paso)) a.add(contrario);
+      // Si mientras tanto salió de la pantalla o de la app, ya se olvidó; si cambió algo más, ya no se
+      // rehace.
+      if (de.remove(paso) && (rehacer || anotados == _anotados)) {
+        a.add(contrario);
+      }
       return [
         rehacer ? 'Cambio rehecho' : 'Cambio deshecho',
         ?paso.nombre,

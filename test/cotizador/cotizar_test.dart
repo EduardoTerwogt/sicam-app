@@ -26,6 +26,10 @@ const _escritorio = Size(1280, 800);
 Completer<void>? _espera;
 bool _sinRed = false;
 
+/// Las claves con que se pidió folio, y cuáles ya se generaron.
+final _pedidas = <String>[];
+final _generadas = <String>{};
+
 Finder _campo(String nombre) =>
     find.byWidgetPredicate((w) => w is Campo && w.nombre == nombre);
 String _texto(WidgetTester tester, String nombre) =>
@@ -45,12 +49,14 @@ Future<void> _abrir(
   WidgetTester tester,
   Size tamano, {
   Cotizacion? borrador,
+  String? texto,
   double letra = 1,
   Future<Widget> Function(Cotizacion)? generar,
   Widget? usuario,
 }) async {
   SharedPreferences.setMockInitialValues({
-    if (borrador != null) 'cotizacion-null': jsonEncode(borrador.borrador()),
+    'cotizacion-null':
+        ?(texto ?? (borrador == null ? null : jsonEncode(borrador.borrador()))),
   });
   SharedPreferences.resetStatic();
   tester.view
@@ -116,7 +122,7 @@ Future<void> _pausa(WidgetTester tester) async {
   }
 }
 
-http.Response _json(http.Request pedido, Object cuerpo) => http.Response(
+http.Response _json(http.Request pedido, Object? cuerpo) => http.Response(
   jsonEncode(cuerpo),
   200,
   headers: {'content-type': 'application/json; charset=utf-8'},
@@ -136,6 +142,12 @@ Future<http.Response> _base(http.Request pedido) async {
         'igual': false,
       },
     ]);
+  }
+  if (ruta.contains('apartar_folio')) {
+    final clave = (jsonDecode(pedido.body) as Map)['clave'] as String;
+    if (_generadas.contains(clave)) return _json(pedido, null);
+    if (!_pedidas.contains(clave)) _pedidas.add(clave);
+    return _json(pedido, 'SIC90${_pedidas.indexOf(clave) + 1}');
   }
   if (ruta.contains('buscar_productos')) {
     return _json(pedido, [
@@ -177,6 +189,8 @@ void main() {
   setUp(() {
     _espera = null;
     _sinRed = false;
+    _pedidas.clear();
+    _generadas.clear();
   });
 
   for (final ancho in [320.0, 360.0]) {
@@ -284,6 +298,65 @@ void main() {
           .first,
     );
     expect(find.text('PRODUCTO 30').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('COT-10: salir, vaciar y deshacer conservan el folio', (
+    tester,
+  ) async {
+    await _abrir(tester, _celular);
+    expect(find.text('SIC901'), findsOneWidget);
+    await _tocar(tester, find.byTooltip('Regresar'));
+    await _tocar(tester, find.text('ABRIR'));
+    await tester.enterText(_campo('Contacto'), 'ALGUIEN');
+    await tester.pumpAndSettle();
+    await _tocar(tester, find.byTooltip('Empezar de nuevo'));
+    expect(find.text('SIC901'), findsOneWidget);
+    await _tocar(tester, find.text('Deshacer'));
+    expect(_texto(tester, 'Contacto'), 'ALGUIEN');
+    expect(find.text('SIC901'), findsOneWidget);
+    expect(_pedidas, hasLength(1));
+  });
+
+  testWidgets('COT-10: sin red lo dice, y el folio llega solo', (tester) async {
+    _sinRed = true;
+    await _abrir(tester, _celular);
+    expect(find.text('Folio al volver la señal'), findsOneWidget);
+    _sinRed = false;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('SIC901'), findsOneWidget);
+  });
+
+  testWidgets('COT-10: si ya se generó, al vaciar toma otro folio', (
+    tester,
+  ) async {
+    final enviada = _llena()
+      ..folio = 'SIC806'
+      ..enviada = true;
+    _generadas.add(enviada.clave);
+    await _abrir(tester, _escritorio, borrador: enviada);
+    expect(find.text('SIC806'), findsOneWidget);
+    // Aunque no haya red al vaciar y ya se esté capturando la que sigue.
+    _sinRed = true;
+    await _tocar(tester, find.text('Empezar de nuevo'));
+    await _escribir(tester, 'Contacto', 'ALGUIEN');
+    _sinRed = false;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('SIC901'), findsOneWidget);
+    expect(_texto(tester, 'Contacto'), 'ALGUIEN');
+  });
+
+  testWidgets('COT-10: un borrador que no se pudo leer no se borra solo', (
+    tester,
+  ) async {
+    await _abrir(tester, _celular, texto: 'ilegible');
+    expect(find.textContaining('No se pudo recuperar'), findsOneWidget);
+    expect(find.text('SIC901'), findsOneWidget);
+    expect(
+      (await SharedPreferences.getInstance()).getString('cotizacion-null'),
+      'ilegible',
+    );
   });
 
   testWidgets('COT-2: al salir se quita el aviso de deshacer', (tester) async {

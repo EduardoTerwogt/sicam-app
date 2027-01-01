@@ -73,6 +73,10 @@ select lives_ok($$select pg_temp.deshacer('d4', 'd3', '{}')$$, 'CIE-3: y lo reha
 select is(pg_temp.con_costo('SIC805revolvedora'), true, 'CIE-3: ya no le falta');
 select is((select count(*)::int from costos where partida_id = md5('SIC805revolvedora')::uuid), 5,
   'CIE-3: todo el historial se conserva');
+-- Alguien más lo registró antes, sin señal, y llega después de que se deshizo.
+select lives_ok($$select pg_temp.deshacer('d5', 'd4', '{"unitario": null, "proveedor": null}')$$, 'CIE-3: se deshace otra vez');
+select lives_ok($$select guardar_costo(md5('tarde')::uuid, pg_temp.datos() || '{"unitario": 70}')$$, 'ENT-7: llega tarde');
+select is(consultar_folio('SIC805') #> '{versiones,0,partidas,1,costo}', '70', 'ENT-7: y cuenta');
 
 select pg_temp.ser('desactivado');
 select throws_ok($$select guardar_costo(md5('otro')::uuid, pg_temp.datos())$$, '42501',

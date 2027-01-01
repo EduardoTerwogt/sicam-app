@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'campo.dart' show CampoDeBusqueda;
-import 'cotizador/campos.dart' show CampoNumero;
+import 'cotizador/campos.dart' show CampoNumero, CampoVivo;
 import 'deshacer.dart';
 
 /// Mientras se guarda no se sale: si falla, hay que decirlo.
@@ -94,6 +94,16 @@ class ConColumnas extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
+/// Donde lo que se escribe no se anota en [cambios]: cada campo deshace lo suyo.
+class DeshaceCadaCampo extends StatelessWidget {
+  const DeshaceCadaCampo({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// Lo que hace el teclado en todas las pantallas: Escape regresa, Cmd+Z o Ctrl+Z deshace y las
 /// flechas recorren.
 class Teclado extends StatefulWidget {
@@ -130,17 +140,27 @@ class _TecladoState extends State<Teclado> {
     if (teclado.isMetaPressed || teclado.isControlPressed) {
       final z = tecla == LogicalKeyboardKey.keyZ;
       // Lo que se busca no es un cambio: ahí se deshace lo escrito, como en cualquier campo.
-      if (busca || !z && tecla != LogicalKeyboardKey.keyY) {
+      final suyo =
+          escribe &&
+          (busca ||
+              foco!.findAncestorWidgetOfExactType<DeshaceCadaCampo>() != null);
+      if (suyo || !z && tecla != LogicalKeyboardKey.keyY) {
         return KeyEventResult.ignored;
       }
-      _deshacer(rehacer: !z || teclado.isShiftPressed);
+      _deshacer(
+        rehacer: !z || teclado.isShiftPressed,
+        sostenida: evento is KeyRepeatEvent,
+      );
       return KeyEventResult.handled;
     }
     if (teclado.isShiftPressed) return KeyEventResult.ignored;
 
     switch (tecla) {
       case LogicalKeyboardKey.escape when evento is KeyDownEvent:
-        widget.navegador()?.maybePop();
+        // Un campo con sugerencias abiertas primero las cierra.
+        foco?.findAncestorWidgetOfExactType<CampoVivo>()?.opciones == null
+            ? widget.navegador()?.maybePop()
+            : Actions.maybeInvoke(foco!, const DismissIntent());
         return KeyEventResult.handled;
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         // En el último renglón, Enter sigue con la captura.
@@ -177,10 +197,17 @@ class _TecladoState extends State<Teclado> {
     return KeyEventResult.ignored;
   }
 
-  Future<void> _deshacer({required bool rehacer}) async {
+  Future<void> _deshacer({
+    required bool rehacer,
+    required bool sostenida,
+  }) async {
     if (NoSalir.hay) return;
     final avisos = ScaffoldMessenger.of(context);
-    final aviso = await cambios.deshacer(rehacer: rehacer);
+    final aviso = await cambios.deshacer(
+      rehacer: rehacer,
+      sostenida: sostenida,
+    );
+    if (aviso == null) return;
     avisos
       ..clearSnackBars()
       ..showSnackBar(
