@@ -476,6 +476,10 @@ class Copia extends ChangeNotifier {
         }
         llego = true;
         if (todo) _pedirTodo = false;
+        if ((_datos?['permiso'], datos?['permiso'])
+            case (final String antes, final String ahora) when antes != ahora) {
+          cambioElPermiso.value++;
+        }
         // Quien administra pidió mandarlos otra vez.
         final reintentos = datos?['reintentos'] as List? ?? const [];
         if (porEnviar.any((e) => reintentos.contains(e.clave))) {
@@ -502,7 +506,7 @@ class Copia extends ChangeNotifier {
       }
     } catch (error, pila) {
       debugPrint('Actualizar la copia: $error\n$pila');
-      if (error case PostgrestException(code: '42501')) sinPermiso.value++;
+      if (error case PostgrestException(code: '42501')) cambioElPermiso.value++;
       falla ??= switch (error) {
         _ when sinConexion(error) => 'Sin señal',
         PostgrestException(code: '42501', :final message) => message,
@@ -621,7 +625,14 @@ class Copia extends ChangeNotifier {
           if (!await _enviar(envio)) break;
         } on PostgrestException catch (error) {
           // No se enviará: que tampoco quede como error. Sin señal, se intenta después.
-          if (error.code == 'SIC02') await reportar(envio, null);
+          if (error.code == 'SIC02') {
+            try {
+              await reportar(envio, null);
+            } catch (otro, pila) {
+              debugPrint('Reportar envío: $otro\n$pila');
+              if (sinConexion(otro)) rethrow;
+            }
+          }
           rethrow;
         }
         porEnviar.removeAt(i);

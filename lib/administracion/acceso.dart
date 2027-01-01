@@ -33,7 +33,9 @@ bool sinConexion(Object error) =>
     error is AuthRetryableFetchException ||
     error is TimeoutException ||
     error is ClientException ||
-    error is IOException;
+    error is IOException ||
+    // Al subir un archivo, la falla de red viene envuelta, sin un número de error.
+    error is StorageException && int.tryParse(error.statusCode ?? '') == null;
 
 @visibleForTesting
 String motivo(Object error) => switch (error) {
@@ -54,8 +56,8 @@ final nombreDelEquipo = switch (Platform.operatingSystem) {
   _ => 'Linux',
 };
 
-/// La base contestó que ya no hay permiso: hay que revisar si se desactivó.
-final sinPermiso = ValueNotifier(0);
+/// La base contestó con otro permiso, o sin él: hay que revisarlo.
+final cambioElPermiso = ValueNotifier(0);
 
 /// El id de quien está dentro.
 String quienEntro() => Supabase.instance.client.auth.currentUser!.id;
@@ -99,13 +101,13 @@ class _AccesoState extends State<Acceso> {
   @override
   void initState() {
     super.initState();
-    sinPermiso.addListener(_confirmar);
+    cambioElPermiso.addListener(_confirmar);
     _reanudar();
   }
 
   @override
   void dispose() {
-    sinPermiso.removeListener(_confirmar);
+    cambioElPermiso.removeListener(_confirmar);
     _cambios?.cancel();
     _otraVez?.cancel();
     _usuario.dispose();

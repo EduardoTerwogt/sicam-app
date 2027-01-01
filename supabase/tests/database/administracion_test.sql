@@ -19,7 +19,7 @@ begin
   perform pg_temp.ser(quien);
   foreach llamada in array array[
     'select administracion()',
-    $q$select alta_de_usuario('intruso', 'total', 'inventada')$q$,
+    $q$select alta_de_usuario(gen_random_uuid(), 'intruso', 'total', 'inventada')$q$,
     $q$select cambiar_usuario(md5('operador')::uuid, permiso => 'total')$q$,
     $q$select cambiar_usuario(md5('vendedor')::uuid, contrasena => 'inventada2')$q$,
     $q$select cambiar_usuario(md5('desactivado')::uuid, activo => true)$q$,
@@ -44,21 +44,29 @@ select results_eq('select usuario, equipo from accesos', $$values (md5('operador
 
 -- Alta.
 select pg_temp.ser('vendedor');
-select lives_ok($$select alta_de_usuario(' Nuevo.1 ', 'operador', 'secreta 8')$$, 'ADM-1: da de alta');
-select throws_ok($$select alta_de_usuario('NUEVO.1', 'operador', 'inventada')$$, 'P0001', 'Ya existe ese usuario');
-select throws_ok($$select alta_de_usuario('otro', 'operador', 'corta12')$$, 'P0001', 'La contraseña lleva 8 caracteres o más');
-select throws_ok($$select alta_de_usuario('otro', 'operador', null)$$, 'P0001', 'La contraseña lleva 8 caracteres o más');
-select throws_ok($$select alta_de_usuario('otro', 'operador', repeat('ñ', 37))$$, 'P0001', 'La contraseña es demasiado larga');
-select throws_like(format('select alta_de_usuario(%L, ''operador'', ''inventada'')', malo), 'El usuario lleva%',
+select lives_ok($$select alta_de_usuario(md5('nuevo')::uuid, ' Nuevo.1 ', 'operador', 'secreta 8')$$, 'ADM-1: da de alta');
+select throws_ok($$select alta_de_usuario(gen_random_uuid(), 'NUEVO.1', 'operador', 'inventada')$$, 'P0001', 'Ya existe ese usuario');
+select throws_ok($$select alta_de_usuario(gen_random_uuid(), 'otro', 'operador', 'corta12')$$, 'P0001', 'La contraseña lleva 8 caracteres o más');
+select throws_ok($$select alta_de_usuario(gen_random_uuid(), 'otro', 'operador', null)$$, 'P0001', 'La contraseña lleva 8 caracteres o más');
+select throws_ok($$select alta_de_usuario(gen_random_uuid(), 'otro', 'operador', repeat('ñ', 37))$$, 'P0001', 'La contraseña es demasiado larga');
+select throws_like(format('select alta_de_usuario(gen_random_uuid(), %L, ''operador'', ''inventada'')', malo), 'El usuario lleva%',
   'ADM-1: no acepta el usuario ' || coalesce(malo, 'nulo'))
   from unnest(array['josé', 'a b', 'a@b', '.a', 'a..b', '', null, repeat('a', 31)]) malo;
-select throws_ok($$select alta_de_usuario('otro', 'dueño', 'inventada')$$, '23514', null, 'ADM-1: solo hay dos permisos');
+select throws_ok($$select alta_de_usuario(gen_random_uuid(), 'otro', 'dueño', 'inventada')$$, '23514', null, 'ADM-1: solo hay dos permisos');
 select pg_temp.servidor();
 select results_eq($$select permiso, activo, s.encrypted_password = extensions.crypt('secreta 8', s.encrypted_password)
     from usuarios u join auth.users s using (id) where s.email = 'nuevo.1@sicam.internal'$$,
   $$values ('operador', true, true)$$, 'ADM-1: queda activo, con su permiso y contraseña');
 select isnt_empty($$select 1 from auth.identities i join auth.users s on s.id = i.user_id
   where s.email = 'nuevo.1@sicam.internal'$$, 'ADM-1: puede entrar con contraseña');
+
+select pg_temp.ser('vendedor');
+select lives_ok($$select alta_de_usuario(md5('nuevo')::uuid, 'nuevo.1', 'total', 'secreta 9')$$,
+  'ADM-1: repetir el alta no la duplica');
+select is((select u ->> 'permiso' from jsonb_array_elements(administracion() -> 'usuarios') u where u ->> 'usuario' = 'nuevo.1'),
+  'total', 'ADM-1: y queda lo último que se pidió');
+select throws_ok($$select alta_de_usuario(md5('nuevo')::uuid, 'nuevo.2', 'total', 'secreta 9')$$, 'P0001', 'Ya se guardó como nuevo.1');
+select pg_temp.servidor();
 
 -- Cambios.
 insert into auth.sessions (id, user_id) values (md5('suya')::uuid, md5('operador')::uuid);
@@ -118,6 +126,7 @@ grant all on visto to authenticated;
 select pg_temp.ser('operador');
 insert into visto select cambios_sin_senal() ->> 'huella';
 select is(por_reintentar(), '[]', 'ADM-1: nada por reintentar');
+select is(cambios_sin_senal() ->> 'permiso', 'operador', 'ADM-1: la app se entera si cambia su permiso');
 select pg_temp.ser('vendedor');
 select lives_ok($$select reintentar_envio((administracion() #>> '{errores,0,id}')::uuid)$$, 'ADM-1: pide reintentar');
 select is(por_reintentar(), '[]', 'ADM-1: no se le pide a otro');
@@ -133,6 +142,9 @@ select is(pg_temp.errores() #> '{0,pedido}', 'false', 'ADM-1: y vuelve a verse c
 select pg_temp.servidor();
 insert into costos (id, partida_id, registrado_en) select clave, (select partida_id from version_partidas limit 1), now() from envio;
 select is(pg_temp.errores(), '[]', 'ADM-1: al llegar, se quita de la lista');
+select pg_temp.ser('operador');
+select reportar_envio(clave, datos) from envio;
+select is(pg_temp.errores(), '[]', 'ADM-1: si llegó y solo se perdió la respuesta, no es un error');
 
 -- Lo que el equipo ya no va a enviar.
 select pg_temp.ser('operador');

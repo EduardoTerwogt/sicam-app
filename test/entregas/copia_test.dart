@@ -8,6 +8,7 @@ import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sicam/administracion/acceso.dart' show cambioElPermiso;
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/envio.dart';
 import 'package:sicam/recientes.dart';
@@ -626,6 +627,21 @@ void main() {
         expect(llegaron, contains('c'));
       },
     );
+
+    test('ADM-1: si cambia el permiso, la app lo revisa', () async {
+      var veces = 0;
+      void contar() => veces++;
+      cambioElPermiso.addListener(contar);
+      addTearDown(() => cambioElPermiso.removeListener(contar));
+      servidor = () => _datos('SIC802')..['permiso'] = 'total';
+      final copia = await abrirCon();
+      await copia.actualizarDeNuevo();
+      expect(veces, 0);
+      servidor = () => _datos('SIC802')..['permiso'] = 'operador';
+      await copia.actualizarDeNuevo();
+      await copia.actualizarDeNuevo();
+      expect(veces, 1);
+    });
 
     test('ADM-1: si piden reintentar un envío, lo manda sin esperar', () async {
       var falla = true;

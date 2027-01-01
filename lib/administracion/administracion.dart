@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../barra.dart';
 import '../cotizador/campos.dart' show CampoVivo;
 import '../cotizador/catalogo.dart';
+import '../cotizador/cotizacion.dart' show nuevaClave;
 import '../cotizador/folios.dart' show Fila, Traer;
 import '../cotizador/guardar.dart';
 import '../entregas/entrega.dart' show fechaYHora;
@@ -395,7 +396,7 @@ class _DetalleDeUsuarioState extends State<_DetalleDeUsuario> with _Manda {
               [
                 ('Permiso', _permisos[u.permiso]!),
                 ('Último acceso', u.acceso),
-                ('Equipo', u.equipo),
+                if (u.equipo.isNotEmpty) ('Equipo', u.equipo),
               ],
             ]),
           Align(
@@ -427,7 +428,7 @@ class _Editar extends StatefulWidget {
 
 class _EditarState extends State<_Editar> with Escrito<_Escrito, _Editar> {
   bool _revisado = false;
-  String? _idNuevo;
+  late final _idNuevo = nuevaClave();
 
   bool get _esNuevo => widget.usuario == null;
 
@@ -451,7 +452,8 @@ class _EditarState extends State<_Editar> with Escrito<_Escrito, _Editar> {
   Future<Guardado?> _guardar() async {
     final (:usuario, :permiso, :contrasena) = ahora;
     if (_esNuevo) {
-      final id = _idNuevo = await darDeAlta(usuario, permiso, contrasena);
+      final id = _idNuevo;
+      await darDeAlta(id, usuario, permiso, contrasena);
       final nombre = usuario.trim().toLowerCase();
       return (
         aviso: 'Usuario guardado',
@@ -497,7 +499,7 @@ class _EditarState extends State<_Editar> with Escrito<_Escrito, _Editar> {
         return !(_esNuevo && _faltaUsuario) && _errorDeContrasena == null;
       },
       guardar: _guardar,
-      alGuardar: () => widget.alGuardar(_idNuevo),
+      alGuardar: () => widget.alGuardar(_esNuevo ? _idNuevo : null),
       campos: [
         if (_esNuevo)
           CampoVivo(

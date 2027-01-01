@@ -85,13 +85,18 @@ Future<void> corregirCosto(String clave, String anterior, DatosDeCosto datos) =>
       },
     });
 
-/// Regresa su id.
-Future<String> darDeAlta(String usuario, String permiso, String contrasena) =>
-    _enviar('alta_de_usuario', {
-      'usuario': usuario,
-      'permiso': permiso,
-      'contrasena': contrasena,
-    });
+/// Con ese [id]: repetirlo no da de alta a otro.
+Future<void> darDeAlta(
+  String id,
+  String usuario,
+  String permiso,
+  String contrasena,
+) => _enviar<void>('alta_de_usuario', {
+  'clave': id,
+  'usuario': usuario,
+  'permiso': permiso,
+  'contrasena': contrasena,
+});
 
 /// Solo lo que no venga nulo. Con [vigente], solo si sigue así.
 Future<void> cambiarUsuario(

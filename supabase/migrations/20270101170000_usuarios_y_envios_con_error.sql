@@ -37,7 +37,10 @@ begin
   if public.permiso() is null then
     raise exception 'No tienes permiso para enviar' using errcode = '42501';
   end if;
-  if motivo is null then
+  -- También si llegó y solo se perdió la respuesta.
+  if motivo is null or exists (select from public.entregas where id = reportar_envio.clave)
+    or exists (select from public.costos where id = reportar_envio.clave)
+    or exists (select from public.maquinaria_estatus where id = reportar_envio.clave) then
     update public.bitacora b set resuelto_en = now()
       where b.clave = reportar_envio.clave and b.usuario = auth.uid() and b.resuelto_en is null;
     return;
@@ -133,11 +136,13 @@ begin
   end if;
 end $$;
 
-create function alta_de_usuario(usuario text, permiso text, contrasena text) returns uuid
+-- Repetir la misma clave no duplica: si solo se perdió la respuesta, queda lo último que se pidió.
+create function alta_de_usuario(clave uuid, usuario text, permiso text, contrasena text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   suyo text := lower(btrim(alta_de_usuario.usuario));
-  nuevo uuid := gen_random_uuid();
+  correo text := suyo || '@sicam.internal';
+  anterior text;
 begin
   perform public.turno_de_usuarios();
   -- Con él se forma un correo interno.
@@ -145,19 +150,25 @@ begin
     raise exception 'El usuario lleva hasta 30 letras sin acento, números, puntos o guiones';
   end if;
   perform public.revisar_contrasena(contrasena);
-  if exists (select from auth.users where email = suyo || '@sicam.internal') then
+  select email into anterior from auth.users where id = clave;
+  if anterior = correo then
+    perform public.cambiar_usuario(clave, permiso => alta_de_usuario.permiso, contrasena => alta_de_usuario.contrasena);
+    return;
+  elsif anterior is not null then
+    raise exception 'Ya se guardó como %', split_part(anterior, '@', 1);
+  end if;
+  if exists (select from auth.users where email = correo) then
     raise exception 'Ya existe ese usuario';
   end if;
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
       raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
       confirmation_token, recovery_token, email_change, email_change_token_new)
-    values ('00000000-0000-0000-0000-000000000000', nuevo, 'authenticated', 'authenticated',
-      suyo || '@sicam.internal', extensions.crypt(contrasena, extensions.gen_salt('bf', 10)), now(),
+    values ('00000000-0000-0000-0000-000000000000', clave, 'authenticated', 'authenticated',
+      correo, extensions.crypt(contrasena, extensions.gen_salt('bf', 10)), now(),
       '{"provider": "email", "providers": ["email"]}', '{}', now(), now(), '', '', '', '');
   insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
-    values (nuevo, nuevo, jsonb_build_object('sub', nuevo, 'email', suyo || '@sicam.internal'), 'email', now(), now());
-  insert into public.usuarios (id, nombre, permiso) values (nuevo, upper(suyo), alta_de_usuario.permiso);
-  return nuevo;
+    values (clave, clave, jsonb_build_object('sub', clave, 'email', correo), 'email', now(), now());
+  insert into public.usuarios (id, nombre, permiso) values (clave, upper(suyo), alta_de_usuario.permiso);
 end $$;
 
 -- Cambia solo lo que no venga nulo. Con "vigente", solo si sigue así: es para deshacer.
@@ -195,7 +206,7 @@ end $$;
 revoke execute on function resolver_envio(), revisar_contrasena(text), turno_de_usuarios()
   from public, anon, authenticated;
 grant execute on function entrar(text), reportar_envio(uuid, jsonb), reintentar_envio(uuid),
-  por_reintentar(), administracion(), alta_de_usuario(text, text, text),
+  por_reintentar(), administracion(), alta_de_usuario(uuid, text, text, text),
   cambiar_usuario(uuid, text, boolean, text, jsonb) to authenticated;
 
 -- Quien ve Administración se entera solo. Un intento más con el mismo motivo no avisa.
@@ -209,7 +220,7 @@ create constraint trigger avisar_de_cambio_de_envio after update on bitacora
 create constraint trigger avisar_de_usuario after insert or update on usuarios
   deferrable initially deferred for each row execute function al_cambiar_venta();
 
--- Igual que antes, más 'reintentos'.
+-- Igual que antes, más 'permiso' y 'reintentos'.
 create or replace function cambios_sin_senal(conocida text default null) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare
@@ -236,6 +247,7 @@ begin
       from public.avisos a join public.folios f on f.id = a.folio_id
       where a.tipo = 'entrega_repetida' and a.atendido_en is null and a.para = public.permiso()
     ),
+    'permiso', public.permiso(),
     'reintentos', public.por_reintentar()
   );
   -- Solo entra en la huella, y el operador no la puede leer: no recibe nada nuevo.
