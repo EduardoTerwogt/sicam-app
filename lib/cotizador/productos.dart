@@ -84,7 +84,7 @@ class Productos extends StatelessWidget {
       subtitle: Text(
         p['folio_de_venta'] == null
             ? 'Sin ventas'
-            : 'Última venta ${_deFolio(p['folio_de_venta'], p['venta'])}',
+            : 'Última venta ${deFolio(p['folio_de_venta'], p['venta'])}',
       ),
       trailing: switch (p['unitario']) {
         final num precio => Text(
@@ -103,9 +103,6 @@ class Productos extends StatelessWidget {
   );
 }
 
-/// SIC801 · 28-dic-2026. La fecha puede faltar en lo que viene de las hojas.
-String _deFolio(Object? folio, Object? fecha) => [?folio, ?fecha].join(' · ');
-
 class DetalleDeProducto extends StatelessWidget {
   const DetalleDeProducto(this.copia, this.datos, {super.key});
 
@@ -121,7 +118,7 @@ class DetalleDeProducto extends StatelessWidget {
       unitario: (precios.firstOrNull?['unitario'] as num?)?.toDouble(),
     );
     String ultima(String cual) => switch (datos[cual]) {
-      {'folio': final folio, 'fecha': final fecha} => _deFolio(folio, fecha),
+      {'folio': final folio, 'fecha': final fecha} => deFolio(folio, fecha),
       _ => 'Ninguna',
     };
     return DetalleDeCatalogo(
@@ -184,7 +181,7 @@ class DetalleDeProducto extends StatelessWidget {
       else
         const SizedBox.shrink(),
     ],
-    titulo: _deFolio(c.folio, c.proveedor),
+    titulo: deFolio(c.folio, c.proveedor),
     lineas: [
       [
         if (c.fecha.isNotEmpty) c.fecha,

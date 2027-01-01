@@ -182,6 +182,9 @@ class _CatalogoState extends State<Catalogo> {
   );
 }
 
+/// SIC801 · 28-dic-2026. La fecha puede faltar en lo que viene de las hojas.
+String deFolio(Object? folio, Object? fecha) => [?folio, ?fecha].join(' · ');
+
 const _soloCien = 'Solo se muestran $_tope. Busca para encontrar otro.';
 
 /// Lo que se captura para corregir algo. [campos] recibe qué hacer al guardarse.
@@ -299,7 +302,7 @@ class DetalleDeCatalogo extends StatelessWidget {
               for (final r in tabla.renglones)
                 ListTile(
                   title: Text(r.titulo),
-                  subtitle: Text(r.lineas.join('\n')),
+                  subtitle: r.lineas.isEmpty ? null : Text(r.lineas.join('\n')),
                   trailing: r.corregir == null
                       ? null
                       : const Icon(Icons.chevron_right, color: acento),

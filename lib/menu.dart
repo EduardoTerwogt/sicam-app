@@ -6,6 +6,7 @@ import 'barra.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
+import 'cotizador/clientes.dart';
 import 'cotizador/productos.dart';
 import 'entregas/comprobante.dart' show rutaDeEntrega;
 import 'entregas/copia.dart';
@@ -42,8 +43,16 @@ final Modulo productos = (
   abrir: Productos.new,
 );
 
+final Modulo clientes = (
+  nombre: 'Clientes',
+  titulo: 'Clientes',
+  icono: Icons.business_outlined,
+  color: const Color(0xFF0B8F6A),
+  abrir: Clientes.new,
+);
+
 /// Solo con acceso total.
-final catalogos = [productos];
+final catalogos = [productos, clientes];
 
 final List<Modulo> modulosDeEntregas = [
   for (final s in secciones)

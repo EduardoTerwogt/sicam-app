@@ -85,6 +85,22 @@ Future<void> corregirCosto(String clave, String anterior, DatosDeCosto datos) =>
       },
     });
 
+/// De qué es lo que se corrige de un cliente. Su nombre es el de su tabla.
+enum DeCliente { empresas, obras, contactos }
+
+/// Como [editarProducto]. Cada uno lleva `nombre` y, de un contacto, `telefono` y `correo`.
+Future<void> editarCliente(
+  DeCliente tipo,
+  String id, {
+  required Map<String, String?> antes,
+  required Map<String, String?> ahora,
+}) => _enviar<void>('editar_cliente', {
+  'tabla': tipo.name,
+  'cual': id,
+  'antes': antes,
+  'datos': ahora,
+});
+
 Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   try {
     return await Supabase.instance.client
