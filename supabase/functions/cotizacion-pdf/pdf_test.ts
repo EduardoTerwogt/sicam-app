@@ -1,7 +1,8 @@
+import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
 import { atender } from "./atender.ts";
 import { crearPdf } from "./pdf.ts";
-import { LOGO } from "./recursos.ts";
+import { LOGO, NEGRITA, NORMAL } from "./recursos.ts";
 
 const cotizacion = (partidas: number) => ({
   folio: "PRUEBA1",
@@ -54,6 +55,18 @@ Deno.test("si los datos del cliente no caben, no crea un PDF roto", async () => 
   const largo = { ...cotizacion(1), obra: "Obra ".repeat(800) };
   if (!await crearPdf(largo).catch(() => null)) return;
   throw new Error("lo creó");
+});
+
+Deno.test("la letra tiene los símbolos de las medidas", () => {
+  for (const letra of [NORMAL, NEGRITA]) {
+    const fuente = fontkit.create(
+      Uint8Array.from(atob(letra), (c) => c.charCodeAt(0)),
+    );
+    const faltan = [..."ñÑÁü½¼¾⅛⅜⅝⅞⅓⅔°²³×±Øµμ′″≤≥≈ΩΔ√"].filter((s) =>
+      !fuente.hasGlyphForCodePoint(s.codePointAt(0)!)
+    );
+    if (faltan.length) throw new Error(`faltan ${faltan}`);
+  }
 });
 
 // La base y los archivos, fingidos: qué responde cada dirección.

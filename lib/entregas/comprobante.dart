@@ -186,8 +186,8 @@ Future<Uint8List> _dibujar(_Partes partes) {
   final tenue = comun.copyWith(fontSize: 9, color: gris);
   final titulo = fuerte.copyWith(color: marca);
 
-  // Inter no tiene este símbolo: se cambia igual que en el PDF de la cotización.
-  String conLetra(String texto) => texto.trim().replaceAll('⌀', 'Ø');
+  // Igual que en el PDF de la cotización: Inter no tiene ⌀.
+  String conLetra(String texto) => texto.trim().replaceAll(RegExp('[∅⌀]'), 'Ø');
   // Con tope: lo que no cabe en una hoja y no se puede partir detendría el PDF.
   pw.Widget escrito(String texto, pw.TextStyle estilo, {pw.TextAlign? lado}) =>
       pw.Text(conLetra(texto), style: estilo, maxLines: 40, textAlign: lado);
