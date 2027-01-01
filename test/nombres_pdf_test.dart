@@ -37,14 +37,15 @@ void main() {
 
   test('ENT-4: el comprobante dice qué entrega es', () {
     for (final (numero, completa, nombre) in [
-      (1, false, 'Entrega 1'),
-      (2, false, 'Entrega 2'),
-      (3, true, 'Entrega final'),
-      (1, true, 'Entrega completa'),
+      (0, false, ''),
+      (1, false, '_Entrega 1'),
+      (2, false, '_Entrega 2'),
+      (3, true, '_Entrega final'),
+      (1, true, '_Entrega completa'),
     ]) {
       expect(
         nombreDeComprobante('SIC801', numero, completa: completa),
-        'Comprobante_SIC801_$nombre.pdf',
+        'Comprobante_SIC801$nombre.pdf',
       );
     }
   });

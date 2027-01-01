@@ -41,12 +41,13 @@ String nombreDeFinal(String folio, String empresa, String fecha) {
   );
 }
 
-/// [numero], el lugar de la entrega en su folio; [completa], si con ella ya no faltó nada.
+/// [numero], el lugar de la entrega en su folio, o cero si no se sabe cuál es; [completa], si con ella ya no faltó nada.
 String nombreDeComprobante(String folio, int numero, {required bool completa}) {
   final cual = switch (numero) {
-    1 when completa => 'completa',
-    _ when completa => 'final',
-    _ => '$numero',
+    0 => '',
+    1 when completa => '_Entrega completa',
+    _ when completa => '_Entrega final',
+    _ => '_Entrega $numero',
   };
-  return _archivo('Comprobante_${folio}_Entrega $cual');
+  return _archivo('Comprobante_$folio$cual');
 }
