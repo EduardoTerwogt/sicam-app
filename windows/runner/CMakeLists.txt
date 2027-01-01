@@ -45,8 +45,10 @@ if(NOT "$ENV{SICAM_FEED}" STREQUAL "")
   include(FetchContent)
   FetchContent_Declare(winsparkle
     URL https://github.com/vslavik/winsparkle/releases/download/v0.9.4/WinSparkle-0.9.4.zip
-    URL_HASH SHA256=6037df37fc263bd1650a1c4949681a9d40ffe991d01f35892a406cb5d103c976)
+    URL_HASH SHA256=6037df37fc263bd1650a1c4949681a9d40ffe991d01f35892a406cb5d103c976
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(winsparkle)
+  set(WINSPARKLE "${winsparkle_SOURCE_DIR}/WinSparkle-0.9.4")
   set(CLAVE "$ENV{SICAM_CLAVE}")
   if(CLAVE STREQUAL "")
     file(READ "${CMAKE_SOURCE_DIR}/../macos/Runner/Info.plist" INFO)
@@ -55,9 +57,9 @@ if(NOT "$ENV{SICAM_FEED}" STREQUAL "")
   endif()
   target_compile_definitions(${BINARY_NAME} PRIVATE
     "SICAM_FEED=\"$ENV{SICAM_FEED}\"" "SICAM_CLAVE=\"${CLAVE}\"")
-  target_include_directories(${BINARY_NAME} PRIVATE "${winsparkle_SOURCE_DIR}/include")
+  target_include_directories(${BINARY_NAME} PRIVATE "${WINSPARKLE}/include")
   target_link_libraries(${BINARY_NAME} PRIVATE
-    "${winsparkle_SOURCE_DIR}/x64/Release/WinSparkle.lib")
-  install(FILES "${winsparkle_SOURCE_DIR}/x64/Release/WinSparkle.dll"
+    "${WINSPARKLE}/x64/Release/WinSparkle.lib")
+  install(FILES "${WINSPARKLE}/x64/Release/WinSparkle.dll"
     DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
 endif()
