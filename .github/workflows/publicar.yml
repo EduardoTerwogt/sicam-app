@@ -21,7 +21,7 @@ jobs:
   mac:
     name: Mac
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: macos-26-intel # Con las otras Mac, GitHub tarda en dar turno o cancela a los 15 minutos.
+    runs-on: macos-latest # En las Intel de GitHub la prueba no ve la ventana de la app.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
