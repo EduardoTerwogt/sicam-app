@@ -76,6 +76,26 @@ select results_eq($$select tipo, ruta like '%/comprobante-' || md5('c') || '.pdf
   $$values ('comprobante', true), ('firma', false), ('foto', false), ('foto', false)$$,
   'ENT-4: queda anotado');
 
+-- ENT-3: de dos a cinco fotos.
+create function pg_temp.con_fotos(fotos text[]) returns jsonb language sql as $$
+  select jsonb_set(pg_temp.datos(1), '{archivos}', jsonb_build_array('firma-' || md5('f') || '.png')
+    || (select jsonb_agg('foto' || f || '-' || md5(f || repetida) || '.jpg')
+      from (select f, row_number() over (partition by f) repetida from unnest(fotos) f) x))
+$$;
+select throws_ok($$select pg_temp.subir('cinco', 'foto6-' || md5('6') || '.jpg')$$, '42501', null,
+  'ENT-3: no hay lugar para una sexta foto');
+select lives_ok($$select pg_temp.subir('cinco', a)
+  from jsonb_array_elements_text(pg_temp.con_fotos('{1,2,3,4,5,5}') -> 'archivos') a$$,
+  'ENT-3: el operador guarda las fotos adicionales');
+select throws_ok(format('select guardar_entrega(md5(''cinco'')::uuid, pg_temp.con_fotos(%L))', fotos), 'P0001',
+    mensaje, 'ENT-3: rechaza las fotos ' || fotos)
+  from (values ('{1}', 'Faltan la firma o las fotos'), ('{1,3}', 'Faltan la firma o las fotos'),
+    ('{1,2,3,4,5,5}', 'Son cinco fotos como máximo')) x (fotos, mensaje);
+select lives_ok($$select guardar_entrega(md5('cinco')::uuid, pg_temp.con_fotos('{1,2,3,4,5}'))$$,
+  'ENT-3: guarda la entrega con cinco fotos');
+select is((select count(*) from archivos where entrega_id = md5('cinco')::uuid and tipo = 'foto'), 5::bigint,
+  'ENT-3: quedan anotadas las cinco');
+
 select pg_temp.ser('desactivado');
 select throws_ok($$select guardar_entrega(md5('otra')::uuid, pg_temp.datos())$$, '42501',
   'No tienes permiso para entregar', 'ADM-1: desactivado no entrega');

@@ -82,7 +82,7 @@ void main() {
 
     final vuelta = Entrega.deBorrador(await base.leerBorrador('yo'));
     expect(vuelta.borrador(), entrega.borrador());
-    expect(vuelta.fotos, [foto, null, null]);
+    expect(vuelta.fotos, [foto, null, null, null, null]);
     expect(vuelta.firmada, isTrue);
     expect(vuelta.conFotos, isFalse);
 
@@ -285,20 +285,52 @@ void main() {
       await abrir(tester, llena()..paso = 2);
       final lenta = (base as _BaseLenta)..espera = Completer();
       await tester.scrollUntilVisible(
-        find.text('Foto opcional'),
+        find.text('Foto 3'),
         100,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Foto opcional'));
+      await tester.tap(find.text('Foto 3'));
       await tester.pump(const Duration(milliseconds: 100));
       // Algo más redibuja la pantalla mientras se guarda.
       servidor = datos(3);
       await copia.actualizar();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Foto opcional'), findsOneWidget);
+      expect(find.text('Foto 3'), findsOneWidget);
       lenta.espera!.complete();
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Foto opcional tomada'), findsOneWidget);
+      expect(find.bySemanticsLabel('Foto 3 tomada'), findsOneWidget);
+      await cerrar(tester);
+    });
+
+    testWidgets('ENT-3: sin las fotos 1 y 2 no avanza; una quitada no vuelve', (
+      tester,
+    ) async {
+      final camara = ImagePickerPlatform.instance;
+      ImagePickerPlatform.instance = _FotoPerdida();
+      addTearDown(() => ImagePickerPlatform.instance = camara);
+      servidor = datos(4);
+      final entrega = llena()..paso = 2;
+      await abrir(tester, entrega);
+      expect(find.text('2 de 2'), findsOneWidget);
+      expect(find.text('0 de 3'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Quitar Foto 2'));
+      await tester.pumpAndSettle();
+      expect(
+        await base.leerBorrador('yo-f1'),
+        isNot(contains(entrega.parteDeFoto(1))),
+      );
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 de 2'), findsOneWidget);
+      expect(find.text('Las fotos 1 y 2 son obligatorias'), findsOneWidget);
+
+      await tester.tap(find.textContaining('Foto 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Las fotos 1 y 2 son obligatorias'), findsNothing);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+      expect(find.text('Guardar entrega'), findsOneWidget);
       await cerrar(tester);
     });
 
@@ -319,7 +351,7 @@ void main() {
         ..tomando = 2;
       await tester.runAsync(() => abrir(tester, entrega));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Foto opcional tomada'), findsOneWidget);
+      expect(find.bySemanticsLabel('Foto 3 tomada'), findsOneWidget);
       expect(
         await base.leerBorrador('yo-f1'),
         contains(entrega.parteDeFoto(2)),
