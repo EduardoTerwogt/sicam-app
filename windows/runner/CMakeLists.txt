@@ -60,6 +60,6 @@ if(NOT "$ENV{SICAM_FEED}" STREQUAL "")
   target_include_directories(${BINARY_NAME} PRIVATE "${WINSPARKLE}/include")
   target_link_libraries(${BINARY_NAME} PRIVATE
     "${WINSPARKLE}/x64/Release/WinSparkle.lib")
-  install(FILES "${WINSPARKLE}/x64/Release/WinSparkle.dll"
-    DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+  add_custom_command(TARGET ${BINARY_NAME} POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${WINSPARKLE}/x64/Release/WinSparkle.dll" "$<TARGET_FILE_DIR:${BINARY_NAME}>")
 endif()
