@@ -27,6 +27,7 @@ void main() {
     await tocar(tester, cancelar);
     await tester.tap(find.text('Sí, cancelar'));
     await esperarQueSeVaya(tester, find.text('Cancelar todo lo que falta'));
+    await esperar(tester, find.text('Productos'));
     await tocar(tester, find.text('Productos'));
     final cancelado = find.descendant(
       of: find.byKey(const ValueKey('detalle')),
