@@ -77,8 +77,9 @@ class Entrega {
   static const anchoFirma = 300.0;
   static const altoFirma = 150.0;
 
-  /// Dos obligatorias y una opcional.
-  final List<Uint8List?> fotos = [null, null, null];
+  /// Las primeras [fotosObligatorias] y tres adicionales.
+  final List<Uint8List?> fotos = List.filled(5, null);
+  static const fotosObligatorias = 2;
 
   /// El PDF para quien recibe. Nulo si no se pudo crear: la entrega se guarda igual.
   Uint8List? comprobante;
@@ -90,7 +91,7 @@ class Entrega {
   bool get firmada => firma.any((trazo) => trazo.length > 1);
   bool get conQuienRecibe =>
       recibe.trim().isNotEmpty && telefono.trim().isNotEmpty && firmada;
-  bool get conFotos => fotos[0] != null && fotos[1] != null;
+  bool get conFotos => !fotos.take(fotosObligatorias).contains(null);
 
   Uint8List borrador() => utf8.encode(
     jsonEncode({
