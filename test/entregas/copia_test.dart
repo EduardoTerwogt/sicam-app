@@ -8,6 +8,7 @@ import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sicam/administracion/acceso.dart' show cambioElPermiso;
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/envio.dart';
 import 'package:sicam/recientes.dart';
@@ -463,6 +464,7 @@ void main() {
 
   group('Por enviar', () {
     late List<String> llegaron;
+    late List<(String, String?)> reportados;
     late bool hayRed;
     final abiertas = <Copia>{};
     void cerrar(Copia copia) {
@@ -472,6 +474,7 @@ void main() {
     late Map<String, dynamic> Function() servidor;
     setUp(() {
       llegaron = [];
+      reportados = [];
       hayRed = true;
       servidor = () => _datos('SIC802');
     });
@@ -514,6 +517,10 @@ void main() {
           red();
           await alRegistrar?.call(envio);
           llegaron.add(envio.clave);
+        },
+        reportar: (envio, motivo) async {
+          red();
+          reportados.add((envio.clave, motivo));
         },
       );
       abiertas.add(copia);
@@ -606,14 +613,58 @@ void main() {
           await copia.encolar(entrega(clave, piezas: 1));
         }
         await pumpEventQueue();
+        reportados.clear();
         await copia.enviar();
+        // Administración ve lo mismo que el celular.
+        expect(reportados, [
+          ('a', 'No existe el folio'),
+          ('b', 'No se pudo enviar. Error 500.'),
+        ]);
         expect(copia.porEnviar.map((e) => (e.clave, e.error)), [
           ('a', 'No existe el folio'),
-          ('b', 'No se pudo enviar'),
+          ('b', 'No se pudo enviar. Error 500.'),
         ]);
         expect(llegaron, contains('c'));
       },
     );
+
+    test('ADM-1: si cambia el permiso, la app lo revisa', () async {
+      var veces = 0;
+      void contar() => veces++;
+      cambioElPermiso.addListener(contar);
+      addTearDown(() => cambioElPermiso.removeListener(contar));
+      servidor = () => _datos('SIC802')..['permiso'] = 'total';
+      final copia = await abrirCon();
+      await copia.actualizarDeNuevo();
+      expect(veces, 0);
+      servidor = () => _datos('SIC802')..['permiso'] = 'operador';
+      await copia.actualizarDeNuevo();
+      await copia.actualizarDeNuevo();
+      expect(veces, 1);
+    });
+
+    test('ADM-1: si piden reintentar un envío, lo manda sin esperar', () async {
+      var falla = true;
+      final copia = await abrirCon(
+        alRegistrar: (_) async {
+          if (falla) throw const PostgrestException(message: 'x', code: '500');
+        },
+      );
+      await copia.encolar(entrega('a'));
+      await pumpEventQueue();
+      expect(copia.porEnviar, hasLength(1));
+      falla = false;
+      final antes = servidor;
+      servidor = () => antes()..['reintentos'] = ['otro'];
+      await copia.actualizarDeNuevo();
+      await pumpEventQueue();
+      expect(copia.porEnviar, hasLength(1)); // Le piden uno que no es suyo.
+      servidor = () => antes()..['reintentos'] = ['a'];
+      await copia.actualizarDeNuevo();
+      await pumpEventQueue();
+      expect(copia.porEnviar, isEmpty);
+      expect(llegaron, contains('a'));
+    });
 
     test('ENT-7: lo de otra persona se descuenta, pero no se manda', () async {
       hayRed = false;
@@ -993,6 +1044,7 @@ void main() {
         await copia.enviar();
         await copia.actualizarDeNuevo();
         expect(motivos, ['cambió']);
+        expect(reportados, [('d', null)]);
         expect(copia.porEnviar, isEmpty);
         expect(await base.leerEnvios(), isEmpty);
         expect(sinCosto(), isFalse);

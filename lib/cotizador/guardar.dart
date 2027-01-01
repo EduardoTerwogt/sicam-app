@@ -101,6 +101,38 @@ Future<void> editarCliente(
   'datos': ahora,
 });
 
+/// Con ese [id]: repetirlo no da de alta a otro.
+Future<void> darDeAlta(
+  String id,
+  String usuario,
+  String permiso,
+  String contrasena,
+) => _enviar<void>('alta_de_usuario', {
+  'clave': id,
+  'usuario': usuario,
+  'permiso': permiso,
+  'contrasena': contrasena,
+});
+
+/// Solo lo que no venga nulo. Con [vigente], solo si sigue así.
+Future<void> cambiarUsuario(
+  String id, {
+  String? permiso,
+  bool? activo,
+  String? contrasena,
+  Map<String, Object>? vigente,
+}) => _enviar<void>('cambiar_usuario', {
+  'quien': id,
+  'permiso': ?permiso,
+  'activo': ?activo,
+  'contrasena': ?contrasena,
+  'vigente': ?vigente,
+});
+
+/// Se lo pide al equipo que no pudo enviar.
+Future<void> reintentarEnvio(String id) =>
+    _enviar<void>('reintentar_envio', {'envio': id});
+
 Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   try {
     return await Supabase.instance.client

@@ -27,7 +27,7 @@ class Inicio extends StatelessWidget {
         Renglones([
           for (final modulo in [
             ...modulosDeEntregas,
-            if (vende) ...[folios, ...catalogos],
+            if (vende) ...[folios, ...catalogos, usuarios],
           ])
             ListTile(
               minTileHeight: 64,
