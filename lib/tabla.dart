@@ -224,8 +224,7 @@ FilaDeTabla filaDeFolio({
     clave: clave,
     celdas: [
       nombre,
-      if (fecha != null)
-        Text(fecha, style: const TextStyle(color: textoSuave)),
+      if (fecha != null) Text(fecha, style: const TextStyle(color: textoSuave)),
       Text(empresa),
       Text(obra ?? '', style: const TextStyle(color: textoSuave)),
       etiquetas(WrapAlignment.start),

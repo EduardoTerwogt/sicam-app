@@ -224,9 +224,8 @@ String fecha(DateTime dia) =>
 
 /// Lo contrario, también con el año completo o "18/1/2027". Nulo si no es un día.
 DateTime? leerFecha(String escrito) {
-  final partes = RegExp(
-    r'^(\d{1,2})[-/ ]([a-z]{3}|\d{1,2})[-/ ](\d{4}|\d{2})$',
-  ).firstMatch(escrito.trim().toLowerCase());
+  final partes = RegExp(r'^(\d{1,2})[-/ ]([a-z]{3}|\d{1,2})[-/ ](\d{4}|\d{2})$')
+      .firstMatch(escrito.trim().toLowerCase());
   if (partes == null) return null;
   final dia = int.parse(partes[1]!);
   final mes = int.tryParse(partes[2]!) ?? _meses.indexOf(partes[2]!) + 1;

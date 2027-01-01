@@ -110,7 +110,8 @@ class _CatalogoState extends State<Catalogo> {
           columnas: widget.columnas,
           vacio: sinResultados,
           elegida: _elegido,
-          alTocar: (id) => setState(() => _elegido = id == _elegido ? null : id),
+          alTocar: (id) =>
+              setState(() => _elegido = id == _elegido ? null : id),
           pie: filas.length == _tope ? _soloCien : null,
           filas: [for (final fila in filas) widget.enTabla(fila)],
         ),

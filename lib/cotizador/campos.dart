@@ -261,10 +261,7 @@ class _CampoVivoState extends State<CampoVivo> {
     error: _errorAlBuscar ?? widget.error,
     sugerencia: widget.sugerencia,
     teclado: widget.teclado,
-    formatos: [
-      largoDeNombre,
-      if (widget.enMayusculas) mayusculas,
-    ],
+    formatos: [largoDeNombre, if (widget.enMayusculas) mayusculas],
     alCambiar: widget.alCambiar,
     alTocar: widget.alTocar,
     icono: widget.icono,

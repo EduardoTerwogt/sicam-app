@@ -30,10 +30,8 @@ class Productos extends StatelessWidget {
 
   final Copia copia;
 
-  static Widget _fecha(Object? fecha) => Text(
-    fecha as String? ?? '',
-    style: const TextStyle(color: textoSuave),
-  );
+  static Widget _fecha(Object? fecha) =>
+      Text(fecha as String? ?? '', style: const TextStyle(color: textoSuave));
 
   @override
   Widget build(BuildContext context) => Catalogo(
@@ -71,7 +69,10 @@ class Productos extends StatelessWidget {
           _fecha(p['venta']),
           _fecha(p['cambio']),
         ],
-        reducida: [nombre, precio],
+        reducida: [
+          nombre,
+          SizedBox(width: 100, child: precio),
+        ],
       );
     },
     enCelular: (p, alTocar) => ListTile(

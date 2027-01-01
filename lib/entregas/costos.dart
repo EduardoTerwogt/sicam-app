@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../campo.dart';
 import '../cotizador/calculos.dart' show pesos, tasaIva;
 import '../cotizador/campos.dart';
 import '../cotizador/cotizacion.dart' show nuevaClave;
