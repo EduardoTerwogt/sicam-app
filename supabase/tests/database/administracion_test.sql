@@ -94,7 +94,7 @@ select throws_ok($$select cambiar_usuario(md5('operador')::uuid, permiso => 'ope
 select lives_ok($$select cambiar_usuario(md5('operador')::uuid, activo => true, vigente => '{"activo": false}')$$, 'ADM-1: reactiva');
 select pg_temp.servidor();
 select is((select banned_until from auth.users where id = md5('operador')::uuid), null, 'ADM-1: reactivado, vuelve a entrar');
-select is((select count(*)::int from cambios where tabla = 'usuarios' and usuario = md5('vendedor')::uuid and antes ->> 'activo' = 'true'),
+select is((select count(*)::int from cambios where tabla = 'usuarios' and usuario = md5('vendedor')::uuid and despues ->> 'activo' = 'false'),
   1, 'ADM-1: queda quién lo desactivó');
 
 -- Un envío que falla.

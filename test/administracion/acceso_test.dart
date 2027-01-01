@@ -161,9 +161,15 @@ void main() {
       TimeoutException(''),
       http.ClientException(''),
       AuthRetryableFetchException(),
+      // Así envuelve la falla de red al subir un archivo.
+      const StorageException('x', statusCode: 'SocketException'),
     ]) {
       expect(motivo(error), 'Sin conexión');
     }
+    expect(
+      sinConexion(const StorageException('x', statusCode: '413')),
+      isFalse,
+    );
     expect(
       motivo(const AuthApiException('', code: 'user_banned')),
       'Usuario desactivado',
