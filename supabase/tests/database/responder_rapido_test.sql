@@ -77,6 +77,31 @@ select ok((select not llego ? 'proveedores' from equipo), 'ENT-7: sin cambios en
 select pg_temp.mover('otro proveedor', $$insert into proveedores (nombre) values ('OTRO MÁS')$$, 'solo');
 select ok((select llego -> 'proveedores' @> '[{"nombre": "OTRO MÁS"}]' from equipo), 'ENT-7: si cambian, sí llegan');
 
+-- Lo que solo ve el vendedor: a él le avisa, sin decir qué fue; al operador, nada.
+create function pg_temp.vender(que text, sql text) returns setof text language plpgsql as $$
+declare del_operador text; del_vendedor text;
+begin
+  perform pg_temp.ser('operador');
+  del_operador := cambios_sin_senal() ->> 'huella';
+  perform pg_temp.ser('vendedor');
+  del_vendedor := cambios_sin_senal() ->> 'huella';
+  return next is(cambios_sin_senal(del_vendedor), null, 'VEN-1: sin cambios, nada: ' || que);
+  perform set_config('role', 'postgres', true);
+  execute sql;
+  perform pg_temp.ser('vendedor');
+  return next is(cambios_sin_senal(del_vendedor) -> 'folios', '[]', 'VEN-1: el vendedor se entera de ' || que);
+  perform pg_temp.ser('operador');
+  return next is(cambios_sin_senal(del_operador), null, 'ADM-1: el operador no se entera de ' || que);
+end $$;
+select pg_temp.vender('un precio', $$insert into partida_precios (version_id, partida_id, unitario)
+  select r.version_id, r.partida_id, 1 from version_partidas r left join partida_precios p using (version_id, partida_id)
+  where p.unitario is null and r.producto_id is not null limit 1$$);
+select pg_temp.vender('un PDF final pedido', $$insert into finales (folio_id, servidor) values (md5('SIC805')::uuid, 'x')$$);
+select pg_temp.vender('un PDF final que falló', $$insert into bitacora (folio_id, operacion, error)
+  values (md5('SIC805')::uuid, 'pdf_final', 'x')$$);
+select pg_temp.vender('un PDF final listo', $$update finales set hecho = 'x' where folio_id = md5('SIC805')::uuid$$);
+select is_empty('select * from cambios_de_venta', 'ADM-1: el operador no puede leer la cuenta') from pg_temp.ser('operador');
+
 -- La huella de otra base, o una rota, empieza de nuevo.
 select matches((select cambios_sin_senal(h) ->> 'parcial'), 'false', format('ENT-7: con "%s" manda todo', h))
   from unnest(array['', 'x', '1 ' || md5('ajena')::uuid || ' abc',

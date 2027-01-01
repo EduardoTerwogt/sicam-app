@@ -25,6 +25,7 @@ import 'package:sicam/entregas/copia.dart' show baseLocal;
 import 'package:sicam/entregas/registrar.dart';
 import 'package:sicam/main.dart' as app;
 import 'package:sicam/menu.dart' show Menu;
+import 'package:sicam/recientes.dart' show seGuardo;
 import 'package:sicam/tabla.dart' show Tabla;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -365,11 +366,12 @@ Future<void> verHoja(WidgetTester tester, Finder archivo) async {
 Future<void> esperarFinal(WidgetTester tester) async {
   await tester.pumpAndSettle();
   final actualizar = find.byTooltip('Actualizar');
-  for (var i = 0; i < 20 && actualizar.evaluate().isNotEmpty; i++) {
+  for (var i = 0; i < 30 && actualizar.evaluate().isNotEmpty; i++) {
+    // Adelanta la revisión de cada 30 segundos: aparece solo, sin tocar nada.
+    seGuardo.value++;
     await tester.pump(const Duration(milliseconds: 500));
-    await tocar(tester, actualizar);
-    await esperar(tester, find.text('Final.pdf'));
   }
+  await tester.pumpAndSettle();
   expect(actualizar, findsNothing);
   expect(find.text('Final.pdf'), findsOneWidget);
 }
@@ -402,8 +404,12 @@ Future<void> esperar(WidgetTester tester, Finder buscado) async {
 }
 
 /// Espera a que ya no esté.
-Future<void> esperarQueSeVaya(WidgetTester tester, Finder buscado) async {
-  final limite = DateTime.now().add(const Duration(seconds: 25));
+Future<void> esperarQueSeVaya(
+  WidgetTester tester,
+  Finder buscado, {
+  int segundos = 25,
+}) async {
+  final limite = DateTime.now().add(Duration(seconds: segundos));
   while (buscado.evaluate().isNotEmpty && DateTime.now().isBefore(limite)) {
     await tester.pump(const Duration(milliseconds: 100));
   }

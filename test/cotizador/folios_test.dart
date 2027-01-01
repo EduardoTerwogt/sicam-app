@@ -6,7 +6,10 @@ import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/estilo.dart';
 
 /// Lo que regresa consultar_folio.
-Map<String, dynamic> _folio({num? costo, String estatus = 'Entregado'}) => {
+Map<String, dynamic> folioInventado({
+  num? costo,
+  String estatus = 'Entregado',
+}) => {
   'folio': 'SIC900',
   'estatus': estatus,
   'productos': [
@@ -101,7 +104,7 @@ void main() {
   testWidgets(
     'CIE-2: el final lleva la fecha de la primera versión, y una anterior su número',
     (tester) async {
-      final datos = _folio();
+      final datos = folioInventado();
       final [primera as Map<String, dynamic>] = datos['versiones'] as List;
       datos['versiones'] = [
         {...primera, 'numero': 2, 'fecha': '02-ene-2027'},
@@ -130,7 +133,7 @@ void main() {
   testWidgets('VEN-1: cada archivo aparece una vez, con lo que lo distingue', (
     tester,
   ) async {
-    await _ver(tester, _folio());
+    await _ver(tester, folioInventado());
     expect(find.text('Cotización.pdf'), findsOneWidget);
     expect(find.text('Comprobante 1.pdf'), findsOneWidget);
     expect(find.text('29-dic-2026 · SR. X'), findsNWidgets(2));
@@ -146,7 +149,7 @@ void main() {
   testWidgets(
     'VEN-1: en escritorio el total sigue a la vista con muchos productos',
     (tester) async {
-      final datos = _folio(costo: 50);
+      final datos = folioInventado(costo: 50);
       final [version as Map] = datos['versiones'] as List;
       version['partidas'] = [
         for (var i = 1; i <= 60; i++)
@@ -202,7 +205,7 @@ void main() {
   );
 
   testWidgets('CIE-2: dice si el final se está creando', (tester) async {
-    final datos = _folio()..['archivos'] = <dynamic>[];
+    final datos = folioInventado()..['archivos'] = <dynamic>[];
     // Llegó tarde una entrega de algo sin precio: el nuevo final lo espera.
     await _ver(tester, {...datos, 'final': 'creando'});
     expect(find.text('Falta un precio'), findsOneWidget);
@@ -215,13 +218,13 @@ void main() {
     expect(find.text('Final.pdf'), findsNothing);
     // Llegó otra entrega: el anterior ya no se ofrece, y después solo el último.
     await _ver(tester, {
-      ..._folio(),
+      ...folioInventado(),
       'productos': datos['productos'],
       'final': 'creando',
     });
     expect(find.text('Final.pdf'), findsOneWidget);
     expect(find.text('Creando…'), findsOneWidget);
-    final dos = _folio();
+    final dos = folioInventado();
     (dos['archivos'] as List).add({
       'tipo': 'final',
       'ruta': 'd',
@@ -236,12 +239,12 @@ void main() {
   testWidgets('VEN-1: la utilidad resta costo con IVA y descuento', (
     tester,
   ) async {
-    await _ver(tester, _folio(costo: 50));
+    await _ver(tester, folioInventado(costo: 50));
     // 200 − 116 − 10
     expect(find.text(r'$74.00'), findsOneWidget);
-    await _ver(tester, _folio());
+    await _ver(tester, folioInventado());
     expect(find.text('Faltan costos'), findsOneWidget);
-    await _ver(tester, _folio(estatus: 'Cancelado'));
+    await _ver(tester, folioInventado(estatus: 'Cancelado'));
     expect(find.text('Utilidad'), findsNothing);
   });
 
@@ -250,7 +253,7 @@ void main() {
   ) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await _ver(tester, _folio(), const Size(360, 2400));
+    await _ver(tester, folioInventado(), const Size(360, 2400));
     await _abrirProductos(tester);
     expect(find.textContaining('350 de 1200'), findsOneWidget);
     // Se entregó y después se quitó de la cotización.
@@ -259,7 +262,7 @@ void main() {
   });
 
   testWidgets('VEN-2: solo se cancela si falta entregar algo', (tester) async {
-    final datos = _folio();
+    final datos = folioInventado();
     await _ver(tester, datos);
     expect(find.text('Cancelar folio'), findsOneWidget);
     (datos['productos'] as List).removeLast();

@@ -86,11 +86,9 @@ Future<List<Fila>> _porCancelar(String folio) => Supabase.instance.client
     .order('orden', ascending: true)
     .timeout(const Duration(seconds: 10));
 
-/// Cambió algo de un folio: todo lo que se está viendo se vuelve a pedir.
-final _cambios = ValueNotifier(0);
-
 /// Pide algo a la base y lo muestra. Si falla, lo dice y deja reintentar. Con [clave], mientras
-/// llega se ve lo que se tenía.
+/// llega se ve lo que se tenía, y se pide otra vez cuando algo cambia. Sin ella se está capturando:
+/// lo que llegue no lo mueve.
 class _Traer<T extends Object> extends StatefulWidget {
   const _Traer({
     super.key,
@@ -110,7 +108,15 @@ class _Traer<T extends Object> extends StatefulWidget {
 class _TraerState<T extends Object> extends State<_Traer<T>> {
   late Future<T> _pedido = _pedir();
 
-  Future<T> _pedir() async {
+  /// Tapado por otra pantalla no gasta datos: se pide al volver a verse.
+  bool _aLaVista = true;
+  bool _atrasado = false;
+  Timer? _otraVez;
+
+  /// Con [callado], ya se dijo que no hay conexión.
+  Future<T> _pedir({bool callado = false}) async {
+    _atrasado = false;
+    _otraVez?.cancel();
     final clave = widget.clave;
     if (clave == null) return widget.pedir();
     try {
@@ -118,6 +124,12 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
     } catch (error) {
       final visto = foliosRecientes.leer<T>(clave);
       if (visto == null || !sinConexion(error) || !mounted) rethrow;
+      _otraVez?.cancel(); // La de otro pedido que falló a la vez.
+      _otraVez = Timer(
+        const Duration(seconds: 30),
+        () => _recargar(callado: true),
+      );
+      if (callado) return visto;
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
@@ -129,19 +141,33 @@ class _TraerState<T extends Object> extends State<_Traer<T>> {
     }
   }
 
-  void _recargar() => setState(() {
-    _pedido = _pedir();
-  });
+  void _recargar({bool callado = false}) {
+    if (!_aLaVista) {
+      _atrasado = true;
+      return;
+    }
+    setState(() {
+      _pedido = _pedir(callado: callado);
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    _cambios.addListener(_recargar);
+    if (widget.clave != null) huboCambios.addListener(_recargar);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _aLaVista = TickerMode.valuesOf(context).enabled;
+    if (_aLaVista && _atrasado) _pedido = _pedir();
   }
 
   @override
   void dispose() {
-    _cambios.removeListener(_recargar);
+    huboCambios.removeListener(_recargar);
+    _otraVez?.cancel();
     super.dispose();
   }
 
@@ -525,24 +551,15 @@ class Detalle extends StatelessWidget {
       MaterialPageRoute<void>(builder: (_) => _Consulta(titulo, contenido)),
     );
 
-    /// Abre una pantalla que guarda y al regresar vuelve a pedir todo: aunque diga que no
-    /// pudo, quizá sí llegó.
-    Future<void> cambiar(
+    /// Abre una pantalla que guarda.
+    void cambiar(
       String titulo,
       Future<List<Fila>> Function(String) pedir,
       Widget Function(List<Fila>) mostrar,
-    ) async {
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => _Consulta(
-            '$folio · $titulo',
-            _Traer(pedir: () => pedir(folio), mostrar: mostrar),
-          ),
-        ),
-      );
-      _cambios.value++;
-    }
+    ) => abrir(
+      '$folio · $titulo',
+      _Traer(pedir: () => pedir(folio), mostrar: mostrar),
+    );
 
     final estatus = datos['estatus'] as String;
     final productos = _productos(cotizacion);
@@ -849,7 +866,7 @@ class Detalle extends StatelessWidget {
   static Widget _actualizar() => IconButton(
     tooltip: 'Actualizar',
     icon: const Icon(Icons.refresh),
-    onPressed: () => _cambios.value++,
+    onPressed: () => huboCambios.value++,
   );
 
   /// Al pie del folio, en escritorio.
