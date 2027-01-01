@@ -13,6 +13,7 @@ import 'catalogo.dart';
 import 'cotizacion.dart' show nuevaClave;
 import 'folios.dart' show Fila, Traer;
 import 'guardar.dart';
+import 'unir.dart';
 
 Future<List<Fila>> _buscar(String texto) async =>
     (await Supabase.instance.client
@@ -115,7 +116,7 @@ class DetalleDeProducto extends StatelessWidget {
     final costos = (datos['costos'] as List).cast<Fila>();
     final DatosDeProducto actual = (
       nombre: datos['nombre'] as String,
-      unitario: (precios.firstOrNull?['unitario'] as num?)?.toDouble(),
+      unitario: (datos['unitario'] as num?)?.toDouble(),
     );
     String ultima(String cual) => switch (datos[cual]) {
       {'folio': final folio, 'fecha': final fecha} => deFolio(folio, fecha),
@@ -127,17 +128,23 @@ class DetalleDeProducto extends StatelessWidget {
         ('Precio', _precio(actual.unitario)),
         ('Última cotización', ultima('cotizacion')),
         ('Última venta', ultima('venta')),
-        (
-          'Cambio de precio',
-          precios.firstOrNull?['fecha'] as String? ?? 'Ninguno',
-        ),
+        ('Cambio de precio', datos['cambio'] as String? ?? 'Ninguno'),
       ],
       editar: (
         de: datos['id'] as String,
+        sola: false,
         titulo: 'Editar producto',
         campos: (alGuardar) =>
             _Editar(datos['id'] as String, actual, alGuardar: alGuardar),
       ),
+      unir: formularioDeUnir(
+        que: 'producto',
+        tabla: 'productos',
+        id: datos['id'] as String,
+        queda: actual.nombre,
+        buscar: _buscar,
+      ),
+      unidos: (datos['unidos'] as List).cast(),
       tablas: [
         (
           nombre: 'Costos',
@@ -193,6 +200,7 @@ class DetalleDeProducto extends StatelessWidget {
     ],
     corregir: (
       de: c.id,
+      sola: false,
       titulo: 'Corregir costo',
       campos: (alGuardar) =>
           _Corregir(copia, c, datos['nombre'] as String, alGuardar: alGuardar),
