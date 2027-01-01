@@ -113,13 +113,13 @@ void main() {
 
       // El vendedor cancela lo que falta y se crea el final.
       await verFolio(folio);
-      await tocar(tester, find.text('Cancelar folio'));
-      await esperar(tester, find.text('Cancelar todo lo que falta'));
-      await tocar(tester, find.text('Cancelar todo lo que falta'));
-      await tester.tap(find.text('Sí, cancelar'));
+      await tocar(tester, find.text('Cancelar'));
+      await esperar(tester, find.text('Marcar todo'));
+      await tocar(tester, find.text('Marcar todo'));
+      await tester.tap(find.textContaining(RegExp(r'^Cancelar \d+ pieza')));
       await esperar(tester, find.text('2 productos'));
       await tocar(tester, find.text('2 productos'));
-      await esperar(tester, find.text('Cancelado'));
+      await esperar(tester, find.text('Cancelado').first);
       await esperarFinal(tester);
       final base = Supabase.instance.client;
       Future<int> finales() => base

@@ -41,7 +41,7 @@ from (values (array['Pendiente', 'En parte'], '802 801'), (array['Entregado'], '
 select results_eq($$select * from buscar_folios('') where folio in ('SIC801', 'SIC802', 'SIC803')$$,
   $$values ('SIC803', '20-jul-2026', 'TALLER MODELO', null, 'Entregado', true, 0.00),
     ('SIC802', '05-mar-2026', 'GRUPO DEMO', 'BODEGA 1', 'Pendiente', false, 720.00),
-    ('SIC801', '20-jul-2026', 'CONSTRUCTORA EJEMPLO', 'EDIFICIO MUESTRA', 'En parte', false, 5637.60)$$,
+    ('SIC801', '20-jul-2026', 'CONSTRUCTORA EJEMPLO', 'EDIFICIO MUESTRA', 'En parte', false, 4384.80)$$,
   'VEN-1: cada folio con su fecha, estatus y total; "Falta precio" solo si ya hubo entrega');
 
 select is((consultar_folio('SIC801') #- '{entregas,0,fecha}' #- '{entregas,0,hora}') - 'versiones' - 'archivos',

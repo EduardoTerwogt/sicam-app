@@ -140,7 +140,7 @@ select is_empty($$select f.folio from folios_estado f join folios_indice i using
 select results_eq($$select folio from buscar_folios('sic801') limit 1$$, array['SIC801'], 'VEN-1: primero el folio exacto');
 
 -- CIE-2: el estado del PDF final viaja con el folio.
-select is(abrir_folio('SIC803') - 'final', consultar_folio('SIC803'), 'VEN-1: abrir trae lo mismo que consultar');
+select is(abrir_folio('SIC803') - '{final,pendientes,cancelaciones}'::text[], consultar_folio('SIC803'), 'VEN-1: abrir trae lo mismo que consultar');
 select is(abrir_folio('SIC803') ->> 'final', null, 'CIE-2: sin final pedido');
 select set_config('role', 'postgres', true);
 insert into finales (folio_id, servidor) values (md5('SIC803')::uuid, 'x');

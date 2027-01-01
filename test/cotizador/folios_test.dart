@@ -75,6 +75,8 @@ Map<String, dynamic> folioInventado({
       'productos': <dynamic>[],
     },
   ],
+  'pendientes': <dynamic>[],
+  'cancelaciones': <dynamic>[],
   'archivos': [
     {'tipo': 'cotizacion', 'ruta': 'a', 'fecha': 'x', 'version': 1},
     {'tipo': 'comprobante', 'ruta': 'b', 'fecha': 'x', 'entrega': 'entrega-n'},
@@ -283,10 +285,45 @@ void main() {
   testWidgets('VEN-2: solo se cancela si falta entregar algo', (tester) async {
     final datos = folioInventado();
     await _ver(tester, datos);
-    expect(find.text('Cancelar folio'), findsOneWidget);
+    expect(find.text('Cancelar'), findsOneWidget);
     (datos['productos'] as List).removeLast();
     await _ver(tester, {...datos});
-    expect(find.text('Cancelar folio'), findsNothing);
+    expect(find.text('Cancelar'), findsNothing);
+  });
+
+  testWidgets('VEN-2: lo cancelado no se cobra y dice quién lo canceló', (
+    tester,
+  ) async {
+    final datos = folioInventado(estatus: 'Cancelado');
+    datos['entregas'] = <dynamic>[];
+    datos['productos'] = [
+      {
+        'nombre': 'PALA',
+        'pedido': 2,
+        'entregado': 0,
+        'cancelado': 2,
+        'estatus': 'Cancelado',
+        'falta_precio': false,
+      },
+    ];
+    datos['cancelaciones'] = [
+      for (final (clave, cantidad) in [('a', 1), ('b', 1)])
+        {
+          'clave': clave,
+          'quien': 'VENDEDOR $clave',
+          'fecha': '30-dic-2026',
+          'productos': [
+            {'partida': 'p', 'nombre': 'PALA', 'cantidad': cantidad},
+          ],
+        },
+    ];
+    await _ver(tester, datos);
+    // El descuento en pesos no deja el total negativo.
+    expect(find.text(r'$0.00'), findsNWidgets(3)); // Subtotal, IVA y total.
+    expect(find.text('1 pieza · VENDEDOR a · 30-dic-2026'), findsOneWidget);
+    expect(find.text('Reactivar'), findsNWidgets(2));
+    expect(find.text('Reactivar folio'), findsOneWidget);
+    expect(find.text('Modificar'), findsNothing);
   });
 
   for (final ancho in [1280.0, 800.0]) {
