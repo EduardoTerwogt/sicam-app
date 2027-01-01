@@ -41,15 +41,6 @@ falla() {
   ps "Add-Type -AssemblyName System.Windows.Forms,System.Drawing
     \$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i = New-Object Drawing.Bitmap \$b.Width,\$b.Height
     [Drawing.Graphics]::FromImage(\$i).CopyFromScreen(0,0,0,0,\$b.Size); \$i.Save('build/capturas/actualizar.png')" || true
-  # TEMPORAL
-  curl -sv http://localhost:8123/appcast-windows.xml 2>&1 | head -60 || true
-  ps "Get-ChildItem HKCU:\\Software\\SICAM -Recurse | Format-List; Get-Process sicam | Format-List Id,Path,MainWindowTitle,Responding,StartTime
-    (Get-Process sicam).Modules | Where-Object ModuleName -like '*parkle*' | Format-List FileName
-    Get-WinEvent -FilterHashtable @{LogName='Application';Level=2} -MaxEvents 5 | Format-List Message
-    Add-Type -AssemblyName System.Drawing; \$o=[Drawing.Image]::FromFile((Resolve-Path build/capturas/actualizar.png)); \$p=New-Object Drawing.Bitmap \$o,800,600; \$p.Save('build/p.jpg',[Drawing.Imaging.ImageFormat]::Jpeg)" || true
-  ps 'Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $T=[Windows.Automation.Condition]::TrueCondition
-    [Windows.Automation.AutomationElement]::RootElement.FindAll("Children",$T) | Where-Object { (Get-Process -Id $_.Current.ProcessId).ProcessName -eq "sicam" } | ForEach-Object { $_.Current.Name; $_.FindAll("Descendants",$T) | ForEach-Object { $c=$_.Current; "  {0}|{1}|{2}|{3}|{4}" -f $c.ClassName,$c.Name,$c.ControlType.ProgrammaticName,$c.IsEnabled,$c.IsOffscreen } }' || true
-  echo CAPTURA; base64 -w 200 build/p.jpg; echo FIN
   exit 1
 }
 
