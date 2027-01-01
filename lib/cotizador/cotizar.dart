@@ -167,7 +167,7 @@ class _CotizarState extends State<Cotizar> {
         cotizacion.cambiar(() => cotizacion.folio = folio);
       } else if (cotizacion.vacia) {
         cotizacion.otraClave(); // Se generó sin que llegara la respuesta.
-        return _apartar();
+        await _apartar();
       }
     } catch (error, pila) {
       debugPrint('Folio: $error\n$pila');
