@@ -71,7 +71,8 @@ class Renta {
     _ => null,
   };
 
-  Envio cambiarA(String nuevo) {
+  /// Con [vigente], deshace ese cambio, si nadie hizo otro después.
+  Envio cambiarA(String nuevo, {String? vigente}) {
     var fecha = DateTime.now().toUtc();
     // Con el celular atrasado, el cambio parecería anterior al que ya se está viendo.
     if (_estatusEn case final anterior? when !fecha.isAfter(anterior)) {
@@ -85,6 +86,7 @@ class Renta {
         'partida': partida,
         'fecha': fecha.toIso8601String(),
         'estatus': nuevo,
+        'vigente': ?vigente,
       },
     );
   }

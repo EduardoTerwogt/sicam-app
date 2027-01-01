@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListTile;
 
@@ -54,7 +55,11 @@ void main() {
     await esperar(tester, find.text('Sin pendientes'));
     await buscar(tester, 'rotomartillo');
     await tocar(tester, find.text('ROTOMARTILLO'));
-    await tocar(tester, find.text('En obra').last);
+    // Con las flechas, del equipo a su estatus: de "Ya recolectada", tres arriba.
+    await teclear(tester, LogicalKeyboardKey.arrowRight);
+    for (var i = 0; i < 3; i++) {
+      await teclear(tester, LogicalKeyboardKey.arrowUp);
+    }
     // Hacer chica la ventana y volverla a abrir no quita lo elegido.
     await tester.binding.setSurfaceSize(celular);
     await tester.pumpAndSettle();
@@ -66,6 +71,17 @@ void main() {
     // El detalle sigue en el mismo equipo: en la tabla y junto a ella.
     expect(find.text('ROTOMARTILLO'), findsNWidgets(2));
     expect(find.text('Venció hace 2 días'), findsNWidgets(2));
+
+    // Lo ya guardado también se deshace y se rehace.
+    await deshacer(tester);
+    expect(
+      find.text('Cambio deshecho · Estatus de ROTOMARTILLO'),
+      findsOneWidget,
+    );
+    expect(find.text('Sin pendientes'), findsNWidgets(2));
+    await rehacer(tester);
+    expect(find.text('Sin pendientes'), findsNothing);
+    await esperarQueSeEnvie(tester);
     await tocar(tester, enMenu('Inicio'));
   });
 }

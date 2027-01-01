@@ -120,6 +120,23 @@ void main() {
     expect((otra.contacto, otra.conIva), ('LIC. FICTICIA', false));
   });
 
+  test('COT-2: al regresar, una obra a medio escribir sigue sin confirmar', () {
+    final c = _con(_ejemplo)..confirmar();
+    final antes = c.contacto;
+    c.escribirObra('oficinas');
+    final escrita =
+        jsonDecode(jsonEncode(c.borrador())) as Map<String, dynamic>;
+    c.confirmar();
+    final confirmado = c.contacto;
+    expect(confirmado, isNot(antes));
+    c
+      ..volverA(escrita)
+      ..recibirCliente(_ejemplo);
+    expect(c.contacto, antes);
+    c.confirmar();
+    expect(c.contacto, confirmado);
+  });
+
   test('COT-2: volver a escribir el nombre deja elegida a la empresa', () {
     final c = _con(_ejemplo)..escribirEmpresa('EJEMPLOX');
     expect(c.empresaId, isNull);

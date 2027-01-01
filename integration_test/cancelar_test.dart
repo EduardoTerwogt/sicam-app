@@ -1,8 +1,53 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show ValueKey;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
 
 void main() {
+  prueba('VEN-2: cancela un producto y lo deshace con el teclado', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(escritorio);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await entrar(tester, 'vendedor');
+    await esperar(tester, enMenu('Folios'));
+    final folio = await folioNuevo();
+    await tocar(tester, enMenu('Folios'));
+    await tocarFila(tester, folio);
+    await esperar(tester, find.text('Cancelar folio'));
+    await tocar(tester, find.text('Cancelar folio'));
+    await esperar(tester, find.text('Cancelar todo lo que falta'));
+    final cancelar = find.text('Cancelar 1 producto');
+    await tocar(tester, find.text('PALA CUADRADA').last);
+    expect(cancelar, findsOneWidget);
+    await deshacer(tester); // También lo elegido.
+    expect(cancelar, findsNothing);
+    await rehacer(tester);
+    await tocar(tester, cancelar);
+    await tester.tap(find.text('Sí, cancelar'));
+    await esperarQueSeVaya(tester, find.text('Cancelar todo lo que falta'));
+    await esperar(tester, find.textContaining('Productos'));
+    await tocar(tester, find.textContaining('Productos'));
+    final cancelado = find.descendant(
+      of: find.byKey(const ValueKey('detalle')),
+      matching: find.textContaining(RegExp('[Cc]ancelad')),
+    );
+    await esperar(tester, cancelado);
+
+    await deshacer(tester);
+    await esperar(tester, find.text('Cambio deshecho · Cancelación de $folio'));
+    await esperarQueSeVaya(tester, cancelado);
+    // Lo cancelado queda en la historia, como reactivado.
+    final historia = await Supabase.instance.client
+        .from('cancelaciones')
+        .select('cantidad, reactivada_en, folios!inner()')
+        .eq('folios.folio', folio);
+    expect(historia.single['cantidad'], 10);
+    expect(historia.single['reactivada_en'], isNotNull);
+    await tocar(tester, enMenu('Inicio'));
+  });
+
   prueba(
     'VEN-2: cancela un producto y luego el folio, y el operador ya no los ve',
     (tester) async {

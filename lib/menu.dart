@@ -11,6 +11,7 @@ import 'entregas/copia.dart';
 import 'entregas/por_enviar.dart';
 import 'entregas/secciones.dart';
 import 'estilo.dart';
+import 'teclado.dart';
 import 'pdf.dart' show rutaFinal;
 
 /// Una pantalla que se abre desde Inicio o desde el menú de escritorio.
@@ -122,10 +123,7 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
       return;
     }
     // Mientras se guarda no se sale: si falla, hay que decirlo.
-    if (arriba.popDisposition == RoutePopDisposition.doNotPop) {
-      navegador.maybePop();
-      return;
-    }
+    if (NoSalir.hay) return;
     // "Deshacer" ya no tendría dónde.
     ScaffoldMessenger.of(context).clearSnackBars();
     if (abrir == null) return navegador.popUntil((ruta) => ruta.isFirst);
