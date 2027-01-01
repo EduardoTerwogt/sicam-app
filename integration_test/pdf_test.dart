@@ -60,7 +60,7 @@ void main() {
     await generar();
     await tocar(tester, find.text('Volver a Inicio'));
     await esperar(tester, find.text('Últimos folios'));
-    expect(find.byType(BackButton), findsNothing);
+    expect(find.byTooltip('Regresar'), findsNothing);
 
     await tocar(tester, botonDeNueva);
     await esperar(tester, campo('Empresa'));

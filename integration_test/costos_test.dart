@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:sicam/cotizador/campos.dart' show CampoNumero;
+import 'package:sicam/cotizador/cotizacion.dart' show nuevaClave;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'apoyo.dart';
@@ -35,7 +37,98 @@ Future<void> _escribir(
   await tester.pumpAndSettle();
 }
 
+/// Todo lo que se ha guardado del rotomartillo de SIC805, del más viejo al más nuevo.
+Future<List<num?>> _historial() async => [
+  for (final c
+      in await Supabase.instance.client
+          .from('costos')
+          .select('unitario_sin_iva')
+          .eq('partida_id', await _rotomartillo())
+          .order('registrado_en', ascending: true))
+    c['unitario_sin_iva'] as num?,
+];
+
+Future<String> _rotomartillo() async =>
+    (await Supabase.instance.client
+            .from('partidas_estado')
+            .select('partida_id')
+            .like('descripcion', 'ROTOMARTILLO%')
+            .single())['partida_id']
+        as String;
+
 void main() {
+  prueba(
+    'CIE-3: recorre los productos con flechas, guarda uno y lo deshace con '
+    'el teclado',
+    (tester) async {
+      await tester.binding.setSurfaceSize(escritorio);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await entrar(tester, 'vendedor');
+      await esperar(tester, enMenu('Costos'));
+      await tocar(tester, enMenu('Costos'));
+      await filaDe(tester, 'SIC805');
+      await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
+      // Arriba y abajo recorren los folios; a la derecha, sus productos.
+      const abajo = LogicalKeyboardKey.arrowDown;
+      const arriba = LogicalKeyboardKey.arrowUp;
+      final enRoto = find.text('SIC805 · 1 pieza');
+      final enRevolvedora = find.text('SIC805 · 2 piezas');
+      await tocarFila(tester, 'SIC805');
+      await teclear(tester, abajo);
+      expect(find.textContaining('SIC805 · '), findsNothing);
+      await teclear(tester, arriba);
+      expect(find.textContaining('SIC805 · '), findsOneWidget);
+      await teclear(tester, LogicalKeyboardKey.arrowRight);
+      await teclear(tester, arriba);
+      await teclear(tester, abajo);
+      expect(enRevolvedora, findsOneWidget);
+      await teclear(tester, arriba);
+      expect(enRoto, findsOneWidget);
+
+      // Lo escrito en cada uno se conserva, y se puede deshacer.
+      await _escribir(tester, '70', 'PROVEEDOR UNO');
+      await teclear(tester, abajo);
+      await _escribir(tester, '80', 'PROVEEDOR DOS');
+      await teclear(tester, arriba);
+      expect(enRoto, findsOneWidget);
+      expect(find.text(r'$11.20'), findsOneWidget);
+      await teclear(tester, abajo);
+      expect(find.text(r'$12.80'), findsOneWidget);
+      await deshacer(tester);
+      expect(find.text('PROVEEDOR DOS'), findsNothing);
+      await rehacer(tester);
+      expect(find.text('PROVEEDOR DOS'), findsOneWidget);
+      await teclear(tester, arriba);
+
+      // Al guardar pasa al siguiente. Deshacer lo regresa sin costo, con lo que se había escrito.
+      await tocar(tester, find.text('Guardar'));
+      expect(enRoto, findsNothing);
+      expect(enRevolvedora, findsOneWidget);
+      await esperarQueSeEnvie(tester);
+      await deshacer(tester);
+      expect(find.textContaining('Cambio deshecho · Costo de'), findsOneWidget);
+      await esperar(tester, enRoto);
+      expect(find.text(r'$11.20'), findsOneWidget);
+      await esperarQueSeEnvie(tester);
+      // Nada se borra: queda como un cambio más.
+      expect(await _historial(), [70, null]);
+
+      await rehacer(tester);
+      await esperar(tester, enRevolvedora);
+      await esperarQueSeEnvie(tester);
+      await deshacer(tester);
+      await esperarQueSeEnvie(tester);
+      expect(await _historial(), [70, null, 70, null]);
+
+      // Escape regresa: primero cierra el detalle y luego va a Inicio.
+      await teclear(tester, LogicalKeyboardKey.escape);
+      expect(find.text('Guardar'), findsNothing);
+      await filaDe(tester, 'SIC805');
+      await teclear(tester, LogicalKeyboardKey.escape);
+      await esperar(tester, find.text('Últimos folios'));
+    },
+  );
+
   prueba('CIE-3: el operador registra costos sin señal y sin ver precios', (
     tester,
   ) async {
@@ -127,6 +220,26 @@ void main() {
     await esperar(tester, find.text('Costo guardado'));
     await esperarQueSeEnvie(tester);
     expect(await _costos('RENTAS DE PRUEBA'), [300]);
+
+    // Otra persona lo corrige: deshacer el de aquí no lo pisa, y lo dice.
+    final base = Supabase.instance.client;
+    await base.rpc<void>(
+      'guardar_costo',
+      params: {
+        'clave': nuevaClave(),
+        'datos': {
+          'folio': 'SIC805',
+          'partida': await _rotomartillo(),
+          'fecha': DateTime.now().toUtc().toIso8601String(),
+          'proveedor': 'OTRA PERSONA',
+          'unitario': 350,
+        },
+      },
+    );
+    await deshacer(tester);
+    await esperar(tester, find.textContaining('el costo cambió después'));
+    await esperarQueSeEnvie(tester);
+    expect((await _historial()).last, 350);
     await tocar(tester, enMenu('Inicio'));
   });
 }
