@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart';
 import '../entregas/copia.dart';
+import '../entregas/envio.dart';
 import '../recientes.dart';
 import 'buscador.dart';
 import 'cotizacion.dart';
@@ -342,14 +343,15 @@ class CatalogoAlDia {
         ? Cotizacion()
         : Cotizacion.deBorrador(jsonDecode(texto) as Map<String, dynamic>);
     if (cotizacion.folio != null || cotizacion.enviada) return;
-    Future<void> guardar() =>
-        _equipo.setItem(key: clave, value: jsonEncode(cotizacion.borrador()));
+    final antes = texto ?? jsonEncode(cotizacion.borrador());
     // La clave se guarda antes: cerrar la app no gasta otro.
-    if (texto == null) await guardar();
+    if (texto == null) await _equipo.setItem(key: clave, value: antes);
     final folio = await apartarFolio(cotizacion.clave);
-    if (folio == null || !libre()) return;
+    // Mientras llegaba, quizá se capturó o se generó algo: ya es otro borrador.
+    if (folio == null || await _equipo.getItem(key: clave) != antes) return;
+    if (!libre()) return;
     cotizacion.folio = folio;
-    await guardar();
+    await _equipo.setItem(key: clave, value: jsonEncode(cotizacion.borrador()));
   }
 }
 
@@ -359,10 +361,20 @@ Future<bool> olvidarBorrador(BuildContext context) async {
   final clave = claveDeBorrador();
   final texto = await _equipo.getItem(key: clave);
   if (texto == null) return true;
-  final anterior = Cotizacion.deBorrador(
-    jsonDecode(texto) as Map<String, dynamic>,
-  );
-  if (anterior.vacia) return true;
+  final vacia = Cotizacion();
+  try {
+    final anterior = Cotizacion.deBorrador(
+      jsonDecode(texto) as Map<String, dynamic>,
+    );
+    if (anterior.vacia) return true;
+    vacia
+      ..clave = anterior.clave
+      ..folio = anterior.folio;
+  } catch (error, pila) {
+    debugPrint(
+      'Borrador: $error\n$pila',
+    ); // No se puede leer: también se borra.
+  }
   if (!context.mounted) return false;
   final si = await showDialog<bool>(
     context: context,
@@ -382,9 +394,29 @@ Future<bool> olvidarBorrador(BuildContext context) async {
     ),
   );
   if (si != true) return false;
-  final vacia = Cotizacion()
-    ..clave = anterior.clave
-    ..folio = anterior.folio;
   await _equipo.setItem(key: clave, value: jsonEncode(vacia.borrador()));
   return true;
+}
+
+/// La que la base no aceptó vuelve a la captura. Regresa por qué no se puede, o nulo si ya está ahí.
+Future<String?> corregirEnvio(Copia copia, Envio envio) async {
+  final clave = claveDeBorrador();
+  final texto = await _equipo.getItem(key: clave);
+  if (texto != null) {
+    try {
+      final actual = Cotizacion.deBorrador(
+        jsonDecode(texto) as Map<String, dynamic>,
+      );
+      if (!actual.vacia && actual.clave != envio.clave) {
+        return 'Termina primero la cotización que tienes a medias.';
+      }
+    } catch (error) {
+      debugPrint('Borrador: $error'); // No se puede leer: se reemplaza.
+    }
+  }
+  final porCorregir = Cotizacion.porCorregir(envio.clave, envio.datos);
+  await _equipo.setItem(key: clave, value: jsonEncode(porCorregir.borrador()));
+  return await copia.retirar(envio)
+      ? null
+      : 'Se está enviando. Espera un momento.';
 }

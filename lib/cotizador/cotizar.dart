@@ -383,6 +383,7 @@ class _CotizarState extends State<Cotizar> {
   // Lo que se elige ----------------------------------------------------------
 
   void _elegirEmpresa(Elegido elegido) {
+    _cotizacion.preciosAl ??= catalogoLocal?.hasta;
     _cotizacion.elegirEmpresa(elegido.id, elegido.nombre);
     _pedirCliente();
   }
@@ -430,6 +431,7 @@ class _CotizarState extends State<Cotizar> {
     final faltaba = _cotizacion.faltaProductos != null;
     final nuevo = _renglonDe(elegido);
     _tocado = nuevo; // Sigue su cantidad.
+    _cotizacion.preciosAl ??= catalogoLocal?.hasta;
     _cotizacion.agregar(nuevo);
     // Ese aviso ya no aplica, y con el teclado abierto taparía "Agregar producto".
     if (faltaba && _cotizacion.faltaProductos == null && !_sePuedeDeshacer) {
@@ -771,7 +773,15 @@ class _CotizarState extends State<Cotizar> {
         // De lo que falta confirmar solo se ve lo que se está por agregar.
         if (donde == '/local' && clave != 'por_agregar') continue;
         // Ni el envío: su clave y su folio apartado.
-        if (const {'clave', 'id', 'folio', 'enviada'}.contains(clave)) continue;
+        if (const {
+          'clave',
+          'id',
+          'folio',
+          'enviada',
+          'precios_al',
+        }.contains(clave)) {
+          continue;
+        }
         comparar('$donde/$clave', a[clave], b[clave]);
       }
     } else if (a is List && b is List) {

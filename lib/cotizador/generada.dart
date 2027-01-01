@@ -13,14 +13,16 @@ import 'calculos.dart';
 import 'cotizacion.dart';
 import 'cotizar.dart';
 import 'guardar.dart';
-import 'sin_senal.dart';
 
 /// Guarda la cotización, o la versión nueva del folio que se modifica, y regresa la pantalla con su folio.
 /// Sin señal, en el celular, una nueva se queda en [copia] y se envía después.
 Future<Widget> generar(Cotizacion cotizacion, [Copia? copia]) async {
   // Se toma antes de enviar: la pantalla muestra justo lo que se guardó.
   final (datos, empresa, obra, total) = (
-    cotizacion.aJson(),
+    {
+      ...cotizacion.aJson(),
+      if (!cotizacion.modifica) 'precios_al': ?cotizacion.preciosAl,
+    },
     cotizacion.empresa,
     cotizacion.obra,
     cotizacion.totales.total,
@@ -57,7 +59,6 @@ Future<Widget> generar(Cotizacion cotizacion, [Copia? copia]) async {
           ...datos,
           'folio': cotizacion.folio,
           'fecha': DateTime.now().toUtc().toIso8601String(),
-          'precios_al': catalogoLocal?.hasta,
           'total': total,
         },
       ),

@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sicam/cotizador/buscador.dart';
+import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/sin_senal.dart';
 import 'package:sicam/entregas/copia.dart';
 import 'package:sicam/entregas/envio.dart';
 import 'package:sicam/entregas/por_enviar.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 Map<String, dynamic> _producto(String nombre, [int veces = 0]) => {
   'id': nombre,
@@ -130,6 +132,54 @@ void main() {
       ['SIC808', 'SIC900'],
     ]);
     expect(await base.leerEnvios(), isEmpty);
+  });
+
+  test('COT-9: la que la base no acepta se puede corregir', () async {
+    final base = BaseLocal(NativeDatabase.memory());
+    addTearDown(base.close);
+    final reportes = <String?>[];
+    Copia abrir({bool cotiza = true}) => Copia(
+      usuario: 'yo',
+      cotiza: cotiza,
+      base: base,
+      pedir: (_) async => null,
+      reportar: (_, motivo) async => reportes.add(motivo),
+      registrar: (_) async =>
+          throw const PostgrestException(message: 'Falta algo', code: 'P0001'),
+    );
+    final copia = abrir();
+    addTearDown(copia.dispose);
+    await pumpEventQueue();
+    await copia.encolar(_cotizacion('a'));
+    await pumpEventQueue();
+
+    // Sin acceso total no se ve ni estorba, pero sigue guardada.
+    final operador = abrir(cotiza: false);
+    addTearDown(operador.dispose);
+    await pumpEventQueue();
+    expect(operador.porEnviar, isEmpty);
+    expect(await base.leerEnvios(), hasLength(1));
+
+    final envio = copia.porEnviar.single;
+    expect(envio.error, 'Falta algo');
+    expect(await copia.retirar(envio), isTrue);
+    expect(copia.porEnviar, isEmpty);
+    expect(await base.leerEnvios(), isEmpty);
+    expect(reportes, ['Falta algo', null]);
+
+    final captura = Cotizacion()
+      ..elegirEmpresa('e1', 'PEÑA SA')
+      ..agregar(Renglon(nombre: 'PALA', cantidad: 2, precio: 10));
+    captura
+      ..escribirContacto('ANA')
+      ..telefono = '55';
+    final otra = Cotizacion.porCorregir('a', {
+      ...captura.aJson(),
+      'folio': 'SIC808',
+    });
+    expect((otra.clave, otra.folio, otra.enviada), ('a', 'SIC808', false));
+    expect(otra.faltaDatos ?? otra.faltaProductos, isNull);
+    expect(otra.aJson(), captura.aJson());
   });
 
   test('COT-9: el catálogo solo lo lee quien lo bajó, y se borra', () async {

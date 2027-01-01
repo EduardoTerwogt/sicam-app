@@ -70,8 +70,81 @@ begin
   return null;
 end $$;
 
--- Igual que antes. Si se hizo sin señal trae además "fecha", la hora real, y "precios_al", hasta cuándo conocía
--- los precios. "folio" y "total" son para verla en el celular. Nada de eso cambia la cotización.
+-- El dato es el que tenía la copia del celular y alguien lo cambió después: vale el cambio, no la copia.
+create function de_la_copia(de_tabla text, cual uuid, campo text, valor text) returns boolean
+language sql stable set search_path = '' as $$
+  select coalesce((
+    select c.antes ->> campo = valor from public.cambios c
+    where c.tabla = de_tabla and c.antes ->> 'id' = cual::text
+      and c.creado_en > nullif(current_setting('sicam.precios_al', true), '')::timestamptz
+      and c.antes ->> campo is distinct from c.despues ->> campo
+    order by c.id limit 1
+  ), false)
+$$;
+revoke execute on function de_la_copia(text, uuid, text, text) from public, anon, authenticated;
+
+-- Igual que antes, pero lo que venía de la copia no reemplaza lo que ya cambió.
+create or replace function resolver_cliente(datos jsonb, out empresa uuid, out obra uuid, out contacto uuid)
+language plpgsql set search_path = '' as $$
+declare
+  nombre_empresa text := public.nombre_limpio(datos #>> '{empresa,nombre}');
+  nombre_obra text := public.nombre_limpio(datos #>> '{obra,nombre}');
+  nombre_contacto text := public.nombre_limpio(datos #>> '{contacto,nombre}');
+  correo_nuevo text := nullif(btrim(datos #>> '{contacto,correo}'), '');
+  telefono_nuevo text := nullif(btrim(datos #>> '{contacto,telefono}'), '');
+begin
+  empresa := datos #>> '{empresa,id}';
+  obra := datos #>> '{obra,id}';
+  contacto := datos #>> '{contacto,id}';
+  if empresa is null and nombre_empresa is null then raise exception 'Falta la empresa'; end if;
+  if contacto is null and nombre_contacto is null then raise exception 'Falta el contacto'; end if;
+  if telefono_nuevo is null then raise exception 'Falta el teléfono'; end if;
+
+  -- Primero el nombre idéntico: PEÑA y PENA pueden ser dos.
+  if empresa is null then
+    select public.empresa_vigente(id) into empresa from public.empresas
+      where public.nombre_simple(nombre) = public.nombre_simple(nombre_empresa)
+      order by upper(btrim(nombre)) <> nombre_empresa, unida_a is not null limit 1;
+  end if;
+  if empresa is null then
+    insert into public.empresas (nombre) values (nombre_empresa) returning id into empresa;
+  end if;
+  update public.empresas set iva_usual = (datos ->> 'con_iva')::boolean
+    where id = empresa and not public.de_la_copia('empresas', empresa, 'iva_usual', datos ->> 'con_iva');
+
+  if obra is null and nombre_obra is not null then
+    select id into obra from public.obras
+      where empresa_id = empresa and public.nombre_simple(nombre) = public.nombre_simple(nombre_obra)
+      order by upper(btrim(nombre)) <> nombre_obra, unida_a is not null limit 1;
+    if obra is null then
+      insert into public.obras (empresa_id, nombre) values (empresa, nombre_obra) returning id into obra;
+    end if;
+  end if;
+
+  if contacto is null then
+    select id into contacto from public.contactos
+      where empresa_id = empresa and public.nombre_simple(nombre) = public.nombre_simple(nombre_contacto)
+      order by upper(btrim(nombre)) <> nombre_contacto, unida_a is not null limit 1;
+  end if;
+  if contacto is null then
+    insert into public.contactos (empresa_id, nombre) values (empresa, nombre_contacto)
+      returning id into contacto;
+  end if;
+  -- Dejar el correo vacío no borra el que ya se tenía, igual que hoy.
+  update public.contactos set
+    correo = case when public.de_la_copia('contactos', contacto, 'correo', correo_nuevo) then correo
+      else coalesce(correo_nuevo, correo) end,
+    telefono = case when public.de_la_copia('contactos', contacto, 'telefono', telefono_nuevo) then telefono
+      else telefono_nuevo end
+    where id = contacto;
+  if obra is not null then
+    insert into public.obra_contactos (obra_id, contacto_id) values (obra, contacto)
+      on conflict (obra_id, contacto_id) do update set quitado_en = null;
+  end if;
+end $$;
+
+-- Igual que antes. Del celular trae además "precios_al", hasta cuándo su copia conocía precios y clientes, y si se
+-- hizo sin señal, "fecha", la hora real. "folio" y "total" son para verla en el celular. Nada de eso cambia la cotización.
 create or replace function guardar_cotizacion(clave uuid, datos jsonb) returns text
 language plpgsql security definer set search_path = '' as $$
 declare

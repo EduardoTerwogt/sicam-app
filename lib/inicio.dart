@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'cotizador/folios.dart';
+import 'cotizador/sin_senal.dart';
 import 'entregas/copia.dart';
+import 'entregas/envio.dart';
 import 'entregas/por_enviar.dart';
 import 'estilo.dart';
 import 'menu.dart';
 import 'tabla.dart';
+import 'teclado.dart';
 
 /// Lo primero que se ve en el celular: los módulos. El operador no cotiza ni ve folios.
 class Inicio extends StatelessWidget {
@@ -104,11 +109,28 @@ class _ConAvisos extends StatelessWidget {
   final Copia copia;
   final Widget child;
 
+  Future<void> _corregir(BuildContext context, Envio envio) async {
+    final avisos = ScaffoldMessenger.of(context);
+    String? motivo;
+    try {
+      motivo = await corregirEnvio(copia, envio);
+    } catch (error, pila) {
+      debugPrint('Corregir: $error\n$pila');
+      motivo = 'No se pudo abrir. Intenta de nuevo.';
+    }
+    if (motivo != null) return avisar(avisos, motivo);
+    if (!context.mounted) return;
+    unawaited(Navigator.push(context, rutaDe(cotizacionNueva, copia)));
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
       Expanded(child: child),
-      SafeArea(top: false, child: PorEnviar(copia)),
+      SafeArea(
+        top: false,
+        child: PorEnviar(copia, alCorregir: (e) => _corregir(context, e)),
+      ),
     ],
   );
 }

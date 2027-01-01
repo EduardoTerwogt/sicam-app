@@ -11,9 +11,12 @@ import 'envio.dart';
 /// Cuánto falta por enviar, con el detalle al tocarlo, y qué se entregó de más. Si no hay
 /// nada que decir, no aparece.
 class PorEnviar extends StatelessWidget {
-  const PorEnviar(this.copia, {super.key});
+  const PorEnviar(this.copia, {super.key, this.alCorregir});
 
   final Copia copia;
+
+  /// Con una cotización que la base no aceptó.
+  final ValueChanged<Envio>? alCorregir;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -58,7 +61,7 @@ class PorEnviar extends StatelessWidget {
         ),
         onPressed: () => showModalBottomSheet<void>(
           context: context,
-          builder: (_) => _Lista(copia),
+          builder: (_) => _Lista(copia, alCorregir),
         ),
         icon: const Icon(Icons.cloud_upload_outlined, size: 18),
         label: Semantics(
@@ -73,9 +76,10 @@ class PorEnviar extends StatelessWidget {
 }
 
 class _Lista extends StatelessWidget {
-  const _Lista(this.copia);
+  const _Lista(this.copia, this.alCorregir);
 
   final Copia copia;
+  final ValueChanged<Envio>? alCorregir;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -92,6 +96,20 @@ class _Lista extends StatelessWidget {
           for (final envio in copia.porEnviar)
             ListTile(
               contentPadding: EdgeInsets.zero,
+              trailing: switch (alCorregir) {
+                final corregir?
+                    when envio.esCotizacion && envio.error != null =>
+                  TextButton(
+                    onPressed: copia.enviando
+                        ? null
+                        : () {
+                            Navigator.pop(context);
+                            corregir(envio);
+                          },
+                    child: const Text('Corregir'),
+                  ),
+                _ => null,
+              },
               title: Text(
                 envio.esCotizacion
                     ? tituloDe(envio)

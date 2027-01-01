@@ -64,6 +64,18 @@ select is(pg_temp.en_catalogo(), 130::numeric, 'COT-9: uno nuevo sí actualiza e
 select is((select creado_en from versiones where folio_id = md5('sin cambio')::uuid), now(),
   'COT-9: con la hora adelantada, no queda en el futuro');
 
+-- El teléfono que alguien corrigió mientras tanto no regresa al anterior; uno escrito a mano sí se guarda.
+create function pg_temp.telefono() returns text language sql as
+  $$select telefono from contactos where nombre = 'X' and empresa_id = (select id from empresas where nombre = 'GRUPO DEMO')$$;
+update cambios set creado_en = now() - interval '3 days'; -- Lo de arriba ya estaba en la copia.
+update contactos set telefono = '2' where nombre = 'X';
+select pg_temp.generar('copia', 130, (select datos from tarde));
+select is(pg_temp.telefono(), '2', 'COT-9: el teléfono de la copia no pisa al corregido');
+select pg_temp.generar('a mano', 130, (select datos || '{"contacto": {"nombre": "X", "telefono": "3"}}' from tarde));
+select is(pg_temp.telefono(), '3', 'COT-2: el que escribió el vendedor sí');
+select pg_temp.generar('con señal', 130);
+select is(pg_temp.telefono(), '1', 'COT-2: con señal, como antes');
+
 -- Un envío con error se ve en Administración hasta que llega.
 select pg_temp.como('vendedor', format('select public.reportar_envio(%L, %L)', md5('falla')::uuid,
   '{"funcion": "guardar_cotizacion", "folio": null, "motivo": "Falta el teléfono", "equipo": "Android"}'));

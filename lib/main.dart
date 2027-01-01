@@ -44,7 +44,10 @@ class Principal extends StatefulWidget {
 
 class _PrincipalState extends State<Principal> {
   /// Una para todas las pantallas, mientras alguien esté dentro.
-  final _copia = Copia(usuario: quienEntro());
+  late final _copia = Copia(
+    usuario: quienEntro(),
+    cotiza: widget.permiso == 'total',
+  );
 
   final _recorrido = Recorrido();
   CatalogoAlDia? _catalogo;

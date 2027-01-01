@@ -342,6 +342,7 @@ Future<Map<String, dynamic>?> _pedirAlServidor(String? huella) => Supabase
 class Copia extends ChangeNotifier {
   Copia({
     required this.usuario,
+    this.cotiza = true,
     BaseLocal? base,
     this.pedir = _pedirAlServidor,
     this.subir = subirArchivo,
@@ -364,6 +365,9 @@ class Copia extends ChangeNotifier {
 
   /// Quien está dentro: solo se manda lo suyo, para que quede a su nombre.
   final String usuario;
+
+  /// Con acceso total. Si se le quitó, sus cotizaciones por enviar llevan precios: no se ven ni se mandan.
+  final bool cotiza;
   final BaseLocal base;
 
   /// Recibe la huella de lo que ya se tiene; regresa nulo si no ha cambiado. Con `parcial`, solo
@@ -470,7 +474,7 @@ class Copia extends ChangeNotifier {
       if (_recientes.containsKey(envio.clave)) continue; // Se acaba de encolar.
       _recientes[envio.clave] = envio;
       // Lo de otra persona no se manda, pero en este celular ya se entregó.
-      if (de == usuario) {
+      if (de == usuario && (cotiza || !envio.esCotizacion)) {
         porEnviar.add(envio);
       } else {
         deOtros++;
@@ -641,6 +645,17 @@ class Copia extends ChangeNotifier {
       debugPrint('Contar envío: $error\n$pila');
     }
     unawaited(enviar());
+  }
+
+  /// La quita de la cola para corregirla. Falso si se está enviando.
+  Future<bool> retirar(Envio envio) async {
+    if (enviando) return false;
+    porEnviar.remove(envio);
+    _recientes.remove(envio.clave);
+    notifyListeners();
+    await base.quitarEnvio(envio.clave);
+    reportar(envio, null).ignore(); // Ya no es un envío con error.
+    return true;
   }
 
   /// Manda lo que falte, en orden. Sin señal se detiene; lo que el servidor no acepta se
