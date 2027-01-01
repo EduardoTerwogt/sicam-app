@@ -21,7 +21,7 @@ jobs:
   mac:
     name: Mac
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: macos-latest
+    runs-on: macos-26-intel # Con las otras Mac, GitHub tarda en dar turno o cancela a los 15 minutos.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,6 +42,7 @@ jobs:
           flutter build macos --release --build-name="0.1.$n" --build-number="$n" --dart-define=API_URL="${API_URL:-}" --dart-define=PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-}"
           codesign --verify --deep --strict --verbose=2 build/macos/Build/Products/Release/sicam.app
       - name: Probar que la versión anterior pasa a esta
+        timeout-minutes: 15
         run: .github/scripts/probar-actualizacion.sh build/macos/Build/Products/Release/sicam.app
       - run: ditto -c -k --keepParent build/macos/Build/Products/Release/sicam.app sicam-mac.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,6 +83,7 @@ jobs:
           export SICAM_FEED=https://github.com/$GITHUB_REPOSITORY/releases/latest/download/appcast-windows.xml
           .github/scripts/instalador-windows.sh "$n"
       - name: Probar que la versión anterior pasa a esta
+        timeout-minutes: 8
         run: .github/scripts/probar-actualizacion-windows.sh build/anterior.exe build/sicam-windows.exe "$N" "$RUNNER_TEMP/clave"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

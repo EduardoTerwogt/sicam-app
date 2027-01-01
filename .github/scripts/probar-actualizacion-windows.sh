@@ -14,7 +14,8 @@ version() { ps "(Get-Item '$app').VersionInfo.ProductVersion" | tr -d '\r' | sed
 publicar() { "$firmar" appcast "$t/sicam-windows.exe" "$numero" http://localhost:8123/sicam-windows.exe /SILENT < "$1" > "$t/appcast-windows.xml"; }
 instalar_anterior() {
   ps "Stop-Process -Name sicam -Force -ErrorAction SilentlyContinue; Remove-Item HKCU:\\Software\\SICAM -Recurse -ErrorAction SilentlyContinue; exit 0"
-  ps "Start-Process -Wait '$(cygpath -w "$anterior")' '/VERYSILENT','/SUPPRESSMSGBOXES'"
+  # Sin -Wait: esperaría también a la app, que el instalador deja abierta.
+  ps "(Start-Process -PassThru '$(cygpath -w "$anterior")' '/VERYSILENT','/SUPPRESSMSGBOXES').WaitForExit()"
   [[ $(version) == 1 ]] || falla 'No se instaló la anterior'
 }
 instalar() { # Pulsa el botón del aviso; falla si no está.
