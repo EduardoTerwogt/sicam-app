@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'administracion/acceso.dart';
+import 'administracion/administracion.dart';
 import 'barra.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
@@ -44,6 +45,22 @@ final Modulo productos = (
 
 /// Solo con acceso total.
 final catalogos = [productos];
+
+final Modulo usuarios = (
+  nombre: 'Usuarios',
+  titulo: 'Administración', // En el celular trae también los envíos con error.
+  icono: Icons.group_outlined,
+  color: const Color(0xFF5B6B7A),
+  abrir: (_) => const Administracion(),
+);
+
+final Modulo enviosConError = (
+  nombre: 'Envíos con error',
+  titulo: 'Envíos con error',
+  icono: Icons.warning_amber,
+  color: rojo,
+  abrir: (_) => const Administracion(deErrores: true),
+);
 
 final List<Modulo> modulosDeEntregas = [
   for (final s in secciones)
@@ -385,6 +402,7 @@ class Menu extends StatelessWidget {
             ..._grupo(context, 'Entregas', modulosDeEntregas.take(2)),
             ..._grupo(context, 'Operación', modulosDeEntregas.skip(2)),
             ..._grupo(context, 'Catálogos', catalogos),
+            ..._grupo(context, 'Administración', [usuarios, enviosConError]),
           ],
         ),
       ),

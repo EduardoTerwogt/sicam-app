@@ -32,6 +32,7 @@ void main() {
       'cobros',
       'cambios',
       'bitacora',
+      'accesos',
     ]) {
       expect(await base.from(tabla).select(), isEmpty, reason: tabla);
     }
