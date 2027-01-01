@@ -354,56 +354,15 @@ class _RegistrarState extends State<Registrar> {
     final falta = p.falta?.toDouble();
     void marcar(bool si) =>
         _cambiar(() => si ? piezas[p.id] = falta : piezas.remove(p.id));
-    return Material(
-      color: marcado ? elegido : Colors.white,
-      textStyle: letraDeRenglon(context),
-      shape: const Border(top: BorderSide(color: linea)),
-      child: Row(
-        children: [
-          Expanded(
-            child: MergeSemantics(
-              child: InkWell(
-                onTap: () => marcar(!marcado),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(
-                    children: [
-                      Checkbox(value: marcado, onChanged: (si) => marcar(si!)),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Text(p.descripcion),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (falta != null)
-            if (marcado)
-              Piezas(
-                piezas[p.id] == 0 ? null : piezas[p.id],
-                maximo: falta,
-                enLista: true,
-                estilo: negrita.copyWith(
-                  // Es una parte: se nota sin escribirlo.
-                  color: (piezas[p.id] ?? 0) < falta ? morado : null,
-                ),
-                alCambiar: (valor) => _cambiar(() => piezas[p.id] = valor ?? 0),
-              )
-            else
-              SizedBox(
-                width: Piezas.anchoEnLista,
-                child: Text(
-                  escribirNumero(falta),
-                  textAlign: TextAlign.center,
-                  style: numeros.copyWith(color: textoSuave),
-                ),
-              ),
-        ],
-      ),
+    return ElegirPiezas(
+      p.descripcion,
+      falta: falta,
+      marcado: marcado,
+      piezas: piezas[p.id] == 0 ? null : piezas[p.id],
+      alMarcar: marcar,
+      alCambiar: (valor) => _cambiar(() => piezas[p.id] = valor ?? 0),
+      // Es una parte: se nota sin escribirlo.
+      color: (piezas[p.id] ?? 0) < (falta ?? 0) ? morado : null,
     );
   }
 

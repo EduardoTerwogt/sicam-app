@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart';
+import '../cotizador/sin_senal.dart' show olvidarCatalogo;
 import '../estilo.dart';
 import '../recientes.dart';
 
@@ -55,6 +56,9 @@ final nombreDelEquipo = switch (Platform.operatingSystem) {
   'windows' => 'Windows',
   _ => 'Linux',
 };
+
+/// Solo ahí se guarda el catálogo y se cotiza sin señal. Las pruebas lo cambian.
+bool esCelular = Platform.isAndroid || Platform.isIOS;
 
 /// La base contestó con otro permiso, o sin él: hay que revisarlo.
 final cambioElPermiso = ValueNotifier(0);
@@ -221,6 +225,7 @@ class _AccesoState extends State<Acceso> {
     // También sin nadie dentro: la sesión pudo terminar con la app cerrada.
     if (permiso == null || (_permiso != null && permiso != _permiso)) {
       olvidarRecientes();
+      olvidarCatalogo();
     }
     if (permiso != _permiso) {
       Navigator.of(context).popUntil((pantalla) => pantalla.isFirst);

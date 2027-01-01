@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart'
         Tooltip,
         ValueKey;
 import 'package:printing/printing.dart';
+import 'package:sicam/administracion/acceso.dart' show esCelular;
 import 'package:sicam/campo.dart';
 import 'package:sicam/cotizador/cotizacion.dart';
 import 'package:sicam/cotizador/guardar.dart';
@@ -67,6 +68,7 @@ void prueba(String nombre, Future<void> Function(WidgetTester) pasos) {
 /// La abre sin nadie dentro.
 Future<void> abrirApp(WidgetTester tester) async {
   sinSenal = false;
+  esCelular = false; // Solo la prueba de cotizar sin señal lo enciende.
   HttpOverrides.global = _Red();
   // Lo que dejó sin enviar o a medias una corrida que falló era para otra base, ya borrada.
   await baseLocal.customStatement('delete from envios');

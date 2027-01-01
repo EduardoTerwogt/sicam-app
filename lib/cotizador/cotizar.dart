@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../administracion/acceso.dart' show sinConexion;
 import '../barra.dart';
 import '../deshacer.dart';
+import '../entregas/copia.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../pdf.dart' show rutaFinal;
@@ -18,46 +19,22 @@ import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
 import 'folios.dart' show PantallaFolio;
+import 'generada.dart' as generada;
 import 'guardar.dart';
+import 'sin_senal.dart';
 
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
 
 /// De una empresa ya unida a otra, trae la que quedó.
 Future<Cliente> _traerCliente(String empresaId) async {
+  if (catalogoLocal?.cliente(empresaId) case final cliente?) return cliente;
   final fila = await Supabase.instance.client
       .rpc<Map<String, dynamic>>(
         'consultar_cliente',
         params: {'cual': empresaId},
       )
       .timeout(const Duration(seconds: 10));
-  final ultima = fila['ultima'] as Map?;
-  final obras = [
-    for (final Map o in fila['obras'] as List)
-      (
-        id: o['id'] as String,
-        nombre: o['nombre'] as String,
-        contactos: {...(o['contactos'] as List).cast<String>()},
-      ),
-  ];
-  final contactos = [
-    for (final Map c in fila['contactos'] as List)
-      (
-        id: c['id'] as String,
-        nombre: c['nombre'] as String,
-        correo: c['correo'] as String?,
-        telefono: c['telefono'] as String?,
-      ),
-  ];
-  return (
-    ivaUsual: fila['iva_usual'] as bool?,
-    obras: obras,
-    contactos: contactos,
-    ultimaObra: obras.where((o) => o.id == ultima?['obra']).firstOrNull?.nombre,
-    ultimoContacto: contactos
-        .where((c) => c.id == ultima?['contacto'])
-        .firstOrNull
-        ?.nombre,
-  );
+  return clienteDe(fila);
 }
 
 /// Marca la captura de un folio ya guardado.
@@ -71,7 +48,14 @@ class Cotizar extends StatefulWidget {
     required this.generar,
     this.modificar,
     this.debajo,
+    this.copia,
   });
+
+  /// Una nueva. Con [copia] y en el celular, también sin señal.
+  Cotizar.nueva(this.copia, {super.key})
+    : generar = ((cotizacion) => generada.generar(cotizacion, copia)),
+      modificar = null,
+      debajo = null;
 
   static Route<void> modificando(
     Cotizacion folio,
@@ -89,6 +73,7 @@ class Cotizar extends StatefulWidget {
 
   /// Donde está abierto el folio que se modifica: ahí se regresa.
   final Route<Object?>? debajo;
+  final Copia? copia;
 
   @override
   State<Cotizar> createState() => _CotizarState();
@@ -97,9 +82,7 @@ class Cotizar extends StatefulWidget {
 class _CotizarState extends State<Cotizar> {
   final _equipo = SharedPreferencesGotrueAsyncStorage();
 
-  /// Cada quien tiene el suyo, aunque compartan equipo.
-  final _borrador =
-      'cotizacion-${Supabase.instance.client.auth.currentUser?.id}';
+  final _borrador = claveDeBorrador();
   late final _modifica = widget.modificar != null;
   late ScaffoldMessengerState _avisos;
   late NavigatorState _navegador;
@@ -135,6 +118,8 @@ class _CotizarState extends State<Cotizar> {
   @override
   void initState() {
     super.initState();
+    if (!_modifica) capturando.value++;
+    widget.copia?.addListener(_alCambiarLaSenal);
     _abrir();
     // Lo primero que se ofrece al buscar. Si falla, se pide otra vez al buscar, y ahí se dice.
     for (final catalogo in Catalogo.values) {
@@ -151,6 +136,8 @@ class _CotizarState extends State<Cotizar> {
 
   @override
   void dispose() {
+    if (!_modifica) capturando.value--;
+    widget.copia?.removeListener(_alCambiarLaSenal);
     cambios.olvidar(this);
     _otroIntento?.cancel();
     _abierta?.removeListener(_alCambiar);
@@ -160,6 +147,18 @@ class _CotizarState extends State<Cotizar> {
       WidgetsBinding.instance.ensureVisualUpdate();
     }
     super.dispose();
+  }
+
+  String? get _bajoElTitulo =>
+      switch ([?_abierta?.folio ?? _sinFolio, if (_sinSenal) 'Sin señal']) {
+        [] => null,
+        final partes => partes.join(' · '),
+      };
+
+  late bool _sinSenal = widget.copia?.sinSenal ?? false;
+  void _alCambiarLaSenal() {
+    final ahora = widget.copia!.sinSenal;
+    if (ahora != _sinSenal) setState(() => _sinSenal = ahora);
   }
 
   bool get _hayCambios =>
@@ -204,6 +203,11 @@ class _CotizarState extends State<Cotizar> {
         cotizacion = Cotizacion.deBorrador(
           jsonDecode(texto) as Map<String, dynamic>,
         );
+        // Ya está por enviarse: la app se cerró antes de quitarla de aquí.
+        if (widget.copia?.porEnviar.any((e) => e.clave == cotizacion.clave) ??
+            false) {
+          cotizacion = Cotizacion();
+        }
       }
     } catch (error, pila) {
       debugPrint('Borrador: $error\n$pila');
@@ -338,6 +342,7 @@ class _CotizarState extends State<Cotizar> {
   // Lo que se elige ----------------------------------------------------------
 
   void _elegirEmpresa(Elegido elegido) {
+    _cotizacion.preciosAl ??= catalogoLocal?.hasta;
     _cotizacion.elegirEmpresa(elegido.id, elegido.nombre);
     _pedirCliente();
   }
@@ -385,6 +390,7 @@ class _CotizarState extends State<Cotizar> {
     final faltaba = _cotizacion.faltaProductos != null;
     final nuevo = _renglonDe(elegido);
     _tocado = nuevo; // Sigue su cantidad.
+    _cotizacion.preciosAl ??= catalogoLocal?.hasta;
     _cotizacion.agregar(nuevo);
     // Ese aviso ya no aplica, y con el teclado abierto taparía "Agregar producto".
     if (faltaba && _cotizacion.faltaProductos == null && !_sePuedeDeshacer) {
@@ -535,7 +541,7 @@ class _CotizarState extends State<Cotizar> {
             _modifica
                 ? 'Modificar ${widget.modificar!.folio}'
                 : 'Nueva cotización',
-            detalle: _modifica ? null : _abierta?.folio ?? _sinFolio,
+            detalle: _modifica ? null : _bajoElTitulo,
             ocupada: _generando,
             acciones: [
               if (!_modifica && _abierta?.vacia == false)
@@ -726,7 +732,15 @@ class _CotizarState extends State<Cotizar> {
         // De lo que falta confirmar solo se ve lo que se está por agregar.
         if (donde == '/local' && clave != 'por_agregar') continue;
         // Ni el envío: su clave y su folio apartado.
-        if (const {'clave', 'id', 'folio', 'enviada'}.contains(clave)) continue;
+        if (const {
+          'clave',
+          'id',
+          'folio',
+          'enviada',
+          'precios_al',
+        }.contains(clave)) {
+          continue;
+        }
         comparar('$donde/$clave', a[clave], b[clave]);
       }
     } else if (a is List && b is List) {
@@ -1347,6 +1361,80 @@ class Piezas extends StatelessWidget {
           )
         : boton;
   }
+}
+
+/// Un producto que se marca y, si se pidió con cantidad, cuántas piezas de las que faltan.
+class ElegirPiezas extends StatelessWidget {
+  const ElegirPiezas(
+    this.nombre, {
+    super.key,
+    required this.falta,
+    required this.marcado,
+    required this.piezas,
+    required this.alMarcar,
+    required this.alCambiar,
+    this.color,
+  });
+
+  final String nombre;
+  final double? falta;
+  final bool marcado;
+  final double? piezas;
+  final ValueChanged<bool> alMarcar;
+  final ValueChanged<double?> alCambiar;
+
+  /// El de la cantidad.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: marcado ? elegido : Colors.white,
+    textStyle: letraDeRenglon(context),
+    shape: const Border(top: BorderSide(color: linea)),
+    child: Row(
+      children: [
+        Expanded(
+          child: MergeSemantics(
+            child: InkWell(
+              onTap: () => alMarcar(!marcado),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Checkbox(value: marcado, onChanged: (si) => alMarcar(si!)),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(nombre),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (falta case final falta?)
+          if (marcado)
+            Piezas(
+              piezas,
+              maximo: falta,
+              enLista: true,
+              estilo: negrita.copyWith(color: color),
+              alCambiar: alCambiar,
+            )
+          else
+            SizedBox(
+              width: Piezas.anchoEnLista,
+              child: Text(
+                escribirNumero(falta),
+                textAlign: TextAlign.center,
+                style: numeros.copyWith(color: textoSuave),
+              ),
+            ),
+      ],
+    ),
+  );
 }
 
 InputDecoration _sinBorde() => const InputDecoration(

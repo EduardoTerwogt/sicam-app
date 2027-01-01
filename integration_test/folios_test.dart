@@ -36,7 +36,7 @@ void main() {
     await esperar(tester, folio);
     await tocar(tester, folio);
 
-    await esperar(tester, find.text(r'$5,637.60'));
+    await esperar(tester, find.text(r'$4,384.80'));
     expect(find.text('Parcial'), findsOneWidget);
     // Quién recibió, y los productos al abrirlos.
     expect(find.text('SR. RECIBE'), findsOneWidget);
@@ -126,7 +126,7 @@ void main() {
         // En la lista y en el detalle, sin tener que subir.
         expect(find.text(folio).hitTestable(), findsNWidgets(2));
         await tocar(tester, productos);
-        await bajarA(tester, find.text(producto));
+        await bajarA(tester, find.text(producto).first);
       }
 
       await tester.tap(find.byType(TextField));
@@ -143,7 +143,7 @@ void main() {
     final folio = await folioNuevo(precioDePala: null);
     await filaDe(tester, folio);
     await tocarFila(tester, folio);
-    await esperar(tester, find.text('Cancelar folio'));
+    await esperar(tester, find.text('Cancelar'));
     await esperarQueSeVaya(tester, find.textContaining('Actualizando'));
 
     // Directo en la base: esta app no sabe que pasó.

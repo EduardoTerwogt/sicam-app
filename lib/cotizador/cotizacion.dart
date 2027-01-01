@@ -92,6 +92,9 @@ class Renglon {
   /// No falta entregar nada, o se quitó lo que faltaba.
   bool soloEntregado;
 
+  /// Piezas canceladas de un folio ya guardado: no se cobran.
+  double cancelado = 0;
+
   double? get total => !conEntrega
       ? cantidad
       : entregado == null
@@ -103,8 +106,12 @@ class Renglon {
   final double? costo;
 
   bool get faltaPrecio => !esNota && precio == null;
-  Partida get partida =>
-      Partida(cantidad: total, precio: precio, costoSinIva: costo);
+  Partida get partida => Partida(
+    cantidad: total,
+    cancelado: cancelado,
+    precio: precio,
+    costoSinIva: costo,
+  );
 
   double? get importePorEntregar =>
       Partida(cantidad: cantidad, precio: precio).importe;
@@ -152,28 +159,38 @@ class Cotizacion extends ChangeNotifier {
   Cotizacion.deBorrador(Map<String, dynamic> json) {
     clave = json['clave'] as String;
     folio = json['folio'] as String?;
+    preciosAl = json['precios_al'] as String?;
     enviada =
         json['enviada'] as bool? ??
         true; // Los borradores de antes no lo dicen.
     _leer(json);
   }
 
+  /// Una por enviar que la base no aceptó, para corregirla.
+  factory Cotizacion.porCorregir(String clave, Map<String, dynamic> datos) =>
+      Cotizacion.deBorrador({
+        ...datos,
+        'clave': clave,
+        'enviada': false, // Si ya tiene folio, al abrirla toma otra clave.
+        'local': _yaConfirmado(datos),
+      });
+
+  /// Lo de un cliente que ya no falta confirmar.
+  static Map<String, dynamic> _yaConfirmado(Map<String, dynamic> json) => {
+    'elegida': json['empresa'],
+    'confirmado': (json['contacto'] as Map)['nombre'],
+    'conocido': true,
+    'por_proponer': false,
+    'iva_a_mano': true,
+    'por_agregar': '',
+  };
+
   /// Un folio para guardarlo como otra versión, de folio_por_modificar.
   Cotizacion.porModificar(Map<String, dynamic> json) {
     folio = json['folio'] as String;
     marca = json['marca'] as String;
     version = json['version'] as int;
-    _leer({
-      ...json,
-      'local': {
-        'elegida': json['empresa'],
-        'confirmado': (json['contacto'] as Map)['nombre'],
-        'conocido': true,
-        'por_proponer': false,
-        'iva_a_mano': true,
-        'por_agregar': '',
-      },
-    });
+    _leer({...json, 'local': _yaConfirmado(json)});
     alAbrir = borrador();
   }
 
@@ -278,6 +295,10 @@ class Cotizacion extends ChangeNotifier {
 
   /// El apartado para esta [clave]. Vacío mientras llega.
   String? folio;
+
+  /// Hasta cuándo conocía precios y clientes la copia del celular al elegir el primero. Así, lo
+  /// tomado de ahí no reemplaza en el catálogo lo que ya cambió.
+  String? preciosAl;
 
   /// Ya se intentó generar: si la base dice que la [clave] tiene folio, es el de esta.
   bool enviada = false;
@@ -467,11 +488,19 @@ class Cotizacion extends ChangeNotifier {
 
   int get sinPrecio => renglones.where((r) => r.faltaPrecio).length;
 
-  Totales get totales => calcularTotales(
-    renglones.map((r) => r.partida),
-    conIva: conIva,
-    descuento: _descuento,
-  );
+  Totales get totales => totalesSin(const []);
+
+  /// Cómo quedarían al cancelar además esas piezas.
+  Totales totalesSin(Iterable<({double cantidad, double precio})> piezas) =>
+      calcularTotales(
+        [
+          for (final r in renglones) r.partida,
+          for (final p in piezas)
+            Partida(cantidad: p.cantidad, precio: -p.precio),
+        ],
+        conIva: conIva,
+        descuento: _descuento,
+      );
 
   /// Vacía si falta algún costo.
   double? get utilidad =>
@@ -506,6 +535,7 @@ class Cotizacion extends ChangeNotifier {
     'clave': clave,
     'folio': folio,
     'enviada': enviada,
+    'precios_al': preciosAl,
     ...aJson(),
     'partidas': [for (final r in renglones) r.borrador()],
     'local': {

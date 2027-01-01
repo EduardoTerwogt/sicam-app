@@ -19,7 +19,7 @@ class Envio {
   /// La función de la base que lo recibe, con `clave` y `datos`.
   final String funcion;
 
-  /// Siempre con `folio` y `fecha`, la hora en que se hizo.
+  /// Siempre con `folio`, nulo si la cotización aún no tiene, y `fecha`, la hora en que se hizo.
   final Map<String, dynamic> datos;
 
   /// Por su ruta en el servidor. Llegan antes que los datos. Solo vienen al encolar.
@@ -27,6 +27,8 @@ class Envio {
 
   /// Por qué no lo aceptó el servidor. Nulo si solo falta señal.
   String? error;
+
+  bool get esCotizacion => funcion == 'guardar_cotizacion';
 
   /// Como lo ve la persona en "Por enviar".
   String get nombre => nombreDeEnvio(funcion);
@@ -36,6 +38,7 @@ String nombreDeEnvio(String funcion) => switch (funcion) {
   'guardar_entrega' => 'Entrega',
   'guardar_costo' => 'Costo',
   'guardar_estatus' => 'Estatus de maquinaria',
+  'guardar_cotizacion' => 'Cotización',
   _ => funcion,
 };
 
@@ -47,8 +50,8 @@ bool esComprobante(String ruta) =>
 String rutaDeArchivo(String folio, String clave, String nombre) =>
     '$folio/entrega-$clave/$nombre';
 
-Future<void> registrarEnvio(Envio envio) => Supabase.instance.client
-    .rpc<void>(
+Future<Object?> registrarEnvio(Envio envio) => Supabase.instance.client
+    .rpc<Object?>(
       envio.funcion,
       params: {'clave': envio.clave, 'datos': envio.datos},
     )

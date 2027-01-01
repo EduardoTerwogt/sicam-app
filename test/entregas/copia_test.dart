@@ -517,6 +517,7 @@ void main() {
           red();
           await alRegistrar?.call(envio);
           llegaron.add(envio.clave);
+          return null;
         },
         reportar: (envio, motivo) async {
           red();
@@ -716,7 +717,7 @@ void main() {
           return servidor();
         },
         subir: (_, _) async {},
-        registrar: (_) async {},
+        registrar: (_) async => null,
       );
       addTearDown(copia.dispose);
       await pumpEventQueue();

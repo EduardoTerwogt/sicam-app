@@ -131,10 +131,10 @@ select is((select jsonb_array_length(jsonb_path_query_array(consultar_folio('SIC
 
 -- Lo cancelado en otra versión ya no regresa nada: lo dice.
 select pg_temp.entrar('vendedor');
-select cancelar('SIC802', array[md5('SIC802pala')::uuid], md5('antes')::uuid);
-select reactivar('SIC802', md5('antes')::uuid);
+select cancelar('SIC802', jsonb_build_array(jsonb_build_object('partida', md5('SIC802pala')::uuid, 'cantidad', 4)), md5('antes')::uuid);
+select reactivar('SIC802', array[md5('antes')::uuid]);
 select pg_temp.guardar('SIC802', 'v2-802', pg_temp.datos('SIC802', 'SIC802pala', '{"cantidad": 1}'));
-select throws_like($$select reactivar('SIC802', md5('antes')::uuid)$$, 'Se canceló en otra versión%',
+select throws_like($$select reactivar('SIC802', array[md5('antes')::uuid])$$, 'Se canceló en otra versión%',
   'VEN-2: no dice que reactivó lo de otra versión');
 -- El PDF que se pide es el de su versión, aunque ya no esté en uso.
 select is(datos_cotizacion('SIC802', 1) ->> 'ruta', ruta_cotizacion('SIC802', 1), 'COT-6: el PDF es el de la versión que se pide');
