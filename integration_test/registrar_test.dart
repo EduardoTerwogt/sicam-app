@@ -70,12 +70,19 @@ void main() {
       await tocar(tester, find.text('Siguiente'));
       await tester.tap(find.textContaining('Foto 1'));
       await esperar(tester, fotoTomada(1));
+      await tester.tap(find.textContaining('Foto 2'));
+      await esperar(tester, fotoTomada(2));
+      await tocar(tester, find.byTooltip('Quitar Foto 2'));
       await reabrirApp(tester);
       await irA(tester, 'Entregas pendientes');
       await esperar(tester, find.textContaining(folio));
       await tocar(tester, find.textContaining(folio));
       await esperar(tester, fotoTomada(1));
-      await tester.tap(find.textContaining('Foto 2'));
+      // La que se quitó no vuelve, y sin ella no se avanza.
+      expect(fotoTomada(2), findsNothing);
+      await tocar(tester, find.text('Siguiente'));
+      expect(find.text('Las fotos 1 y 2 son obligatorias'), findsOneWidget);
+      await tester.tap(find.textContaining('Foto 2 '));
       await esperar(tester, fotoTomada(2));
       await tocar(tester, find.text('Siguiente'));
       expect(find.text('SR. ALMACÉN'), findsOneWidget);

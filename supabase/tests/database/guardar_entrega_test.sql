@@ -79,7 +79,8 @@ select results_eq($$select tipo, ruta like '%/comprobante-' || md5('c') || '.pdf
 -- ENT-3: de dos a cinco fotos.
 create function pg_temp.con_fotos(fotos text[]) returns jsonb language sql as $$
   select jsonb_set(pg_temp.datos(1), '{archivos}', jsonb_build_array('firma-' || md5('f') || '.png')
-    || (select jsonb_agg('foto' || f || '-' || md5(n::text) || '.jpg') from unnest(fotos) with ordinality x (f, n)))
+    || (select jsonb_agg('foto' || f || '-' || md5(f || repetida) || '.jpg')
+      from (select f, row_number() over (partition by f) repetida from unnest(fotos) f) x))
 $$;
 select throws_ok($$select pg_temp.subir('cinco', 'foto6-' || md5('6') || '.jpg')$$, '42501', null,
   'ENT-3: no hay lugar para una sexta foto');
