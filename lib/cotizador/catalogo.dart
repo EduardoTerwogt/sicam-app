@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../barra.dart';
 import '../campo.dart';
+import '../deshacer.dart';
 import '../entregas/lista.dart' show margenDeBusqueda, sinResultados;
 import '../estilo.dart';
 import '../tabla.dart';
+import '../teclado.dart';
 import 'folios.dart' show Fila, Traer;
 import 'guardar.dart';
 
@@ -53,6 +55,17 @@ class _CatalogoState extends State<Catalogo> {
   GlobalKey _lista = GlobalKey();
   String? _elegido;
 
+  /// El abierto junto al detalle de escritorio. Si llegan datos nuevos, lo escrito sigue ahí.
+  Formulario? _formulario;
+
+  void _elegir(String? id) => setState(() {
+    _elegido = id;
+    _formulario = null;
+  });
+
+  void _corregir(Formulario? formulario) =>
+      setState(() => _formulario = formulario);
+
   @override
   void dispose() {
     _pausa?.cancel();
@@ -67,7 +80,7 @@ class _CatalogoState extends State<Catalogo> {
       if (texto == _texto) return;
       setState(() {
         _texto = texto;
-        _elegido = null;
+        _elegido = _formulario = null;
         _lista = GlobalKey();
       });
     });
@@ -97,7 +110,8 @@ class _CatalogoState extends State<Catalogo> {
         final id? => KeyedSubtree(key: ValueKey(id), child: widget.detalle(id)),
         null => null,
       },
-      alCerrar: () => setState(() => _elegido = null),
+      // Primero, lo que se corrige.
+      alCerrar: () => _formulario == null ? _elegir(null) : _corregir(null),
     ),
   );
 
@@ -110,8 +124,7 @@ class _CatalogoState extends State<Catalogo> {
           columnas: widget.columnas,
           vacio: sinResultados,
           elegida: _elegido,
-          alTocar: (id) =>
-              setState(() => _elegido = id == _elegido ? null : id),
+          alTocar: (id) => _elegir(id == _elegido ? null : id),
           pie: filas.length == _tope ? _soloCien : null,
           filas: [for (final fila in filas) widget.enTabla(fila)],
         ),
@@ -157,8 +170,8 @@ class _CatalogoState extends State<Catalogo> {
   void _abrir(String id) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) => Scaffold(
-        appBar: AppBar(title: Text(widget.deUno)),
+      builder: (context) => Scaffold(
+        appBar: barra(context, widget.deUno),
         body: widget.detalle(id),
       ),
     ),
@@ -209,7 +222,7 @@ typedef TablaDeCatalogo = ({
 
 /// Los datos de un registro, su historial y, al corregirlo, el formulario: en escritorio, a la
 /// derecha; en el celular, en otra pantalla.
-class DetalleDeCatalogo extends StatefulWidget {
+class DetalleDeCatalogo extends StatelessWidget {
   const DetalleDeCatalogo({
     super.key,
     required this.titulo,
@@ -223,23 +236,19 @@ class DetalleDeCatalogo extends StatefulWidget {
   final List<TablaDeCatalogo> tablas;
   final Formulario editar;
 
-  @override
-  State<DetalleDeCatalogo> createState() => _DetalleDeCatalogoState();
-}
-
-class _DetalleDeCatalogoState extends State<DetalleDeCatalogo> {
-  /// El abierto en escritorio. Si llegan datos nuevos, lo escrito sigue ahí.
-  Formulario? _abierto;
-
-  void _abrir(Formulario formulario) {
+  void _abrir(BuildContext context, Formulario formulario) {
     // El aviso de lo anterior taparía "Guardar".
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
-    if (enEscritorio(context)) return setState(() => _abierto = formulario);
+    if (enEscritorio(context)) {
+      return context.findAncestorStateOfType<_CatalogoState>()!._corregir(
+        formulario,
+      );
+    }
     Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(formulario.titulo)),
+          appBar: barra(context, formulario.titulo),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -258,14 +267,14 @@ class _DetalleDeCatalogoState extends State<DetalleDeCatalogo> {
 
   @override
   Widget build(BuildContext context) {
-    final editar = TextButton(
-      onPressed: () => _abrir(widget.editar),
+    final boton = TextButton(
+      onPressed: () => _abrir(context, editar),
       child: const Text('Editar'),
     );
     if (!enEscritorio(context)) {
       return ListaDeDetalle([
-        FichaCompacta(titulo: widget.titulo, datos: widget.datos),
-        for (final tabla in widget.tablas)
+        FichaCompacta(titulo: titulo, datos: datos),
+        for (final tabla in tablas)
           if (tabla.renglones.isNotEmpty)
             SeccionDeDetalle(tabla.nombre, [
               for (final r in tabla.renglones)
@@ -275,29 +284,53 @@ class _DetalleDeCatalogoState extends State<DetalleDeCatalogo> {
                   trailing: r.corregir == null
                       ? null
                       : const Icon(Icons.chevron_right, color: acento),
-                  onTap: r.corregir == null ? null : () => _abrir(r.corregir!),
+                  onTap: r.corregir == null
+                      ? null
+                      : () => _abrir(context, r.corregir!),
                 ),
             ]),
-        editar,
+        boton,
       ]);
     }
-    final abierto = _abierto;
+    final catalogo = context.findAncestorStateOfType<_CatalogoState>();
+    final abierto = catalogo?._formulario;
+    final corregibles = [
+      for (final tabla in tablas)
+        for (final r in tabla.renglones) ?r.corregir,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        CabezaDeDetalle(widget.titulo, acciones: [editar]),
-        FranjaDeDatos([widget.datos]),
+        CabezaDeDetalle(titulo, acciones: [boton]),
+        FranjaDeDatos([datos]),
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,
             children: [
               Expanded(
-                child: ListaDeDetalle([
-                  for (final tabla in widget.tablas)
-                    _Historial(tabla, abierto: abierto?.de, alTocar: _abrir),
-                ]),
+                child: ConFlechas(
+                  enDetalle: true,
+                  mover: (pasos) {
+                    if (corregibles.isEmpty) return;
+                    final i = corregibles.indexWhere(
+                      (f) => f.de == abierto?.de,
+                    );
+                    final otro = i < 0
+                        ? 0
+                        : (i + pasos).clamp(0, corregibles.length - 1);
+                    if (otro != i) _abrir(context, corregibles[otro]);
+                  },
+                  child: ListaDeDetalle([
+                    for (final tabla in tablas)
+                      _Historial(
+                        tabla,
+                        abierto: abierto?.de,
+                        alTocar: (formulario) => _abrir(context, formulario),
+                      ),
+                  ]),
+                ),
               ),
               if (abierto != null)
                 SizedBox(
@@ -306,7 +339,11 @@ class _DetalleDeCatalogoState extends State<DetalleDeCatalogo> {
                     child: KeyedSubtree(
                       key: ValueKey(abierto.de),
                       child: abierto.campos(() {
-                        if (mounted) setState(() => _abierto = null);
+                        // Si ya se abrió otro, no lo cierra.
+                        if (catalogo!.mounted &&
+                            catalogo._formulario?.de == abierto.de) {
+                          catalogo._corregir(null);
+                        }
                       }),
                     ),
                   ),
@@ -424,7 +461,43 @@ class _Historial extends StatelessWidget {
 }
 
 /// Lo que se guardó y cómo regresarlo.
-typedef Guardado = ({String aviso, Future<void> Function() deshacer});
+typedef Guardado = ({String aviso, Paso paso});
+
+/// Regresa de [ahora] a [antes], ya guardado. [guardar] recibe lo que hay y lo que debe quedar.
+Paso pasoDeCambio<T>(
+  String nombre,
+  T antes,
+  T ahora,
+  Future<void> Function(T, T) guardar,
+) => Paso(nombre: nombre, () async {
+  await guardar(ahora, antes);
+  return pasoDeCambio(nombre, ahora, antes, guardar);
+});
+
+/// Lo que se escribe en un formulario, que se puede deshacer hasta que se cierra.
+mixin Escrito<T, W extends StatefulWidget> on State<W> {
+  /// Lo que se veía al abrir, aunque después llegue otra cosa.
+  T get inicial;
+  late final T antes = inicial;
+  late T ahora = antes;
+
+  void escribir(T nuevo, String campo) {
+    cambios.anotarValor(
+      this,
+      ahora,
+      leer: () => ahora,
+      poner: (valor) => setState(() => ahora = valor),
+      campo: campo,
+    );
+    setState(() => ahora = nuevo);
+  }
+
+  @override
+  void dispose() {
+    cambios.olvidar(this);
+    super.dispose();
+  }
+}
 
 /// Los campos de un [Formulario] y su botón.
 class CamposDeCatalogo extends StatefulWidget {
@@ -467,7 +540,9 @@ class _CamposDeCatalogoState extends State<CamposDeCatalogo> {
     try {
       final guardado = await widget.guardar();
       widget.alGuardar();
-      if (guardado != null) _avisar(avisos, guardado);
+      if (guardado == null) return;
+      cambios.anotar(guardado.paso);
+      _avisar(avisos, guardado);
     } on NoGuardado catch (error) {
       if (!mounted) {
         avisos.showSnackBar(SnackBar(content: Text(error.mensaje)));
@@ -489,20 +564,16 @@ class _CamposDeCatalogoState extends State<CamposDeCatalogo> {
             action: SnackBarAction(
               label: 'Deshacer',
               onPressed: () async {
-                try {
-                  await guardado.deshacer();
-                } on NoGuardado catch (error) {
-                  avisos.showSnackBar(SnackBar(content: Text(error.mensaje)));
-                }
+                final aviso = await cambios.deshacer(solo: guardado.paso);
+                avisos.showSnackBar(SnackBar(content: Text(aviso!)));
               },
             ),
           ),
         );
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    // Al guardar no se puede salir: hay que saber si quedó.
-    canPop: !_guardando,
+  Widget build(BuildContext context) => NoSalir(
+    mientras: _guardando,
     child: AbsorbPointer(
       absorbing: _guardando,
       child: Tarjeta([

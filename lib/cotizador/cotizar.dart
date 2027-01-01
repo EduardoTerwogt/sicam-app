@@ -7,9 +7,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../administracion/acceso.dart' show sinConexion;
 import '../barra.dart';
+import '../deshacer.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
 import '../tabla.dart';
+import '../teclado.dart';
 import 'buscador.dart';
 import 'calculos.dart';
 import 'campos.dart';
@@ -130,6 +132,7 @@ class _CotizarState extends State<Cotizar> {
 
   @override
   void dispose() {
+    cambios.olvidar(this);
     _otroIntento?.cancel();
     _abierta?.removeListener(_alCambiar);
     super.dispose();
@@ -189,6 +192,7 @@ class _CotizarState extends State<Cotizar> {
   void _usar(Cotizacion cotizacion) {
     _abierta?.removeListener(_alCambiar);
     cotizacion.addListener(_alCambiar);
+    _foto = cotizacion.borrador();
     setState(() {
       _abierta = cotizacion;
       _paso = 0;
@@ -200,6 +204,30 @@ class _CotizarState extends State<Cotizar> {
   void _alCambiar() {
     setState(() {});
     _guardarBorrador();
+    final antes = _foto;
+    _foto = _cotizacion.borrador();
+    if (_cotizacion.completando) return;
+    final (:hay, :campo) = queCambio(antes, _foto);
+    if (hay) _anotar(antes, campo);
+  }
+
+  /// Cómo está lo capturado, para poder regresar.
+  Map<String, dynamic> _foto = const {};
+
+  void _anotar(Map<String, dynamic> antes, [String? campo]) =>
+      cambios.anotarValor(
+        this,
+        antes,
+        leer: () => _foto,
+        poner: _volverA,
+        campo: campo,
+      );
+
+  void _volverA(Map<String, dynamic> foto) {
+    _cotizacion.volverA(foto);
+    if (_cotizacion.faltaCliente || _cotizacion.idElegida == null) {
+      _pedirCliente();
+    }
   }
 
   /// Una escritura a la vez: lo que cambie mientras tanto se guarda junto, al final.
@@ -320,20 +348,33 @@ class _CotizarState extends State<Cotizar> {
 
   void _empezarDeNuevo() {
     final anterior = _cotizacion;
-    _usar(
+    _cambiarPor(
       Cotizacion()
         ..clave = anterior.clave
         ..folio = anterior.folio,
     );
-    _apartar();
     _avisar(
       'Cotización vacía',
       deshacer: () {
-        if (!mounted) return;
-        _usar(anterior);
-        _apartar();
+        if (mounted) _cambiarPor(anterior);
       },
     );
+  }
+
+  /// Regresar usa la misma, con su clave: si ya se había enviado, no crea otro folio.
+  void _cambiarPor(Cotizacion otra) {
+    void poner(Cotizacion una) {
+      _usar(una);
+      _apartar();
+    }
+
+    cambios.anotarValor(
+      this,
+      _cotizacion,
+      leer: () => _cotizacion,
+      poner: poner,
+    );
+    poner(otra);
   }
 
   // Avanzar ------------------------------------------------------------------
@@ -410,41 +451,44 @@ class _CotizarState extends State<Cotizar> {
   Widget _pantalla() {
     final enTabla = _enTabla;
     return PopScope(
-      canPop: !_generando && (enTabla || _paso == 0),
+      canPop: enTabla || _paso == 0,
       onPopInvokedWithResult: (salio, _) {
         // Al salir, "Deshacer" ya no tendría dónde.
         if (salio) return ScaffoldMessenger.of(context).clearSnackBars();
         if (!_generando) setState(() => _paso--);
       },
-      child: Scaffold(
-        appBar: barra(
-          context,
-          'Nueva cotización',
-          detalle: _abierta?.folio ?? _sinFolio,
-          ocupada: _generando,
-          acciones: [
-            if (_abierta?.vacia == false)
-              if (enTabla)
-                TextButton(
-                  style: botonSinFondo,
-                  onPressed: _generando ? null : _empezarDeNuevo,
-                  child: const Text('Empezar de nuevo'),
-                )
-              else
-                IconButton(
-                  tooltip: 'Empezar de nuevo',
-                  icon: const Icon(Icons.restart_alt, color: textoSuave),
-                  onPressed: _generando ? null : _empezarDeNuevo,
+      child: NoSalir(
+        mientras: _generando,
+        child: Scaffold(
+          appBar: barra(
+            context,
+            'Nueva cotización',
+            detalle: _abierta?.folio ?? _sinFolio,
+            ocupada: _generando,
+            acciones: [
+              if (_abierta?.vacia == false)
+                if (enTabla)
+                  TextButton(
+                    style: botonSinFondo,
+                    onPressed: _generando ? null : _empezarDeNuevo,
+                    child: const Text('Empezar de nuevo'),
+                  )
+                else
+                  IconButton(
+                    tooltip: 'Empezar de nuevo',
+                    icon: const Icon(Icons.restart_alt, color: textoSuave),
+                    onPressed: _generando ? null : _empezarDeNuevo,
+                  ),
+              if (enTabla) _botonGenerar(),
+            ],
+          ),
+          body: _abierta == null
+              ? const Center(child: CircularProgressIndicator())
+              : AbsorbPointer(
+                  absorbing: _generando,
+                  child: enTabla ? _tabla() : _enPasos(),
                 ),
-            if (enTabla) _botonGenerar(),
-          ],
         ),
-        body: _abierta == null
-            ? const Center(child: CircularProgressIndicator())
-            : AbsorbPointer(
-                absorbing: _generando,
-                child: enTabla ? _tabla() : _enPasos(),
-              ),
       ),
     );
   }
@@ -509,14 +553,6 @@ class _CotizarState extends State<Cotizar> {
           ),
         ],
       ),
-      3 => TextButton(
-        style: botonDeCancelar,
-        onPressed: _generando ? null : () => _irA(2),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Text('Atrás'),
-        ),
-      ),
       _ => null,
     },
     ultimoBoton: _botonGenerar(),
@@ -571,6 +607,41 @@ class _CotizarState extends State<Cotizar> {
       label: const Text('Agregar producto o nota'),
     ),
   ];
+}
+
+/// Si lo que se ve cambió entre dos borradores. [campo] dice cuál dato, para juntar lo que se escribe
+/// seguido; nulo si se agregó o se quitó un renglón.
+@visibleForTesting
+({bool hay, String? campo}) queCambio(
+  Map<String, dynamic> antes,
+  Map<String, dynamic> ahora,
+) {
+  final campos = <String>[];
+  var renglones = false;
+  void comparar(String donde, Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      for (final clave in {...a.keys, ...b.keys}) {
+        // De lo que falta confirmar solo se ve lo que se está por agregar.
+        if (donde == '/local' && clave != 'por_agregar') continue;
+        // Ni el envío: su clave y su folio apartado.
+        if (const {'clave', 'id', 'folio', 'enviada'}.contains(clave)) continue;
+        comparar('$donde/$clave', a[clave], b[clave]);
+      }
+    } else if (a is List && b is List) {
+      if (a.length != b.length) renglones = true;
+      for (var i = 0; i < a.length && i < b.length; i++) {
+        comparar('$donde/$i', a[i], b[i]);
+      }
+    } else if (a != b) {
+      campos.add(donde);
+    }
+  }
+
+  comparar('', antes, ahora);
+  return (
+    hay: renglones || campos.isNotEmpty,
+    campo: renglones ? null : campos.join(' '),
+  );
 }
 
 Renglon _renglonDe(Elegido elegido) => Renglon(
@@ -1245,23 +1316,25 @@ class _TablaState extends State<_Tabla> {
           const Divider(),
           FilaDeHoja.encabezado(_columnas, const Text('Producto')),
           Expanded(
-            child: CamposBajos(
-              enHoja: true,
-              child: SingleChildScrollView(
-                controller: _lista,
-                child: Column(
-                  children: [
-                    for (final (i, renglon) in c.renglones.indexed)
-                      _RenglonDeTabla(
-                        c,
-                        renglon,
-                        key: ObjectKey(renglon),
-                        numero: i + 1,
-                        enfocar: renglon == _reciente,
-                        alTerminar: _nuevo.requestFocus,
-                        alQuitar: () => widget.alQuitar(renglon),
-                      ),
-                  ],
+            child: ConColumnas(
+              child: CamposBajos(
+                enHoja: true,
+                child: SingleChildScrollView(
+                  controller: _lista,
+                  child: Column(
+                    children: [
+                      for (final (i, renglon) in c.renglones.indexed)
+                        _RenglonDeTabla(
+                          c,
+                          renglon,
+                          key: ObjectKey(renglon),
+                          numero: i + 1,
+                          enfocar: renglon == _reciente,
+                          alTerminar: _nuevo.requestFocus,
+                          alQuitar: () => widget.alQuitar(renglon),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

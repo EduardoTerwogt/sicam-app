@@ -2,11 +2,14 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../barra.dart';
 import '../cotizador/calculos.dart' show pesos, tasaIva;
 import '../cotizador/campos.dart';
 import '../cotizador/cotizacion.dart' show nuevaClave;
+import '../deshacer.dart';
 import '../estilo.dart';
 import '../tabla.dart';
+import '../teclado.dart';
 import 'copia.dart';
 import 'envio.dart';
 import 'lista.dart';
@@ -80,22 +83,63 @@ class _Detalle extends StatefulWidget {
 class _DetalleState extends State<_Detalle> {
   String? _elegido;
 
+  /// Cada vez que se deshace algo, la captura lee otra vez lo que se tenía escrito.
+  int _veces = 0;
+  final _costo = FocusNode();
+
+  @override
+  void dispose() {
+    cambios.olvidar(this);
+    _costo.dispose();
+    super.dispose();
+  }
+
+  /// Nulo para ir al primero.
+  void _volverA(String? producto) {
+    if (!mounted) return;
+    setState(() {
+      _elegido = producto;
+      _veces++;
+    });
+  }
+
+  /// Lo escrito en cada producto se conserva. Si se estaba escribiendo el costo, sigue el del otro.
+  void _mover(int pasos) {
+    final sinCosto = widget.folio.sinCosto;
+    final i = sinCosto.indexWhere((p) => p.id == _elegido);
+    final otro =
+        sinCosto[i < 0 ? 0 : (i + pasos).clamp(0, sinCosto.length - 1)];
+    if (otro.id == _elegido) return;
+    final escribia = _costo.hasFocus;
+    setState(() => _elegido = otro.id);
+    if (!escribia) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _costo.requestFocus();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final Folio(:sinCosto, :empresa, :obra, :folio) = widget.folio;
     // El primero se queda elegido: si llega otro, no cambia lo que se está capturando.
     _elegido ??= sinCosto.first.id;
-    final elegido = sinCosto.where((p) => p.id == _elegido).firstOrNull;
+    final lugar = sinCosto.indexWhere((p) => p.id == _elegido);
+    final elegido = lugar < 0 ? null : sinCosto[lugar];
+    final siguiente =
+        sinCosto.elementAtOrNull(lugar + 1) ??
+        (lugar > 0 ? sinCosto[lugar - 1] : null);
     final captura = elegido == null
         ? const Text('Ese costo ya se registró. Elige otro producto.')
         : _Captura(
-            key: ValueKey(elegido.id),
+            key: ValueKey((elegido.id, _veces)),
             widget.copia,
             widget.folio,
             elegido,
-            // Sigue el próximo.
+            foco: _costo,
+            dueno: this,
+            alDeshacer: _volverA,
             alGuardar: () {
-              if (mounted) setState(() => _elegido = null);
+              if (mounted) setState(() => _elegido = siguiente?.id);
             },
           );
     if (!enEscritorio(context)) {
@@ -112,36 +156,40 @@ class _DetalleState extends State<_Detalle> {
         captura,
       ]);
     }
-    return DetalleEnHoja(
-      titulo: folio,
-      datos: [
-        [('Empresa', empresa), if (obra != null) ('Obra', obra)],
-      ],
-      secciones: [
-        (
-          titulo: 'Productos',
-          tono: Tono.neutro,
-          cuantos: sinCosto.length,
-          columnas: const [(nombre: 'Piezas', ancho: 96, dinero: false)],
-          renglones: [
-            for (final p in sinCosto)
-              (
-                nombre: p.descripcion,
-                bajo: null,
-                celdas: [
-                  Text(
-                    escribirNumero(_entregadas(p)?.toDouble()),
-                    style: numeros,
-                  ),
-                ],
-                tachado: false,
-                elegido: p.id == elegido?.id,
-                alTocar: () => setState(() => _elegido = p.id),
-              ),
-          ],
-        ),
-      ],
-      aLado: captura,
+    return ConFlechas(
+      enDetalle: true,
+      mover: _mover,
+      child: DetalleEnHoja(
+        titulo: folio,
+        datos: [
+          [('Empresa', empresa), if (obra != null) ('Obra', obra)],
+        ],
+        secciones: [
+          (
+            titulo: 'Productos',
+            tono: Tono.neutro,
+            cuantos: sinCosto.length,
+            columnas: const [(nombre: 'Piezas', ancho: 96, dinero: false)],
+            renglones: [
+              for (final p in sinCosto)
+                (
+                  nombre: p.descripcion,
+                  bajo: null,
+                  celdas: [
+                    Text(
+                      escribirNumero(_entregadas(p)?.toDouble()),
+                      style: numeros,
+                    ),
+                  ],
+                  tachado: false,
+                  elegido: p.id == elegido?.id,
+                  alTocar: () => setState(() => _elegido = p.id),
+                ),
+            ],
+          ),
+        ],
+        aLado: captura,
+      ),
     );
   }
 }
@@ -158,7 +206,7 @@ void _abrirCaptura(
   navegador.push(
     MaterialPageRoute<void>(
       builder: (context) => Scaffold(
-        appBar: AppBar(title: const Text('Capturar costo')),
+        appBar: barra(context, 'Capturar costo'),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -190,6 +238,9 @@ class _Captura extends StatefulWidget {
     this.producto, {
     super.key,
     this.anterior,
+    this.foco,
+    this.dueno,
+    this.alDeshacer,
     required this.alGuardar,
   });
 
@@ -199,6 +250,13 @@ class _Captura extends StatefulWidget {
 
   /// El que se corrige.
   final _Costo? anterior;
+  final FocusNode? foco;
+
+  /// Hasta que se cierre se puede deshacer lo escrito. Sin él, hasta que se cierre la captura.
+  final Object? dueno;
+
+  /// Muestra otra vez un producto, o el que siga si es nulo.
+  final ValueChanged<String?>? alDeshacer;
   final VoidCallback alGuardar;
 
   @override
@@ -238,13 +296,44 @@ class _CapturaState extends State<_Captura> {
     }
   }
 
+  @override
+  void dispose() {
+    cambios.olvidar(this);
+    super.dispose();
+  }
+
+  void _escribir(_Costo costo, String campo) {
+    cambios.anotarValor(
+      widget.dueno ?? this,
+      _costo,
+      leer: () => _costo,
+      // Quizá ya se está en otro producto: se regresa a este.
+      poner: (anterior) async {
+        final aqui = mounted;
+        await _cambiar(anterior);
+        if (!aqui) widget.alDeshacer?.call(widget.producto.id);
+      },
+      campo: '${widget.producto.id} $campo',
+    );
+    _cambiar(costo);
+  }
+
   Future<void> _cambiar(_Costo costo) async {
-    setState(() => _costo = costo);
+    _costo = costo;
+    if (mounted) setState(() {});
     // El producto ya no está en la lista: un borrador suyo no se podría volver a abrir.
     if (widget.anterior != null) return;
     try {
-      await widget.copia.base.guardarBorrador(
-        _borrador,
+      await _guardarBorrador(widget.copia, _borrador, costo);
+    } catch (error, pila) {
+      debugPrint('Borrador de costo: $error\n$pila');
+      if (mounted) _avisar('Si cierras la app, se pierde lo capturado.');
+    }
+  }
+
+  static Future<void> _guardarBorrador(Copia copia, String de, _Costo costo) =>
+      copia.base.guardarBorrador(
+        de,
         'datos',
         utf8.encode(
           jsonEncode({
@@ -253,11 +342,39 @@ class _CapturaState extends State<_Captura> {
           }),
         ),
       );
-    } catch (error, pila) {
-      debugPrint('Borrador de costo: $error\n$pila');
-      if (mounted) _avisar('Si cierras la app, se pierde lo capturado.');
-    }
-  }
+
+  /// Sin [costo], lo quita. Con [vigente], deshace ese cambio, si nadie hizo otro después.
+  Envio _envio(_Costo? costo, {String? vigente}) => Envio(
+    clave: nuevaClave(),
+    funcion: 'guardar_costo',
+    datos: {
+      'folio': widget.folio.folio,
+      'partida': widget.producto.id,
+      'fecha': DateTime.now().toUtc().toIso8601String(),
+      'proveedor': costo?.proveedor,
+      'unitario': costo?.unitario,
+      'vigente': ?vigente,
+    },
+  );
+
+  /// Regresa de [ahora] a [antes], ya guardado. Nulo es sin costo.
+  Paso _volver(_Costo? ahora, _Costo? antes) =>
+      Paso(nombre: 'Costo de ${widget.producto.descripcion}', () async {
+        final _Captura(:copia, :producto, :alDeshacer) = widget;
+        // Sin costo, se vuelve a capturar con lo que se había escrito.
+        if (antes == null) await _guardarBorrador(copia, _borrador, ahora!);
+        await copia.encolar(
+          _envio(
+            antes,
+            vigente: copia.ultimoCambio('guardar_costo', producto.id),
+          ),
+          borrador: antes == null ? null : _borrador,
+        );
+        if (antes == null || ahora == null) {
+          alDeshacer?.call(antes == null ? producto.id : null);
+        }
+        return _volver(antes, ahora);
+      });
 
   void _avisar(String texto) => ScaffoldMessenger.of(context)
     ..clearSnackBars()
@@ -274,20 +391,8 @@ class _CapturaState extends State<_Captura> {
     final avisos = ScaffoldMessenger.of(context);
     final navegador = Navigator.of(context);
     try {
-      await widget.copia.encolar(
-        Envio(
-          clave: nuevaClave(),
-          funcion: 'guardar_costo',
-          datos: {
-            'folio': widget.folio.folio,
-            'partida': widget.producto.id,
-            'fecha': DateTime.now().toUtc().toIso8601String(),
-            'proveedor': proveedor,
-            'unitario': unitario,
-          },
-        ),
-        borrador: _borrador,
-      );
+      await widget.copia.encolar(_envio(_costo), borrador: _borrador);
+      cambios.anotar(_volver(_costo, widget.anterior));
     } catch (error, pila) {
       debugPrint('Guardar costo: $error\n$pila');
       if (!mounted) return;
@@ -356,10 +461,13 @@ class _CapturaState extends State<_Captura> {
           CampoDeDinero(
             'Unitario sin IVA',
             valor: unitario,
+            foco: widget.foco,
             obligatorio: true,
             error: faltaCosto ? 'Escribe el costo' : null,
-            alCambiar: (valor) =>
-                _cambiar((unitario: valor, proveedor: _costo.proveedor)),
+            alCambiar: (valor) => _escribir((
+              unitario: valor,
+              proveedor: _costo.proveedor,
+            ), 'costo'),
           ),
           CampoVivo(
             'Proveedor',
@@ -390,5 +498,5 @@ class _CapturaState extends State<_Captura> {
   }
 
   void _ponerProveedor(String valor) =>
-      _cambiar((unitario: _costo.unitario, proveedor: valor));
+      _escribir((unitario: _costo.unitario, proveedor: valor), 'proveedor');
 }

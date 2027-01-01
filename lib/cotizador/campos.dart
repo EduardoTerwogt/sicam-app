@@ -274,39 +274,47 @@ class _CampoVivoState extends State<CampoVivo> {
   @override
   Widget build(BuildContext context) {
     if (widget.opciones == null) return _campo();
-    return RawAutocomplete<Opcion>(
-      key: ValueKey(_lista),
-      textEditingController: _controller,
-      focusNode: _foco,
-      displayStringForOption: (opcion) => opcion.texto,
-      optionsBuilder: (valor) => _opciones(valor.text),
-      onSelected: _elegir,
-      fieldViewBuilder: (_, _, _, elegirResaltada) => _campo(elegirResaltada),
-      optionsViewBuilder: (context, elegir, opciones) {
-        _resaltada = AutocompleteHighlightedOption.of(context);
-        return Material(
-          elevation: 3,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          color: Colors.white,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 300),
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(6),
-              children: [
-                for (final (i, opcion) in opciones.indexed)
-                  _FilaOpcion(
-                    opcion,
-                    resaltada: i == _resaltada,
-                    mostrar: i > 0,
-                    alTocar: () => elegir(opcion),
-                  ),
-              ],
-            ),
-          ),
-        );
+    return Actions(
+      // Sin sugerencias abiertas, Escape regresa.
+      actions: {
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) => Navigator.maybePop(context),
+        ),
       },
+      child: RawAutocomplete<Opcion>(
+        key: ValueKey(_lista),
+        textEditingController: _controller,
+        focusNode: _foco,
+        displayStringForOption: (opcion) => opcion.texto,
+        optionsBuilder: (valor) => _opciones(valor.text),
+        onSelected: _elegir,
+        fieldViewBuilder: (_, _, _, elegirResaltada) => _campo(elegirResaltada),
+        optionsViewBuilder: (context, elegir, opciones) {
+          _resaltada = AutocompleteHighlightedOption.of(context);
+          return Material(
+            elevation: 3,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            color: Colors.white,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(6),
+                children: [
+                  for (final (i, opcion) in opciones.indexed)
+                    _FilaOpcion(
+                      opcion,
+                      resaltada: i == _resaltada,
+                      mostrar: i > 0,
+                      alTocar: () => elegir(opcion),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -375,6 +383,7 @@ class CampoDeDinero extends StatelessWidget {
     this.obligatorio = false,
     this.sugerencia,
     this.error,
+    this.foco,
   });
 
   final String nombre;
@@ -383,6 +392,7 @@ class CampoDeDinero extends StatelessWidget {
   final bool obligatorio;
   final String? sugerencia;
   final String? error;
+  final FocusNode? foco;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -396,6 +406,7 @@ class CampoDeDinero extends StatelessWidget {
       CampoNumero(
         nombre,
         valor: valor,
+        foco: foco,
         alineado: TextAlign.left,
         decoracion: InputDecoration(
           prefixText: r'$ ',
@@ -422,9 +433,13 @@ class CampoNumero extends StatefulWidget {
     this.alTerminar,
     this.estilo,
     this.dinero = false,
-  });
+    String? columna,
+  }) : columna = columna ?? etiqueta;
 
   final String etiqueta;
+
+  /// En una tabla, la que se recorre con las flechas.
+  final String columna;
   final double? valor;
   final ValueChanged<double?> alCambiar;
   final double maximo;

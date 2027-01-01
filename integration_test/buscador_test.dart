@@ -41,6 +41,6 @@ void main() {
     expect(find.text('Falta precio'), findsOneWidget);
 
     await tocar(tester, find.byTooltip('Empezar de nuevo'));
-    await tocar(tester, find.byType(BackButton));
+    await tocar(tester, find.byTooltip('Regresar'));
   });
 }

@@ -15,7 +15,7 @@ void main() {
 
     // Dejarla y volver diez veces no gasta otro.
     for (var i = 0; i < 10; i++) {
-      await tocar(tester, find.byType(BackButton));
+      await tocar(tester, find.byTooltip('Regresar'));
       await esperar(tester, botonDeNueva);
       await tocar(tester, botonDeNueva);
       await esperar(tester, find.text(folio));

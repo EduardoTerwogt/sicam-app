@@ -197,7 +197,8 @@ class DetalleDeProducto extends StatelessWidget {
     corregir: (
       de: c.id,
       titulo: 'Corregir costo',
-      campos: (alGuardar) => _Corregir(copia, c, alGuardar: alGuardar),
+      campos: (alGuardar) =>
+          _Corregir(copia, c, datos['nombre'] as String, alGuardar: alGuardar),
     ),
   );
 
@@ -269,32 +270,29 @@ class _Editar extends StatefulWidget {
   State<_Editar> createState() => _EditarState();
 }
 
-class _EditarState extends State<_Editar> {
-  /// Lo que se veía al abrir, aunque después llegue otra cosa.
-  late final _antes = widget.antes;
-  late final _nombre = TextEditingController(text: _antes.nombre);
-  late double? _precio = _antes.unitario;
+class _EditarState extends State<_Editar>
+    with Escrito<DatosDeProducto, _Editar> {
   bool _revisado = false;
 
   @override
-  void dispose() {
-    _nombre.dispose();
-    super.dispose();
-  }
+  DatosDeProducto get inicial => widget.antes;
 
-  bool get _faltaNombre => _nombre.text.trim().isEmpty;
-  bool get _precioEnCero => _precio == 0;
+  bool get _faltaNombre => ahora.nombre.trim().isEmpty;
+  bool get _precioEnCero => ahora.unitario == 0;
 
   Future<Guardado?> _guardar() async {
-    final DatosDeProducto ahora = (
-      nombre: nombreLimpio(_nombre.text),
-      unitario: _precio,
+    final id = widget.id;
+    Future<void> guardar(DatosDeProducto antes, DatosDeProducto ahora) =>
+        editarProducto(id, antes: antes, ahora: ahora);
+    final queda = (
+      nombre: nombreLimpio(ahora.nombre),
+      unitario: ahora.unitario,
     );
-    if (ahora == _antes) return null;
-    await editarProducto(widget.id, antes: _antes, ahora: ahora);
+    if (queda == antes) return null;
+    await guardar(antes, queda);
     return (
       aviso: 'Producto guardado',
-      deshacer: () => editarProducto(widget.id, antes: ahora, ahora: _antes),
+      paso: pasoDeCambio(queda.nombre, antes, queda, guardar),
     );
   }
 
@@ -308,92 +306,115 @@ class _EditarState extends State<_Editar> {
     guardar: _guardar,
     alGuardar: widget.alGuardar,
     campos: [
-      Campo(
+      CampoVivo(
         'Nombre',
-        controller: _nombre,
+        valor: ahora.nombre,
         obligatorio: true,
+        enMayusculas: true,
         error: _revisado && _faltaNombre ? 'Escribe el nombre' : null,
-        formatos: [largoDeNombre, mayusculas],
-        alCambiar: (_) => setState(() {}),
+        alCambiar: (nombre) =>
+            escribir((nombre: nombre, unitario: ahora.unitario), 'nombre'),
       ),
       CampoDeDinero(
         'Precio',
-        valor: _precio,
+        valor: ahora.unitario,
         sugerencia: 'Opcional',
         error: _revisado && _precioEnCero ? 'Debe ser mayor que cero' : null,
-        alCambiar: (valor) => setState(() => _precio = valor),
+        alCambiar: (precio) =>
+            escribir((nombre: ahora.nombre, unitario: precio), 'precio'),
       ),
     ],
   );
 }
 
 class _Corregir extends StatefulWidget {
-  const _Corregir(this.copia, this.costo, {required this.alGuardar});
+  const _Corregir(
+    this.copia,
+    this.costo,
+    this.producto, {
+    required this.alGuardar,
+  });
 
   final Copia copia;
   final _Costo costo;
+  final String producto;
   final VoidCallback alGuardar;
 
   @override
   State<_Corregir> createState() => _CorregirState();
 }
 
-class _CorregirState extends State<_Corregir> {
-  late final _antes = widget.costo;
-  late double? _unitario = _antes.unitario;
-  late String _proveedor = _antes.proveedor;
-  late final _fecha = TextEditingController(text: _antes.fecha);
+/// La fecha, como se escribe.
+typedef _Compra = ({double? unitario, String proveedor, String fecha});
+
+class _CorregirState extends State<_Corregir> with Escrito<_Compra, _Corregir> {
+  late final _costo = widget.costo;
   bool _revisado = false;
 
   /// Una por intento de cambio: reintentar sin conexión no lo duplica.
   late final _clave = nuevaClave();
 
   @override
-  void dispose() {
-    _fecha.dispose();
-    super.dispose();
-  }
+  _Compra get inicial => (
+    unitario: _costo.unitario,
+    proveedor: _costo.proveedor,
+    fecha: _costo.fecha,
+  );
 
-  bool get _faltaCosto => (_unitario ?? 0) <= 0;
-  bool get _faltaProveedor => _proveedor.trim().isEmpty;
-  String? get _errorDeFecha => switch (leerFecha(_fecha.text)) {
+  bool get _faltaCosto => (ahora.unitario ?? 0) <= 0;
+  bool get _faltaProveedor => ahora.proveedor.trim().isEmpty;
+  String? get _errorDeFecha => switch (leerFecha(ahora.fecha)) {
     null => 'Así: 28-dic-2026',
     final dia when dia.isAfter(DateTime.now()) => 'No puede ser futura',
     _ => null,
   };
 
   Future<Guardado?> _guardar() async {
-    final antes = _antes;
-    final fecha = leerFecha(_fecha.text)!;
-    final compra = leerFecha(antes.fecha);
-    final proveedor = nombreLimpio(_proveedor);
-    if (_unitario == antes.unitario &&
-        proveedor == antes.proveedor &&
-        fecha == compra) {
+    final DatosDeCosto queda = (
+      unitario: ahora.unitario!,
+      proveedor: nombreLimpio(ahora.proveedor),
+      fecha: leerFecha(ahora.fecha)!,
+    );
+    final DatosDeCosto previo = (
+      unitario: _costo.unitario,
+      // Solo faltan en lo que viene de las hojas.
+      proveedor: antes.proveedor.isEmpty ? queda.proveedor : antes.proveedor,
+      fecha: leerFecha(antes.fecha) ?? queda.fecha,
+    );
+    if (queda == previo &&
+        antes.proveedor.isNotEmpty &&
+        antes.fecha.isNotEmpty) {
       return null;
     }
-    await corregirCosto(_clave, antes.id, (
-      unitario: _unitario!,
-      proveedor: proveedor,
-      fecha: fecha,
-    ));
+    // Cada cambio agrega otro costo: el que sigue corrige a ese.
+    var vigente = _clave;
+    final claves = <String, String>{}; // Reintentar sin conexión no lo duplica.
+    await corregirCosto(_clave, _costo.id, queda);
     return (
       aviso: 'Costo corregido',
-      deshacer: () => corregirCosto(nuevaClave(), _clave, (
-        unitario: antes.unitario,
-        // Solo faltan en lo que viene de las hojas.
-        proveedor: antes.proveedor.isEmpty ? proveedor : antes.proveedor,
-        fecha: compra ?? fecha,
-      )),
+      paso: pasoDeCambio('Costo de ${widget.producto}', previo, queda, (
+        _,
+        queda,
+      ) async {
+        final clave = claves.putIfAbsent(vigente, nuevaClave);
+        await corregirCosto(clave, vigente, queda);
+        vigente = clave;
+      }),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final costo = _unitario ?? 0;
+    final costo = ahora.unitario ?? 0;
+    final (:unitario, :proveedor, :fecha) = ahora;
+    void ponerProveedor(String valor) => escribir((
+      unitario: unitario,
+      proveedor: valor,
+      fecha: fecha,
+    ), 'proveedor');
     return CamposDeCatalogo(
       titulo: 'Corregir costo',
-      sub: [_antes.folio, ?_antes.piezas].join(' · '),
+      sub: [_costo.folio, ?_costo.piezas].join(' · '),
       revisar: () {
         setState(() => _revisado = true);
         return !_faltaCosto && !_faltaProveedor && _errorDeFecha == null;
@@ -403,33 +424,38 @@ class _CorregirState extends State<_Corregir> {
       campos: [
         CampoDeDinero(
           'Unitario sin IVA',
-          valor: _unitario,
+          valor: unitario,
           obligatorio: true,
           error: _revisado && _faltaCosto ? 'Escribe el costo' : null,
-          alCambiar: (valor) => setState(() => _unitario = valor),
+          alCambiar: (valor) => escribir((
+            unitario: valor,
+            proveedor: proveedor,
+            fecha: fecha,
+          ), 'costo'),
         ),
         CampoVivo(
           'Proveedor',
-          valor: _proveedor,
+          valor: proveedor,
           obligatorio: true,
           enMayusculas: true,
           error: _revisado && _faltaProveedor ? 'Escribe el proveedor' : null,
-          opciones: (texto) => opcionesDeLista(
-            widget.copia.proveedores,
-            texto,
-            (valor) => setState(() => _proveedor = valor),
-          ),
-          alCambiar: (valor) => setState(() => _proveedor = valor),
+          opciones: (texto) =>
+              opcionesDeLista(widget.copia.proveedores, texto, ponerProveedor),
+          alCambiar: ponerProveedor,
         ),
-        Campo(
+        CampoVivo(
           'Fecha de compra',
-          controller: _fecha,
+          valor: fecha,
           obligatorio: true,
           error: _revisado ? _errorDeFecha : null,
-          alCambiar: (_) => setState(() {}),
+          alCambiar: (valor) => escribir((
+            unitario: unitario,
+            proveedor: proveedor,
+            fecha: valor,
+          ), 'fecha'),
         ),
         Dato('Unitario con IVA', pesos(costo * (1 + tasaIva))),
-        if (_antes.utilidad(costo) case final utilidad?)
+        if (_costo.utilidad(costo) case final utilidad?)
           Dato('Utilidad', pesos(utilidad)),
       ],
     );

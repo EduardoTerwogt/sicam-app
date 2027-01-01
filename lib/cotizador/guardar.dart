@@ -6,12 +6,15 @@ import '../recientes.dart';
 
 /// No se guardó. Al mostrarlo dice qué pasó.
 class NoGuardado implements Exception {
-  const NoGuardado(this.mensaje, {this.yaExiste = false});
+  const NoGuardado(this.mensaje, {this.yaExiste = false, this.sinRed = false});
 
   final String mensaje;
 
   /// La clave ya generó un folio con otros datos: lo que sigue lleva otra clave.
   final bool yaExiste;
+
+  /// Falló la señal: se puede intentar otra vez.
+  final bool sinRed;
 
   @override
   String toString() => mensaje;
@@ -37,9 +40,17 @@ Future<void> completarPrecios(String folio, Map<String, double> precios) =>
       ],
     });
 
-/// Cancela lo que falta entregar de esas partidas, por su id: todas o ninguna.
-Future<void> cancelar(String folio, List<String> partidas) =>
-    _enviar<void>('cancelar', {'folio_pedido': folio, 'productos': partidas});
+/// Cancela lo que falta entregar de esas partidas, por su id: todas o ninguna. Con la misma
+/// [clave] se reactivan.
+Future<void> cancelar(String folio, List<String> partidas, String clave) =>
+    _enviar<void>('cancelar', {
+      'folio_pedido': folio,
+      'productos': partidas,
+      'clave': clave,
+    });
+
+Future<void> reactivar(String folio, String clave) =>
+    _enviar<void>('reactivar', {'folio_pedido': folio, 'clave_pedida': clave});
 
 typedef DatosDeProducto = ({String nombre, double? unitario});
 
@@ -106,10 +117,12 @@ NoGuardado noGuardado(Object error) => switch (error) {
   // Quizá sí llegó y solo se perdió la respuesta: por eso no dice "no se guardó".
   _ when sinConexion(error) => const NoGuardado(
     'Sin conexión. Vuelve a intentar: no se duplica.',
+    sinRed: true,
   ),
   // Un código de tres dígitos es de la red, no de la base.
   PostgrestException(:final code) => NoGuardado(
     'Error $code. Vuelve a intentar: no se duplica.',
+    sinRed: true,
   ),
   _ => const NoGuardado('No se guardó. Intenta de nuevo.'),
 };

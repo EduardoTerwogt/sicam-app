@@ -62,13 +62,13 @@ void main() {
     expect(find.text('SIC801 · Versión 1'), findsOneWidget);
     expect(find.text(r'$2,000.00'), findsOneWidget);
     expect(find.text('Editar'), findsNothing);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Regresar'));
     await tester.pumpAndSettle();
 
     await tocar(tester, find.text('Entrega 1'));
     expect(find.text('SR. RECIBE'), findsOneWidget);
     expect(find.text('5'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Regresar'));
     await tester.pumpAndSettle();
 
     await verHoja(tester, find.text('Cotización.pdf'));
@@ -88,7 +88,7 @@ void main() {
         find.byTooltip(RegExp(r'^SIC804, .+ - cotización\.pdf$')),
       );
       expect(find.text('SIC801'), findsNothing);
-      await tocar(tester, find.byTooltip('Cerrar'));
+      await tocar(tester, find.byTooltip('Regresar'));
       expect(
         find.byTooltip(RegExp(r'^SIC804, .+ - cotización\.pdf$')),
         findsNothing,
@@ -108,7 +108,7 @@ void main() {
                 .first,
           )
           .width;
-      expect(find.byTooltip('Cerrar'), findsNothing);
+      expect(find.byKey(const ValueKey('detalle')), findsNothing);
       final completa = ancho();
       await tocarFila(tester, 'SIC801');
       final productos = find.textContaining('Productos');
@@ -200,7 +200,7 @@ void main() {
     sinSenal = true;
     await tocarFila(tester, 'SIC801');
     await esperar(tester, find.text('Sin conexión.'));
-    await tocar(tester, find.byTooltip('Cerrar'));
+    await tocar(tester, find.byTooltip('Regresar'));
     expect(find.text('Sin conexión.'), findsNothing);
     sinSenal = false;
   });

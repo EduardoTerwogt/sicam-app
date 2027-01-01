@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListTile, TextField;
 import 'package:sicam/cotizador/campos.dart' show CampoNumero;
@@ -95,11 +96,19 @@ void main() {
 
     // Corrige el costo, con una compra anterior.
     await tocar(tester, find.text('58.00'));
+    // Escape cierra primero lo que se corrige; la flecha lo abre otra vez.
+    await teclear(tester, LogicalKeyboardKey.escape);
+    expect(campo('Proveedor'), findsNothing);
+    await teclear(tester, LogicalKeyboardKey.arrowDown);
     await _escribir(tester, '100');
     expect(find.text(r'$16.00'), findsOneWidget); // La utilidad, al escribir.
     await tester.enterText(campo('Fecha de compra'), '31-feb-2026');
     await tocar(tester, find.text('Guardar'));
     expect(find.text('Así: 28-dic-2026'), findsOneWidget);
+    // Lo que se escribe también se deshace.
+    await deshacer(tester);
+    expect(find.text('Así: 28-dic-2026'), findsNothing);
+    await esperar(tester, find.textContaining('Cambio deshecho'));
     await tocar(tester, campo('Fecha de compra'));
     await tester.enterText(campo('Fecha de compra'), '01-dic-2026');
     await tocar(tester, find.text('Guardar'));

@@ -388,6 +388,17 @@ class Copia extends ChangeNotifier {
       if (envio.datos['proveedor'] case final String nuevo) nuevo.trim(),
   };
 
+  /// El último cambio que se hizo aquí de cada producto: el que se puede deshacer.
+  final Map<(String, String), String> _ultimos = {};
+  String? ultimoCambio(String funcion, String partida) =>
+      _ultimos[(funcion, partida)];
+
+  /// Qué hacer si no se pudo deshacer algo porque otra persona lo cambió después.
+  void Function(String motivo)? alRechazar;
+
+  /// Lo que se ve trae algo que el servidor no aceptó: se pide completo.
+  bool _pedirTodo = false;
+
   /// Por qué lo que se ve puede no ser lo último. Nulo si el servidor ya lo confirmó.
   String? aviso;
 
@@ -441,6 +452,8 @@ class Copia extends ChangeNotifier {
     _siguiente?.cancel();
     var llego = false;
     String? falla;
+    final todo = _pedirTodo;
+    if (todo) _porCompletar = null;
     try {
       falla = 'No se pudo leer lo guardado en este equipo';
       await _leerCola();
@@ -448,7 +461,8 @@ class Copia extends ChangeNotifier {
       final antes = {..._llegaron};
       for (var sigue = true; sigue;) {
         final datos = await pedir(
-          _porCompletar?['huella'] as String? ?? _huella,
+          _porCompletar?['huella'] as String? ??
+              (todo && !llego ? null : _huella),
         );
         if (_cerrada) return; // Otra ya guarda lo suyo.
         if (!llego) {
@@ -459,6 +473,7 @@ class Copia extends ChangeNotifier {
           );
         }
         llego = true;
+        if (todo) _pedirTodo = false;
         sigue = datos?['siguen'] == true;
         final enPartes = sigue || _porCompletar != null;
         final nuevos = datos == null ? null : _sumar(datos);
@@ -556,6 +571,9 @@ class Copia extends ChangeNotifier {
     );
     porEnviar.add(guardado);
     _recientes[envio.clave] = guardado;
+    if (envio.datos['partida'] case final String partida) {
+      _ultimos[(envio.funcion, partida)] = envio.clave;
+    }
     // Se cuenta sin esperar al servidor, para no ofrecer otra vez lo mismo.
     try {
       if ((_datos, recibida) case (final datos?, final cuando?)) {
@@ -585,12 +603,27 @@ class Copia extends ChangeNotifier {
     var i = 0; // Lo que se agregue mientras tanto queda al final.
     while (!_cerrada && !sinRed && i < porEnviar.length) {
       final envio = porEnviar[i];
+      // No se deshace algo que todavía no llega.
+      if (porEnviar.any((e) => e.clave == envio.datos['vigente'])) {
+        i++;
+        continue;
+      }
       try {
         if (!await _enviar(envio)) break;
         porEnviar.removeAt(i);
         _llegaron.add(envio.clave);
         llegaron = true;
       } catch (error, pila) {
+        if (error case PostgrestException(code: 'SIC02', :final message)) {
+          // Vale lo que guardó la otra persona: no se insiste. Si no se pudo quitar del equipo, se quita
+          // la próxima vez.
+          base.quitarEnvio(envio.clave).ignore();
+          porEnviar.removeAt(i);
+          _recientes.remove(envio.clave);
+          _pedirTodo = llegaron = true;
+          alRechazar?.call(message);
+          continue;
+        }
         debugPrint('Enviar ${envio.funcion}: $error\n$pila');
         sinRed = sinConexion(error);
         envio.error = switch (error) {
@@ -702,7 +735,7 @@ class Copia extends ChangeNotifier {
     if (partida == null) return;
     switch (envio.funcion) {
       case 'guardar_costo':
-        partida['con_costo'] = true;
+        partida['con_costo'] = datos['unitario'] != null;
       case 'guardar_estatus':
         // Ya hay uno más reciente, de otra persona o que se envió antes.
         final vigente = DateTime.tryParse(partida['estatus_en'] ?? '');
