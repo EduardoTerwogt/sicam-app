@@ -310,17 +310,18 @@ Future<void> elegirTodo(WidgetTester tester) async {
   }
 }
 
-/// Desde el folio: quién recibe, firma, dos fotos y guardar. Los productos ya se eligieron.
+/// Desde el folio: quién recibe, firma, [fotos] y guardar. Los productos ya se eligieron.
 /// Termina en "Entrega guardada", con el comprobante.
 Future<void> terminarEntrega(
   WidgetTester tester,
-  Future<void> Function() tomarFoto,
-) async {
+  Future<void> Function() tomarFoto, {
+  int fotos = 2,
+}) async {
   await tocar(tester, find.text('Siguiente'));
   await tocar(tester, find.text('Es el contacto: ARQ. MODELO'));
   await firmar(tester);
   await tocar(tester, find.text('Siguiente'));
-  for (final foto in [1, 2]) {
+  for (var foto = 1; foto <= fotos; foto++) {
     await tester.tap(find.textContaining('Foto $foto'));
     await tomarFoto();
     await esperar(tester, fotoTomada(foto));

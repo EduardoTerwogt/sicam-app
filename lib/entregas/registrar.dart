@@ -190,6 +190,17 @@ class _RegistrarState extends State<Registrar> {
     if (mounted) _cambiar(() {});
   }
 
+  Future<void> _quitarFoto(int lugar) async {
+    if (_entrega.tomando != null) return;
+    setState(() => _entrega.fotos[lugar] = null);
+    try {
+      await _base.quitarParte(_borrador, _entrega.parteDeFoto(lugar));
+    } catch (error, pila) {
+      debugPrint('Quitar foto: $error\n$pila');
+      if (mounted) _avisar('Si sales de aquí, la foto vuelve a aparecer.');
+    }
+  }
+
   // Avanzar ------------------------------------------------------------------
 
   /// El primer paso incompleto antes de [paso], ya con su aviso; nada si todo está.
@@ -443,42 +454,107 @@ class _RegistrarState extends State<Registrar> {
   }
 
   List<Widget> _fotos() => [
-    const Titulo('Fotos de la entrega'),
-    for (final (i, foto) in _entrega.fotos.indexed)
-      Padding(padding: const EdgeInsets.only(top: 12), child: _foto(i, foto)),
-    if (_revisado && !_entrega.conFotos)
-      const Padding(
-        padding: EdgeInsets.only(top: 12),
-        child: Text('Faltan fotos obligatorias', style: TextStyle(color: rojo)),
-      ),
+    _grupoDeFotos(
+      'Fotos obligatorias',
+      desde: 0,
+      hasta: Entrega.fotosObligatorias,
+      alto: 150,
+    ),
+    const SizedBox(height: 16),
+    _grupoDeFotos(
+      'Fotos adicionales (opcional)',
+      desde: Entrega.fotosObligatorias,
+      hasta: _entrega.fotos.length,
+      alto: 92,
+    ),
   ];
 
-  Widget _foto(int i, Uint8List? foto) {
-    final nombre = i < 2 ? 'Foto ${i + 1}' : 'Foto opcional';
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _tomarFoto(i),
-        child: SizedBox(
-          height: foto == null ? 92 : 180,
-          child: foto != null
-              ? _Miniatura(foto, '$nombre tomada')
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 10,
-                  children: [
-                    const Icon(
-                      Icons.photo_camera_outlined,
-                      size: 28,
-                      color: textoSuave,
-                    ),
-                    Text.rich(
-                      TextSpan(text: nombre, children: [if (i < 2) asterisco]),
-                    ),
-                  ],
-                ),
-        ),
+  Widget _grupoDeFotos(
+    String titulo, {
+    required int desde,
+    required int hasta,
+    required double alto,
+  }) {
+    final tomadas = _entrega.fotos.sublist(desde, hasta).nonNulls.length;
+    final obligatorias = desde == 0;
+    return Tarjeta([
+      Row(
+        children: [
+          Expanded(child: Titulo(titulo)),
+          Text(
+            '$tomadas de ${hasta - desde}',
+            style: const TextStyle(color: textoSuave),
+          ),
+        ],
       ),
+      Row(
+        spacing: 10,
+        children: [
+          for (var i = desde; i < hasta; i++)
+            Expanded(
+              child: SizedBox(
+                height: alto,
+                child: _foto(i, obligatoria: obligatorias),
+              ),
+            ),
+        ],
+      ),
+      if (obligatorias && _revisado && !_entrega.conFotos)
+        const Text(
+          'Las fotos 1 y 2 son obligatorias',
+          style: TextStyle(color: rojo),
+        ),
+    ]);
+  }
+
+  Widget _foto(int i, {required bool obligatoria}) {
+    final nombre = 'Foto ${i + 1}';
+    final foto = _entrega.fotos[i];
+    return Material(
+      color: obligatoria ? elegido : fondo,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: foto != null
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                _Miniatura(foto, '$nombre tomada'),
+                Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    tooltip: 'Quitar $nombre',
+                    onPressed: () => _quitarFoto(i),
+                    icon: const CircleAvatar(
+                      radius: 13,
+                      backgroundColor: Color(0xB314212B),
+                      foregroundColor: Colors.white,
+                      child: Icon(Icons.close, size: 16),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : InkWell(
+              onTap: () => _tomarFoto(i),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 4,
+                children: [
+                  const Icon(
+                    Icons.photo_camera_outlined,
+                    size: 28,
+                    color: verde,
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      text: nombre,
+                      children: [if (obligatoria) asterisco],
+                    ),
+                    style: negrita.copyWith(color: verde),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 
@@ -516,14 +592,13 @@ class _RegistrarState extends State<Registrar> {
           spacing: 10,
           children: [
             for (final (i, foto) in _entrega.fotos.indexed)
-              Expanded(
-                child: foto == null
-                    ? const SizedBox()
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: _Miniatura(foto, 'Foto ${i + 1}'),
-                      ),
-              ),
+              if (foto != null)
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: _Miniatura(foto, 'Foto ${i + 1}'),
+                  ),
+                ),
           ],
         ),
       ),

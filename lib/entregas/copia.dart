@@ -64,7 +64,7 @@ class BaseLocal extends GeneratedDatabase {
       'clave text not null unique, de text not null, funcion text not null, datos text not null)',
     );
     // Se quedan aquí para compartirlos otra vez sin señal.
-    // ponytail: no se borran; son pocos y de menos de 1 MB. Quitar los viejos si llegan a pesar.
+    // ponytail: no se borran; son pocos y de cerca de 1 MB. Quitar los viejos si llegan a pesar.
     await customStatement(
       'create table if not exists comprobantes (ruta text primary key, pdf blob not null)',
     );
@@ -138,6 +138,11 @@ class BaseLocal extends GeneratedDatabase {
 
   Future<void> quitarBorrador(String de) =>
       customStatement('delete from borradores where de = ?', [de]);
+
+  Future<void> quitarParte(String de, String parte) => customStatement(
+    'delete from borradores where de = ? and parte = ?',
+    [de, parte],
+  );
 
   /// Guarda todo o nada. Lo capturado en [borrador] ya no se necesita.
   Future<void> encolar(Envio envio, {required String de, String? borrador}) =>
