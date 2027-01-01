@@ -420,8 +420,10 @@ export async function crearPdf(
   const hojas = doc.getPages();
   hojas.forEach((una, n) => {
     hoja = una;
-    // De abajo hacia arriba, desde donde termina el logo.
-    let yDato = finLogo(m);
+    // Centrados con el logo y escritos de abajo hacia arriba.
+    const renglonesDe = hojas.length > 1 ? 3 : 2;
+    const altoTextos = renglonesDe * 17 + (c.entrega ? 0 : 30);
+    let yDato = (m.margen + finLogo(m) + altoTextos) / 2;
     for (
       const [nombre, valor] of [
         ...hojas.length > 1 ? [["Hoja", `${n + 1} de ${hojas.length}`]] : [],

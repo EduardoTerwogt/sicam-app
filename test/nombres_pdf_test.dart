@@ -35,10 +35,17 @@ void main() {
     expect(nombreDeFinal('SIC801', 'X', '30-sep-2026'), contains('Septiembre'));
   });
 
-  test('ENT-4: el comprobante lleva su folio y el código de la entrega', () {
-    expect(
-      nombreDeComprobante('SIC801', '0a1b2c3d-0000-4000-8000-000000000000'),
-      'Comprobante_SIC801_0a1b2c3d.pdf',
-    );
+  test('ENT-4: el comprobante dice qué entrega es', () {
+    for (final (numero, completa, nombre) in [
+      (1, false, 'Entrega 1'),
+      (2, false, 'Entrega 2'),
+      (3, true, 'Entrega final'),
+      (1, true, 'Entrega completa'),
+    ]) {
+      expect(
+        nombreDeComprobante('SIC801', numero, completa: completa),
+        'Comprobante_SIC801_$nombre.pdf',
+      );
+    }
   });
 }

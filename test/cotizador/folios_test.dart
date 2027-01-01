@@ -167,7 +167,10 @@ void main() {
       expect(find.text('TUBO 1'), findsNothing);
       expect(total.hitTestable(), findsOneWidget);
       expect(find.text('Documento final'), findsOneWidget);
-      expect(find.byTooltip('Comprobante_SIC900_entrega-.pdf'), findsOneWidget);
+      expect(
+        find.byTooltip('Comprobante_SIC900_Entrega completa.pdf'),
+        findsOneWidget,
+      );
       expect(find.text('29-dic-2026 10:00'), findsOneWidget);
       final cerrado = tester.getTopLeft(total);
 

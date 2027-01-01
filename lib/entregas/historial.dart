@@ -76,7 +76,11 @@ class _Detalle extends StatelessWidget {
     final archivo = switch (entrega.comprobante) {
       final ruta? => ArchivoPdf(
         key: ValueKey(ruta),
-        nombre: nombreDeComprobante(folio.folio, entrega.id),
+        nombre: nombreDeComprobante(
+          folio.folio,
+          numero,
+          completa: numero == folio.entregas.length && folio.pendientes.isEmpty,
+        ),
         titulo: 'Comprobante $numero.pdf',
         enlace: escritorio ? 'Comprobante' : null,
         detalle: detalle,

@@ -38,7 +38,7 @@ void main() {
     final archivo = '$folio Comprobante 1.pdf';
     await tocar(tester, find.byIcon(Icons.ios_share).first);
     final [nombre] = menu.compartido!.fileNameOverrides!;
-    expect(nombre, matches('^Comprobante_${folio}_[0-9a-f]{8}\\.pdf\$'));
+    expect(nombre, 'Comprobante_${folio}_Entrega completa.pdf');
     final pdf = await menu.compartido!.files!.single.readAsBytes();
     await tester.tap(find.text(archivo));
     await esperar(
@@ -100,7 +100,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(menu.compartido!.fileNameOverrides, [
-        matches('^Comprobante_${folio}_[0-9a-f]{8}\\.pdf\$'),
+        'Comprobante_${folio}_Entrega 1.pdf',
       ]);
       await volver(tester);
       return menu.compartido!.files!.single.readAsBytes();

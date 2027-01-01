@@ -124,6 +124,11 @@ class Entrega {
     return cambio;
   }
 
+  /// Con ella ya no falta nada de [folio], que está como antes de entregar.
+  bool completa(Folio folio) => folio.pendientes.every(
+    (p) => piezas.containsKey(p.id) && piezas[p.id] == p.falta,
+  );
+
   /// Por qué no se puede seguir con los productos. Nulo si están bien.
   String? get faltaProductos => piezas.isEmpty
       ? 'Elige al menos un producto'

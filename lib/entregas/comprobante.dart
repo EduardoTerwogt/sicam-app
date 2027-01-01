@@ -64,7 +64,11 @@ class EntregaGuardada extends StatelessWidget {
         ),
     ],
     archivo: ArchivoPdf(
-      nombre: nombreDeComprobante(folio.folio, entrega.clave),
+      nombre: nombreDeComprobante(
+        folio.folio,
+        folio.entregas.length + 1,
+        completa: entrega.completa(folio),
+      ),
       titulo: '${folio.folio} Comprobante ${folio.entregas.length + 1}.pdf',
       detalle: 'Sin precios',
       pedir: () async =>
@@ -229,7 +233,6 @@ Future<Uint8List> _dibujar(_Partes partes) {
     ),
     child: pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: pw.CrossAxisAlignment.end,
       children: [
         pw.Image(imagenes.logo, width: junto ? 127.5 : 147),
         pw.Column(

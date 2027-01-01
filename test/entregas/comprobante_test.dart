@@ -117,4 +117,26 @@ void main() {
       }
     }
   });
+
+  test('ENT-4: una entrega completa el folio solo si ya no falta nada', () {
+    final folio = Folio({
+      'id': 'f1',
+      'folio': 'SIC801',
+      'estatus': 'En parte',
+      'empresa': 'GRUPO DEMO',
+      'partidas': [
+        {'id': 'a', 'descripcion': 'PALA', 'falta': 3, 'pendiente': true},
+        {'id': 'b', 'descripcion': 'FLETE', 'pendiente': true},
+        {'id': 'c', 'descripcion': 'TUBO', 'falta': 0, 'pendiente': false},
+      ],
+      'entregas': <Object>[],
+    });
+    for (final (piezas, completa) in [
+      (<String, double?>{'a': 3, 'b': null}, true),
+      (<String, double?>{'a': 2, 'b': null}, false),
+      (<String, double?>{'a': 3}, false),
+    ]) {
+      expect((Entrega()..piezas.addAll(piezas)).completa(folio), completa);
+    }
+  });
 }
