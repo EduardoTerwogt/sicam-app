@@ -135,5 +135,7 @@ class CampoDeBusqueda extends StatelessWidget {
       prefixIcon: const Icon(Icons.search, color: textoSuave),
     ),
     onChanged: alCambiar,
+    // En Android el dedo no quita el foco, y las flechas seguirían en el buscador.
+    onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
   );
 }
