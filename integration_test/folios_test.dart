@@ -25,20 +25,7 @@ void main() {
     await _abrirFolios(tester, celular);
 
     // Una versión anterior con su PDF ya guardado, como queda al modificar un folio.
-    final base = Supabase.instance.client;
-    const anterior = 'SIC801/cotizacion-v1.pdf';
-    final pdf = await pdfDeCotizacion('SIC801', 1);
-    await base.storage
-        .from('archivos')
-        .uploadBinary(
-          anterior,
-          pdf,
-          fileOptions: const FileOptions(contentType: 'application/pdf'),
-        );
-    await base.rpc<void>(
-      'anotar_cotizacion',
-      params: {'ruta_guardada': anterior},
-    );
+    await pdfDeCotizacion('SIC801', 1);
 
     // Por producto, y con errores y en otro orden.
     await tester.enterText(find.byType(TextField), 'varilla');

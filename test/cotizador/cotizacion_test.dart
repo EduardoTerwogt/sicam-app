@@ -219,4 +219,114 @@ void main() {
     expect(lista('OFICINAS').first, 'OFICINAS');
     expect(lista('NAVE'), isEmpty);
   });
+
+  group('COT-7: al modificar un folio', () {
+    Map<String, dynamic> folio() => {
+      'folio': 'SIC900',
+      'marca': 'm',
+      'version': 3,
+      'empresa': {'id': 'e1', 'nombre': 'EJEMPLO'},
+      'obra': null,
+      'contacto': {
+        'id': 'c1',
+        'nombre': 'ING. PRUEBA',
+        'telefono': '1',
+        'correo': '',
+      },
+      'con_iva': false,
+      'descuento_tipo': null,
+      'descuento': null,
+      'partidas': [
+        for (final (id, falta, entregado, precio) in const [
+          ('a', 6, 4, 100),
+          ('b', 0, 2, null),
+          ('c', null, null, 50),
+        ])
+          {
+            'partida': id,
+            'producto_id': 'p$id',
+            'nombre': id,
+            'nota': null,
+            'cantidad': falta,
+            'unitario': precio,
+            'con_entrega': true,
+            'entregado': entregado,
+          },
+        {
+          'partida': 'd',
+          'producto_id': 'pd',
+          'nombre': 'd',
+          'nota': null,
+          'cantidad': 3,
+          'unitario': 10,
+          'con_entrega': false,
+          'entregado': null,
+        },
+      ],
+    };
+    List<String> nombres(List<Renglon> renglones) => [
+      for (final r in renglones) r.nombre,
+    ];
+
+    test('separa lo entregado y guarda el total de piezas', () {
+      final c = Cotizacion.porModificar(folio());
+      expect(nombres(c.entregados), ['a', 'b', 'c']);
+      expect(nombres(c.porEntregar), ['a', 'd']);
+      expect([for (final r in c.entregados) r.precioFijo], [true, false, true]);
+      expect(c.empresaId, 'e1');
+      expect(c.totales.total, 1030);
+      expect(c.faltaProductos, isNull);
+
+      c.cambiar(() => c.renglones.first.cantidad = 1);
+      expect(c.totales.total, 530);
+      expect(
+        [
+          for (final p in c.aJson()['partidas'] as List)
+            ((p as Map)['partida'], p['cantidad']),
+        ],
+        [('a', 5.0), ('b', 2.0), ('c', null), ('d', 3.0)],
+      );
+    });
+
+    test('los decimales se suman sin error', () {
+      final c = Cotizacion.porModificar(
+        folio()
+          ..['partidas'] = [
+            {
+              'partida': 'a',
+              'nombre': 'ARENA',
+              'cantidad': 2.2,
+              'unitario': 1,
+              'con_entrega': true,
+              'entregado': 1.1,
+            },
+          ],
+      );
+      expect(c.renglones.single.total, 3.3);
+    });
+
+    test('quitar algo entregado solo quita lo que falta', () {
+      final c = Cotizacion.porModificar(folio());
+      final antes = c.borrador();
+      c
+        ..quitar(c.renglones.last)
+        ..quitar(c.renglones.first);
+      expect(nombres(c.entregados), ['a', 'b', 'c']);
+      expect(c.porEntregar, isEmpty);
+      expect(c.totales.total, 400);
+      expect(c.faltaProductos, isNull);
+
+      c.volverA(jsonDecode(jsonEncode(antes)) as Map<String, dynamic>);
+      expect(nombres(c.porEntregar), ['a', 'd']);
+      expect(c.totales.total, 1030);
+    });
+
+    test('lo que falta de algo entregado no se queda sin cantidad', () {
+      final c = Cotizacion.porModificar(folio());
+      for (final cantidad in [null, 0.0]) {
+        c.cambiar(() => c.renglones.first.cantidad = cantidad);
+        expect(c.faltaProductos, 'La cantidad no puede ser cero');
+      }
+    });
+  });
 }

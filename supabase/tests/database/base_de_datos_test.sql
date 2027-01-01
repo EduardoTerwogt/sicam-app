@@ -35,19 +35,21 @@ update folios set version_vigente_id = md5('v3')::uuid where folio = 'SIC801';
 select set_eq('select * from entrega_partidas', 'select * from antes', 'COT-7: lo entregado queda igual');
 select is(pg_temp.estado('SIC801cemento'), '3/5/0/0/false', 'COT-7: conserva 5 entregadas aunque ahora pida 3');
 select is(pg_temp.estado('SIC801flete'), '0/0/0/0/false', 'COT-7: lo entregado y quitado sigue visible');
-select is(pg_temp.estado('SIC801varilla'), '30/0/8/22/true', 'COT-7: la partida conserva su identidad');
+select is(pg_temp.estado('SIC801varilla'), '30/0/0/30/true', 'COT-7: la partida conserva su identidad, y lo cancelado se queda en su versión');
 update folios set version_vigente_id = md5('SIC801-v1')::uuid where folio = 'SIC801';
 select is(pg_temp.estado('SIC801cemento'), '10/5/0/5/true', 'COT-8: vuelve a una versión anterior');
 
 -- Cancelar y reactivar
 insert into cancelaciones (id, folio_id, partida_id, cantidad) values (md5('x')::uuid, md5('SIC801')::uuid, md5('SIC801cemento')::uuid, 5);
-insert into cancelaciones (folio_id, partida_id, cantidad) values (md5('SIC801')::uuid, md5('SIC801varilla')::uuid, 12);
+insert into cancelaciones (folio_id, partida_id, cantidad) values (md5('SIC801')::uuid, md5('SIC801varilla')::uuid, 20);
 select is(pg_temp.estado('SIC801cemento'), '10/5/5/0/false', 'VEN-2: cancelar solo quita lo pendiente');
 select is(pg_temp.estatus('SIC801'), 'Entregado', 'VEN-2: con entregas queda entregado');
 update folios set version_vigente_id = md5('SIC801-v2')::uuid where folio = 'SIC801';
-select is(pg_temp.estado('SIC801cemento'), '12/5/5/2/true', 'VEN-2: lo agregado después de cancelar queda pendiente');
+select is(pg_temp.estado('SIC801cemento'), '12/5/0/7/true', 'VEN-2: lo cancelado en otra versión no se resta aquí');
+update folios set version_vigente_id = md5('SIC801-v1')::uuid where folio = 'SIC801';
+select is(pg_temp.estado('SIC801cemento'), '10/5/5/0/false', 'COT-8: al volver a su versión sigue cancelado');
 update cancelaciones set reactivada_en = now() where id = md5('x')::uuid;
-select is(pg_temp.estado('SIC801cemento'), '12/5/0/7/true', 'VEN-2: reactivar lo regresa');
+select is(pg_temp.estado('SIC801cemento'), '10/5/0/5/true', 'VEN-2: reactivar lo regresa');
 select throws_ok($$insert into cancelaciones (folio_id, partida_id, cantidad)
   values (md5('SIC803')::uuid, md5('SIC803disco')::uuid, 1)$$, '23514', null, 'VEN-2: no se cancela lo ya entregado');
 insert into cancelaciones (folio_id, partida_id) values (md5('SIC802')::uuid, md5('SIC802pala')::uuid);

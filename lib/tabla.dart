@@ -171,7 +171,13 @@ class ListaDeDetalle extends StatelessWidget {
 
 /// [ancho] es su parte del renglón; reducida, la tabla solo deja las de [alReducir]. La de
 /// [dinero] mide siempre lo mismo.
-typedef Columna = ({String nombre, int ancho, bool alReducir, bool dinero});
+typedef Columna = ({
+  String nombre,
+  int ancho,
+  bool alReducir,
+  bool dinero,
+  bool alCentro,
+});
 
 /// Un renglón de [Tabla], con lo que va en cada columna; [reducida], solo en las que quedan.
 typedef FilaDeTabla = ({
@@ -237,7 +243,14 @@ Columna columna(
   int ancho, {
   bool alReducir = false,
   bool dinero = false,
-}) => (nombre: nombre, ancho: ancho, alReducir: alReducir, dinero: dinero);
+  bool alCentro = false,
+}) => (
+  nombre: nombre,
+  ancho: ancho,
+  alReducir: alReducir,
+  dinero: dinero,
+  alCentro: alCentro,
+);
 
 class Tabla extends StatefulWidget {
   const Tabla({
@@ -312,6 +325,8 @@ class _TablaState extends State<Tabla> {
                     textAlign:
                         c.dinero || _reducida && c != widget.columnas.first
                         ? TextAlign.right
+                        : c.alCentro
+                        ? TextAlign.center
                         : null,
                   ),
             ],
@@ -752,7 +767,7 @@ class _DetalleEnHojaState extends State<DetalleEnHoja> {
               child: Column(
                 children: [
                   if (plegable)
-                    _CabezaDeSeccion(
+                    CabezaDeSeccion(
                       seccion,
                       abierta: abierta,
                       alTocar: () =>
@@ -881,9 +896,10 @@ void _mostrar(BuildContext renglon) {
 const _curva = BorderRadius.all(Radius.circular(curvaDeEscritorio));
 
 /// El título de unos productos; al tocarlo se abren o se cierran.
-class _CabezaDeSeccion extends StatelessWidget {
-  const _CabezaDeSeccion(
+class CabezaDeSeccion extends StatelessWidget {
+  const CabezaDeSeccion(
     this.seccion, {
+    super.key,
     required this.abierta,
     required this.alTocar,
   });

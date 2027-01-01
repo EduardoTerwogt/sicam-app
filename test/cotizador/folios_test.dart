@@ -264,6 +264,22 @@ void main() {
     expect(find.text('5'), findsOneWidget);
   });
 
+  testWidgets('COT-8: un folio cancelado no se modifica ni cambia de versión', (
+    tester,
+  ) async {
+    for (final (estatus, cuantos) in [('Entregado', 1), ('Cancelado', 0)]) {
+      final datos = folioInventado(estatus: estatus);
+      final [primera as Map<String, dynamic>] = datos['versiones'] as List;
+      datos['versiones'] = [
+        {...primera, 'clave': 'otra', 'numero': 2},
+        {...primera, 'vigente': false},
+      ];
+      await _ver(tester, datos);
+      expect(find.text('Modificar'), findsNWidgets(cuantos));
+      expect(find.text('Usar esta'), findsNWidgets(cuantos));
+    }
+  });
+
   testWidgets('VEN-2: solo se cancela si falta entregar algo', (tester) async {
     final datos = folioInventado();
     await _ver(tester, datos);

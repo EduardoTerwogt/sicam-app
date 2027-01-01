@@ -7,6 +7,7 @@ import 'barra.dart';
 import 'cotizador/cotizar.dart';
 import 'cotizador/folios.dart';
 import 'cotizador/generada.dart';
+import 'cotizador/clientes.dart';
 import 'cotizador/productos.dart';
 import 'entregas/comprobante.dart' show rutaDeEntrega;
 import 'entregas/copia.dart';
@@ -43,8 +44,16 @@ final Modulo productos = (
   abrir: Productos.new,
 );
 
+final Modulo clientes = (
+  nombre: 'Clientes',
+  titulo: 'Clientes',
+  icono: Icons.business_outlined,
+  color: const Color(0xFF0B8F6A),
+  abrir: Clientes.new,
+);
+
 /// Solo con acceso total.
-final catalogos = [productos];
+final catalogos = [productos, clientes];
 
 final Modulo usuarios = (
   nombre: 'Usuarios',
@@ -111,7 +120,7 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
   /// Vacío en Inicio. El detalle de un folio sigue siendo su módulo.
   Modulo? modulo;
 
-  /// Se está registrando una entrega: la barra de módulos no estorba.
+  /// Se está registrando una entrega o modificando un folio: la barra de módulos no estorba.
   bool _capturando = false;
 
   /// Se terminó una cotización o una entrega.
@@ -137,7 +146,10 @@ class Recorrido extends NavigatorObserver with ChangeNotifier {
       modulo = abierto;
     }
     if (topRoute is PageRoute) {
-      _capturando = topRoute.settings.name == rutaDeEntrega.name;
+      _capturando = const [
+        rutaDeEntrega,
+        rutaDeModificar,
+      ].any((ruta) => ruta.name == topRoute.settings.name);
       _enFinal = topRoute.settings.name == rutaFinal.name;
     }
     notifyListeners();
