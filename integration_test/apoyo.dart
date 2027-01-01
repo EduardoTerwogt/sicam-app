@@ -154,6 +154,7 @@ Future<void> buscar(WidgetTester tester, String texto) async {
 
 /// Toca, moviendo la pantalla si hace falta, y espera a que se quede quieta.
 Future<void> tocar(WidgetTester tester, Finder donde) async {
+  await esperar(tester, donde);
   await tester.ensureVisible(donde);
   await tester.pump();
   // Mientras se cierra la pantalla anterior, todavía no se puede tocar.
