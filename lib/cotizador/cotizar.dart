@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../administracion/acceso.dart' show sinConexion;
 import '../barra.dart';
 import '../estilo.dart';
 import '../etiqueta.dart';
@@ -13,6 +14,7 @@ import 'buscador.dart';
 import 'calculos.dart';
 import 'campos.dart';
 import 'cotizacion.dart';
+import 'guardar.dart';
 
 const _pasos = ['Datos', 'Productos', 'Total', 'Resumen'];
 
@@ -109,6 +111,10 @@ class _CotizarState extends State<Cotizar> {
   /// No llegaron los datos del cliente.
   bool _sinCliente = false;
 
+  /// Por qué aún no hay folio.
+  String? _sinFolio;
+  Timer? _otroIntento;
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +127,7 @@ class _CotizarState extends State<Cotizar> {
 
   @override
   void dispose() {
+    _otroIntento?.cancel();
     _abierta?.removeListener(_alCambiar);
     super.dispose();
   }
@@ -141,6 +148,37 @@ class _CotizarState extends State<Cotizar> {
     if (!mounted) return;
     _usar(cotizacion);
     _pedirCliente();
+    _apartar();
+  }
+
+  /// Aparta el folio. La clave se guarda antes en el equipo: salir o cerrar la app no gasta otro.
+  Future<void> _apartar() async {
+    _otroIntento?.cancel();
+    if (_generando) return; // Al generar se borra el borrador, y el folio llega con la respuesta.
+    final cotizacion = _cotizacion;
+    _guardarBorrador();
+    await _guardando;
+    bool vigente() => mounted && _abierta == cotizacion;
+    try {
+      final folio = await apartarFolio(cotizacion.clave);
+      if (!vigente()) return;
+      _sinFolio = null;
+      if (folio != null) {
+        cotizacion.cambiar(() => cotizacion.folio = folio);
+      } else if (cotizacion.vacia) {
+        cotizacion.otraClave(); // Se generó sin que llegara la respuesta.
+        return _apartar();
+      }
+    } catch (error, pila) {
+      debugPrint('Folio: $error\n$pila');
+      if (!vigente() || cotizacion.folio != null) return;
+      setState(
+        () => _sinFolio = sinConexion(error)
+            ? 'Folio al volver la señal'
+            : 'No se pudo apartar el folio',
+      );
+      _otroIntento = Timer(const Duration(seconds: 30), _apartar);
+    }
   }
 
   void _usar(Cotizacion cotizacion) {
@@ -169,14 +207,11 @@ class _CotizarState extends State<Cotizar> {
     while (_porGuardar) {
       _porGuardar = false;
       try {
-        if (_cotizacion.vacia) {
-          await _equipo.removeItem(key: _borrador);
-        } else {
-          await _equipo.setItem(
-            key: _borrador,
-            value: jsonEncode(_cotizacion.borrador()),
-          );
-        }
+        // Aun vacía: lleva el folio apartado.
+        await _equipo.setItem(
+          key: _borrador,
+          value: jsonEncode(_cotizacion.borrador()),
+        );
       } catch (error) {
         debugPrint('Borrador: $error');
         if (!mounted || _avisado) continue;
@@ -279,14 +314,18 @@ class _CotizarState extends State<Cotizar> {
 
   void _empezarDeNuevo() {
     final anterior = _cotizacion;
-    _usar(Cotizacion());
-    _guardarBorrador();
+    _usar(
+      Cotizacion()
+        ..clave = anterior.clave
+        ..folio = anterior.folio,
+    );
+    _apartar();
     _avisar(
       'Cotización vacía',
       deshacer: () {
         if (!mounted) return;
         _usar(anterior);
-        _guardarBorrador();
+        _apartar();
       },
     );
   }
@@ -346,7 +385,7 @@ class _CotizarState extends State<Cotizar> {
       debugPrint('Generar: $error\n$pila');
       if (!mounted) return;
       setState(() => _generando = false);
-      _guardarBorrador();
+      _apartar();
       _avisar('$error');
     }
   }
@@ -372,6 +411,7 @@ class _CotizarState extends State<Cotizar> {
         appBar: barra(
           context,
           'Nueva cotización',
+          detalle: _abierta?.folio ?? _sinFolio,
           ocupada: _generando,
           acciones: [
             if (_abierta?.vacia == false)

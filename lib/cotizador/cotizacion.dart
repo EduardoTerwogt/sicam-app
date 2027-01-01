@@ -71,6 +71,7 @@ class Cotizacion extends ChangeNotifier {
   /// Un [borrador] de regreso, o una versión de consultar_folio.
   Cotizacion.deBorrador(Map<String, dynamic> json) {
     clave = json['clave'] as String;
+    folio = json['folio'] as String?;
     final {'empresa': Map empresa, 'contacto': Map contacto} = json;
     _empresa = empresa['nombre'] as String;
     _obra = _obraConfirmada =
@@ -114,6 +115,15 @@ class Cotizacion extends ChangeNotifier {
 
   /// Identifica el envío: repetirlo con la misma clave no crea otro folio.
   String clave = nuevaClave();
+
+  /// El apartado para esta [clave]. Vacío mientras llega.
+  String? folio;
+
+  /// La anterior ya generó su folio: esta necesita otro.
+  void otraClave() {
+    clave = nuevaClave();
+    folio = null;
+  }
 
   String _empresa = '';
 
@@ -321,6 +331,7 @@ class Cotizacion extends ChangeNotifier {
   /// Lo que se guarda en el equipo mientras se captura.
   Map<String, dynamic> borrador() => {
     'clave': clave,
+    'folio': folio,
     ...aJson(),
     'local': {
       'elegida': _elegida == null
