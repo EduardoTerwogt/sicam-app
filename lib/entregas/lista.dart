@@ -154,16 +154,14 @@ class _ListaDeFoliosState extends State<ListaDeFolios> {
                   ),
             filas: [
               for (final f in folios.take(_tope))
-                (
+                filaDeFolio(
                   clave: f.folio,
                   titulo: f.folio,
-                  fecha: null,
                   empresa: f.empresa,
                   obra: f.obra ?? 'Sin obra',
                   estatus: resumen == null
                       ? _parcial(f)
                       : [Etiqueta(resumen.de(f), colores: enAmbar)],
-                  ultimo: null,
                 ),
             ],
           ),
