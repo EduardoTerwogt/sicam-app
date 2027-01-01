@@ -133,6 +133,18 @@ Future<void> cambiarUsuario(
 Future<void> reintentarEnvio(String id) =>
     _enviar<void>('reintentar_envio', {'envio': id});
 
+/// Deja [repetidos] enlazados a [queda]. [tabla] es empresas, obras, contactos o productos.
+Future<void> unir(String tabla, String queda, List<String> repetidos) =>
+    _enviar<void>('unir', {
+      'tabla': tabla,
+      'queda': queda,
+      'repetidos': repetidos,
+    });
+
+/// Devuelve a cada uno lo suyo.
+Future<void> separar(String tabla, List<String> cuales) =>
+    _enviar<void>('separar', {'tabla': tabla, 'cuales': cuales});
+
 Future<T> _enviar<T>(String funcion, Map<String, dynamic> datos) async {
   try {
     return await Supabase.instance.client

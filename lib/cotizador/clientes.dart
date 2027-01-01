@@ -3,12 +3,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campo.dart' show nombreLimpio;
 import '../entregas/copia.dart' show Copia;
+import '../entregas/lista.dart' show coincide;
 import '../estilo.dart';
 import '../tabla.dart';
 import 'campos.dart';
 import 'catalogo.dart';
 import 'folios.dart' show Fila, Traer;
 import 'guardar.dart';
+import 'unir.dart';
 
 Future<List<Fila>> _buscar(String texto) async =>
     (await Supabase.instance.client
@@ -79,7 +81,9 @@ class DetalleDeCliente extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final obras = (datos['obras'] as List).cast<Fila>();
     final contactos = (datos['contactos'] as List).cast<Fila>();
+    final id = datos['id'] as String;
     return DetalleDeCatalogo(
       titulo: datos['nombre'] as String,
       datos: [
@@ -95,18 +99,26 @@ class DetalleDeCliente extends StatelessWidget {
         ),
       ],
       editar: _editar(.empresas, datos),
+      unir: formularioDeUnir(
+        que: 'empresa',
+        tabla: 'empresas',
+        id: id,
+        queda: datos['nombre'] as String,
+        buscar: _buscar,
+      ),
+      unidos: (datos['unidos'] as List).cast(),
       tablas: [
         (
           nombre: 'Obras',
           vacia: 'Sin obras',
           columnas: [columnaDeCatalogo('Nombre')],
           renglones: [
-            for (final Fila o in datos['obras'] as List)
+            for (final o in obras)
               (
                 celdas: [Text(o['nombre'] as String)],
                 titulo: o['nombre'] as String,
                 lineas: const [],
-                corregir: _editar(.obras, o),
+                corregir: _editar(.obras, o, obras),
               ),
           ],
         ),
@@ -119,13 +131,13 @@ class DetalleDeCliente extends StatelessWidget {
             columnaDeCatalogo('Correo', ancho: 5),
             columnaDeCatalogo('Obra', ancho: 4),
           ],
-          renglones: [for (final c in contactos) _contacto(c)],
+          renglones: [for (final c in contactos) _contacto(c, contactos)],
         ),
       ],
     );
   }
 
-  static RenglonDeCatalogo _contacto(Fila c) {
+  static RenglonDeCatalogo _contacto(Fila c, List<Fila> todos) {
     final {
       'nombre': String nombre,
       'telefono': String? telefono,
@@ -142,26 +154,38 @@ class DetalleDeCliente extends StatelessWidget {
           [?telefono, ?correo].join(' · '),
         ?obras,
       ],
-      corregir: _editar(.contactos, c),
+      corregir: _editar(.contactos, c, todos),
     );
   }
 
-  static Formulario _editar(DeCliente tipo, Fila datos) => (
+  /// [hermanos] son los de la misma empresa, con los que se puede unir.
+  static Formulario _editar(
+    DeCliente tipo,
+    Fila datos, [
+    List<Fila> hermanos = const [],
+  ]) => (
     de: datos['id'] as String,
+    sola: false,
     titulo: switch (tipo) {
       .empresas => 'Editar empresa',
       .obras => 'Editar obra',
       .contactos => 'Editar contacto',
     },
-    campos: (alGuardar) => _Editar(tipo, datos, alGuardar: alGuardar),
+    campos: (alGuardar) => _Editar(tipo, datos, hermanos, alGuardar: alGuardar),
   );
 }
 
 class _Editar extends StatefulWidget {
-  const _Editar(this.tipo, this.datos, {required this.alGuardar});
+  const _Editar(
+    this.tipo,
+    this.datos,
+    this.hermanos, {
+    required this.alGuardar,
+  });
 
   final DeCliente tipo;
   final Fila datos;
+  final List<Fila> hermanos;
   final VoidCallback alGuardar;
 
   @override
@@ -238,6 +262,18 @@ class _EditarState extends State<_Editar> with Escrito<_Datos, _Editar> {
       return !_faltaNombre && !_faltaTelefono;
     },
     guardar: _guardar,
+    unir: widget.hermanos.length < 2
+        ? null
+        : formularioDeUnir(
+            que: _esContacto ? 'contacto' : 'obra',
+            tabla: widget.tipo.name,
+            id: widget.datos['id'] as String,
+            queda: antes.nombre,
+            buscar: (texto) async => [
+              for (final otro in widget.hermanos)
+                if (coincide(texto, [otro['nombre'] as String])) otro,
+            ],
+          ),
     alGuardar: widget.alGuardar,
     campos: [
       CampoVivo(
