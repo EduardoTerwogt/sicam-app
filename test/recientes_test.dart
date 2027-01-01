@@ -279,4 +279,34 @@ void main() {
     expect(recientes.leer<String>('b'), isNull);
     expect(recientes.leer<String>('a'), 'a');
   });
+
+  testWidgets('VEN-2: si no se canceló lo dice, aunque ya se haya cerrado', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final datos = folioInventado()
+      ..['pendientes'] = [
+        {'partida': 'p', 'nombre': 'VARILLA', 'falta': 50, 'unitario': 1},
+      ];
+    Future<void> ver({required bool cancelando}) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Detalle(datos, cancelando: cancelando, alCancelar: (_) {}),
+        ),
+      ),
+    );
+    await ver(cancelando: true);
+    await tester.tap(find.text('Todo lo pendiente'));
+    await tester.pump();
+    _hayRed = false;
+    await tester.tap(find.text('Cancelar 50 piezas'));
+    await tester.pump();
+    await ver(cancelando: false);
+    expect(find.text('Cancelar piezas'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sin conexión'), findsOneWidget);
+  });
 }

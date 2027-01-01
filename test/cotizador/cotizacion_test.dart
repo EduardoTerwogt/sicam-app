@@ -220,6 +220,26 @@ void main() {
     expect(lista('NAVE'), isEmpty);
   });
 
+  test(
+    'VEN-2: al cancelar, el descuento en % se recalcula y el monto se queda',
+    () {
+      final c = Cotizacion()
+        ..cambiarIva(false)
+        ..agregar(Renglon(nombre: 'A', cantidad: 10, precio: 100))
+        ..agregar(Renglon(nombre: 'FLETE', precio: 50));
+      c
+        ..tipoDescuento = TipoDescuento.porcentaje
+        ..valorDescuento = 10;
+      double sin(double piezas) =>
+          c.totalesSin([(cantidad: piezas, precio: 100)]).total;
+      expect((c.totales.total, sin(4), sin(10)), (900, 540, 0));
+      c.tipoDescuento = TipoDescuento.monto;
+      expect((sin(4), sin(10)), (590, 0));
+      c.renglones.first.cancelado = 4;
+      expect(c.totales.total, 590);
+    },
+  );
+
   group('COT-7: al modificar un folio', () {
     Map<String, dynamic> folio() => {
       'folio': 'SIC900',

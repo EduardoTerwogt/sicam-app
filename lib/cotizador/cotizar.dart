@@ -1349,6 +1349,80 @@ class Piezas extends StatelessWidget {
   }
 }
 
+/// Un producto que se marca y, si se pidió con cantidad, cuántas piezas de las que faltan.
+class ElegirPiezas extends StatelessWidget {
+  const ElegirPiezas(
+    this.nombre, {
+    super.key,
+    required this.falta,
+    required this.marcado,
+    required this.piezas,
+    required this.alMarcar,
+    required this.alCambiar,
+    this.color,
+  });
+
+  final String nombre;
+  final double? falta;
+  final bool marcado;
+  final double? piezas;
+  final ValueChanged<bool> alMarcar;
+  final ValueChanged<double?> alCambiar;
+
+  /// El de la cantidad.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: marcado ? elegido : Colors.white,
+    textStyle: letraDeRenglon(context),
+    shape: const Border(top: BorderSide(color: linea)),
+    child: Row(
+      children: [
+        Expanded(
+          child: MergeSemantics(
+            child: InkWell(
+              onTap: () => alMarcar(!marcado),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Checkbox(value: marcado, onChanged: (si) => alMarcar(si!)),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(nombre),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (falta case final falta?)
+          if (marcado)
+            Piezas(
+              piezas,
+              maximo: falta,
+              enLista: true,
+              estilo: negrita.copyWith(color: color),
+              alCambiar: alCambiar,
+            )
+          else
+            SizedBox(
+              width: Piezas.anchoEnLista,
+              child: Text(
+                escribirNumero(falta),
+                textAlign: TextAlign.center,
+                style: numeros.copyWith(color: textoSuave),
+              ),
+            ),
+      ],
+    ),
+  );
+}
+
 InputDecoration _sinBorde() => const InputDecoration(
   filled: false,
   enabledBorder: InputBorder.none,
