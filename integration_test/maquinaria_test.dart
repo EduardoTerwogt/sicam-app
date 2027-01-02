@@ -33,7 +33,7 @@ void main() {
     expect(find.text('7 DIAS'), findsOneWidget);
     await tocar(tester, find.text('Ya recolectada'));
     await tocar(tester, find.text('Guardar'));
-    expect(find.text('Estatus guardado'), findsOneWidget);
+    await esperar(tester, find.text('Estatus guardado'));
     expect(en(roto, 'Ya recolectada'), findsOneWidget);
     expect(en(roto, 'Sin pendientes'), findsOneWidget);
     await esperarQueSeVaya(tester, find.text('Estatus guardado'));

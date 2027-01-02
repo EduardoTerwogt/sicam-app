@@ -244,10 +244,14 @@ Future<Finder> filaDe(WidgetTester tester, String texto) async {
   }
 
   final lista = tester.state<ScrollableState>(tabla).position;
-  await girar(-lista.pixels);
-  while (fila.evaluate().isEmpty && lista.extentAfter > 0) {
-    await girar(lista.viewportDimension / 2);
-  }
+  // Lo recién guardado tarda en llegar a la tabla.
+  final limite = DateTime.now().add(const Duration(seconds: 15));
+  do {
+    await girar(-lista.pixels);
+    while (fila.evaluate().isEmpty && lista.extentAfter > 0) {
+      await girar(lista.viewportDimension / 2);
+    }
+  } while (fila.evaluate().isEmpty && DateTime.now().isBefore(limite));
   await tester.ensureVisible(fila);
   await tester.pumpAndSettle();
   return fila;
@@ -446,14 +450,15 @@ Future<void> esperarQueSeEnvie(WidgetTester tester) async {
   );
 }
 
-/// Espera a que aparezca, como lo haría una persona mientras la base contesta.
+/// Espera a que aparezca, como lo haría una persona mientras la base contesta. Mientras cambia de
+/// pantalla, un aviso se ve en las dos: espera a que quede uno.
 Future<void> esperar(
   WidgetTester tester,
   Finder buscado, {
   Matcher hay = findsOneWidget,
 }) async {
   final limite = DateTime.now().add(const Duration(seconds: 15));
-  while (buscado.evaluate().isEmpty && DateTime.now().isBefore(limite)) {
+  while (!hay.matches(buscado, {}) && DateTime.now().isBefore(limite)) {
     await tester.pump(const Duration(milliseconds: 100));
   }
   expect(buscado, hay);
