@@ -329,7 +329,7 @@ Future<Uint8List> _dibujar(_Partes partes) {
     for (var desde = 0; desde < productos.length;) {
       final cuantos = min(desde == 0 ? 50 : 68, productos.length - desde);
       final mitad = (cuantos + 1) ~/ 2;
-      if (desde > 0) tramos.add(pw.NewPage(freeSpace: 200));
+      if (desde > 0) tramos.add(pw.NewPage(freeSpace: 300));
       tramos.add(
         pw.Table(
           columnWidths: const {
