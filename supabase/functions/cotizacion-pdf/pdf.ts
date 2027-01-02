@@ -48,18 +48,16 @@ const GRIS = rgb(86 / 255, 99 / 255, 114 / 255);
 const LINEA = rgb(217 / 255, 224 / 255, 230 / 255);
 const ALTERNO = rgb(237 / 255, 246 / 255, 249 / 255);
 
-// Pocos productos, con renglones amplios; muchos, compactos.
+// La tabla es la misma con pocos o muchos productos.
+const TABLA = { titulos: 26, renglon: 19.5, letra: 11.5, linea: 15.5, aire: 4 };
+
+// Alrededor de la tabla hay más aire si todo cabe en una hoja.
 const AMPLIO = {
   margen: 44,
   logo: 196,
   bajoLogo: 18,
   gap: 24,
   entreDatos: 14,
-  titulos: 32,
-  renglon: 44,
-  letra: 14,
-  linea: 18,
-  aire: 12,
 };
 const COMPACTO: typeof AMPLIO = {
   margen: 28,
@@ -67,11 +65,6 @@ const COMPACTO: typeof AMPLIO = {
   bajoLogo: 12,
   gap: 12,
   entreDatos: 8,
-  titulos: 26,
-  renglon: 19.5,
-  letra: 11.5,
-  linea: 15.5,
-  aire: 4,
 };
 
 const formato = new Intl.NumberFormat("es-MX", {
@@ -255,12 +248,11 @@ export async function crearPdf(
       ) + m.gap + 90 + bajoFirma.length * 17
       : ALTO_TOTALES;
 
-  const enTabla = (m: typeof AMPLIO) =>
-    c.partidas.map((p) =>
-      renglones(limpiar(p.descripcion), normal, m.letra, X[2] - X[1] - 16)
-    );
-  const altoRenglon = (m: typeof AMPLIO, lineas: number) =>
-    Math.max(m.renglon, lineas * m.linea + m.aire);
+  const enTabla = c.partidas.map((p) =>
+    renglones(limpiar(p.descripcion), normal, TABLA.letra, X[2] - X[1] - 16)
+  );
+  const altoRenglon = (lineas: number) =>
+    Math.max(TABLA.renglon, lineas * TABLA.linea + TABLA.aire);
   const finLogo = (m: typeof AMPLIO) =>
     m.margen + m.logo * logo.height / logo.width;
   const altoEncabezado = (m: typeof AMPLIO) =>
@@ -268,8 +260,8 @@ export async function crearPdf(
   const altoCliente = (m: typeof AMPLIO) =>
     altoDatos(cliente[0]) + m.entreDatos + altoDatos(cliente[1]) + m.gap;
   const cabeAmplio = altoEncabezado(AMPLIO) + altoCliente(AMPLIO) +
-      AMPLIO.titulos +
-      enTabla(AMPLIO).reduce((s, l) => s + altoRenglon(AMPLIO, l.length), 0) +
+      TABLA.titulos +
+      enTabla.reduce((s, l) => s + altoRenglon(l.length), 0) +
       AMPLIO.gap + altoCierre(AMPLIO) <= FONDO;
   const m = cabeAmplio ? AMPLIO : COMPACTO;
 
@@ -305,43 +297,42 @@ export async function crearPdf(
       texto(t, [X[i] + 8, X[i + 1] - 8], y, {
         ...tenue,
         fuente: negrita,
-        alto: m.titulos,
+        alto: TABLA.titulos,
         lado: LADOS[i],
       })
     );
-    linea(y + m.titulos - 1.5, 1.5, MARCA);
-    return y + m.titulos;
+    linea(y + TABLA.titulos - 1.5, 1.5, MARCA);
+    return y + TABLA.titulos;
   };
 
   let y = nuevaHoja();
   y = datos(cliente[0], y) + m.entreDatos;
   y = datos(cliente[1], y) + m.gap;
-  if (y + m.titulos + 3 * m.renglon > FONDO) {
+  if (y + TABLA.titulos + 3 * TABLA.renglon > FONDO) {
     throw new Error("Los datos del cliente no dejan lugar a la tabla");
   }
   y = titulos(y);
   let arriba = y;
-  enTabla(m).forEach((lineas, i) => {
+  enTabla.forEach((lineas, i) => {
     const p = c.partidas[i];
     for (let desde = 0; desde < lineas.length;) {
-      let caben = Math.floor((FONDO - y - m.aire) / m.linea);
+      let caben = Math.floor((FONDO - y - TABLA.aire) / TABLA.linea);
       // Un renglón solo se parte si no cabe ni en una hoja vacía.
       if (
         y > arriba &&
-        y + altoRenglon(m, lineas.length - desde) > FONDO
+        y + altoRenglon(lineas.length - desde) > FONDO
       ) {
         y = arriba = titulos(nuevaHoja());
-        caben = Math.floor((FONDO - y - m.aire) / m.linea);
+        caben = Math.floor((FONDO - y - TABLA.aire) / TABLA.linea);
       }
       const parte = lineas.slice(desde, desde + caben);
-      const alto = altoRenglon(m, parte.length);
-      if (m === AMPLIO) linea(y + alto - 1, 1, LINEA);
-      else if (i % 2) linea(y, alto, ALTERNO);
-      const inicio = y + (alto - parte.length * m.linea) / 2;
+      const alto = altoRenglon(parte.length);
+      if (i % 2) linea(y, alto, ALTERNO);
+      const inicio = y + (alto - parte.length * TABLA.linea) / 2;
       const celda = (t: string, col: number, n: number, estilo?: Estilo) =>
-        texto(t, [X[col] + 8, X[col + 1] - 8], inicio + n * m.linea, {
-          size: m.letra,
-          alto: m.linea,
+        texto(t, [X[col] + 8, X[col + 1] - 8], inicio + n * TABLA.linea, {
+          size: TABLA.letra,
+          alto: TABLA.linea,
           lado: LADOS[col],
           ...estilo,
         });

@@ -173,7 +173,7 @@ Future<Uint8List> _dibujar(_Partes partes) {
       if (entrega.piezas.containsKey(p.id))
         (p.descripcion, escribirNumero(entrega.piezas[p.id])),
   ];
-  // Muchos productos: compactos y en dos columnas.
+  // Muchos productos: en dos columnas.
   final muchos = productos.length > 12;
 
   // Medidas de la maqueta aprobada, en puntos.
@@ -284,17 +284,20 @@ Future<Uint8List> _dibujar(_Partes partes) {
     alignment: centro ? pw.Alignment.center : pw.Alignment.centerLeft,
     child: escrito(texto, estilo, lado: centro ? pw.TextAlign.center : null),
   );
-  List<pw.Widget> celdasDe(int i, pw.TextStyle estilo, double alto) => [
-    celda('${i + 1}', estilo.copyWith(color: gris), alto, centro: true),
-    celda(productos[i].$1, estilo, alto),
-    celda(productos[i].$2, estilo, alto, centro: true),
+  // La tabla es la misma con pocos o muchos productos.
+  final enTabla = comun.copyWith(fontSize: 8.625);
+  const altoDeFila = 14.625;
+  List<pw.Widget> celdasDe(int i) => [
+    celda('${i + 1}', enTabla.copyWith(color: gris), altoDeFila, centro: true),
+    celda(productos[i].$1, enTabla, altoDeFila),
+    celda(productos[i].$2, enTabla, altoDeFila, centro: true),
   ];
-  List<pw.Widget> titulos(double alto) => [
+  List<pw.Widget> titulos() => [
     for (final (i, t) in const ['#', 'Descripción', 'Cantidad'].indexed)
       celda(
         t,
         tenue.copyWith(fontWeight: pw.FontWeight.bold),
-        alto,
+        19.5,
         centro: i != 1,
       ),
   ];
@@ -310,26 +313,23 @@ Future<Uint8List> _dibujar(_Partes partes) {
     },
     defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
     children: [
-      pw.TableRow(repeat: true, decoration: bajoTitulos, children: titulos(24)),
+      pw.TableRow(repeat: true, decoration: bajoTitulos, children: titulos()),
       for (var i = 0; i < productos.length; i++)
         pw.TableRow(
-          decoration: const pw.BoxDecoration(
-            border: pw.Border(bottom: pw.BorderSide(color: linea, width: 0.75)),
-          ),
-          children: celdasDe(i, comun.copyWith(fontSize: 10.5), 30),
+          decoration: i.isOdd ? const pw.BoxDecoration(color: alterno) : null,
+          children: celdasDe(i),
         ),
     ],
   );
 
   // Se lee hacia abajo y luego a la derecha. Cada tramo llena más o menos una hoja, para no leer la
   // columna izquierda de todas las hojas antes que la derecha.
-  List<pw.Widget> tablaEnColumnas(double alto) {
-    final chica = comun.copyWith(fontSize: 8.625);
+  List<pw.Widget> tablaEnColumnas() {
     final tramos = <pw.Widget>[];
     for (var desde = 0; desde < productos.length;) {
       final cuantos = min(desde == 0 ? 50 : 68, productos.length - desde);
       final mitad = (cuantos + 1) ~/ 2;
-      if (desde > 0) tramos.add(pw.NewPage(freeSpace: 200));
+      if (desde > 0) tramos.add(pw.NewPage(freeSpace: 300));
       tramos.add(
         pw.Table(
           columnWidths: const {
@@ -346,11 +346,7 @@ Future<Uint8List> _dibujar(_Partes partes) {
             pw.TableRow(
               repeat: true,
               children: [
-                for (final (i, t) in [
-                  ...titulos(19.5),
-                  null,
-                  ...titulos(19.5),
-                ].indexed)
+                for (final (i, t) in [...titulos(), null, ...titulos()].indexed)
                   i == 3
                       ? pw.SizedBox()
                       : pw.Container(decoration: bajoTitulos, child: t),
@@ -365,7 +361,7 @@ Future<Uint8List> _dibujar(_Partes partes) {
                   ].indexed) ...[
                     if (lado == 1) pw.SizedBox(),
                     if (i < desde + cuantos)
-                      for (final c in celdasDe(i, chica, alto))
+                      for (final c in celdasDe(i))
                         pw.Container(color: n.isOdd ? alterno : null, child: c)
                     else
                       for (var v = 0; v < 3; v++) pw.SizedBox(),
@@ -480,10 +476,7 @@ Future<Uint8List> _dibujar(_Partes partes) {
             ),
           ],
           hueco,
-          if (muchos)
-            ...tablaEnColumnas(junto ? 14.25 : 16.5)
-          else
-            tablaAmplia(),
+          if (muchos) ...tablaEnColumnas() else tablaAmplia(),
           hueco,
           recibido,
           if (enUnaHoja) ...[
