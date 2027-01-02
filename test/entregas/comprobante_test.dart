@@ -72,6 +72,11 @@ void main() {
         1,
       );
       expect(await _hojas(tester, productos: 50), 2);
+      // Con pocos productos las filas miden lo mismo que con muchos.
+      expect(
+        await _hojas(tester, productos: 12, fotos: List.filled(3, _foto)),
+        1,
+      );
       for (final n in [4, 5]) {
         expect(await _hojas(tester, fotos: List.filled(n, _foto)), 2);
       }
